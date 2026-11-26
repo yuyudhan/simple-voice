@@ -35,11 +35,25 @@ impl fmt::Debug for KeyCache {
     }
 }
 
-/// Whether a Groq key is saved; the key itself never leaves the backend.
-#[derive(Debug, Clone, Copy, Serialize)]
+/// Whether a Groq key is saved, and its last four characters so the user can tell which key it
+/// is; the rest of the key never leaves the backend.
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GroqKeyStatus {
     saved: bool,
+    last4: Option<String>,
+}
+
+impl GroqKeyStatus {
+    fn of(key: Option<&str>) -> Self {
+        Self {
+            saved: key.is_some(),
+            last4: key.map(|key| {
+                let skip = key.chars().count().saturating_sub(4);
+                key.chars().skip(skip).collect()
+            }),
+        }
+    }
 }
 
 /// The saved key, `None` when there is none. The first call reads the key file; later calls use
@@ -76,9 +90,7 @@ pub(crate) async fn chat(
 
 #[tauri::command]
 pub(crate) async fn groq_key_status(state: State<'_, AppState>) -> AppResult<GroqKeyStatus> {
-    Ok(GroqKeyStatus {
-        saved: key(&state).await?.is_some(),
-    })
+    Ok(GroqKeyStatus::of(key(&state).await?.as_deref()))
 }
 
 /// Checks `key` with Groq, then saves it, replacing any earlier one.
@@ -92,9 +104,10 @@ pub(crate) async fn save_groq_api_key(
     let mut cached = state.groq_key.0.lock().await;
     let stored = key.clone();
     blocking(move || write_key(&stored)).await?;
+    let status = GroqKeyStatus::of(Some(&key));
     *cached = Some(Some(key));
     health::provider_key(&state, true);
-    Ok(GroqKeyStatus { saved: true })
+    Ok(status)
 }
 
 /// Deletes the saved key. Groq choices stay selected and fall back to the on-device models.
@@ -104,7 +117,7 @@ pub(crate) async fn remove_groq_api_key(state: State<'_, AppState>) -> AppResult
     blocking(delete_key).await?;
     *cached = Some(None);
     health::provider_key(&state, false);
-    Ok(GroqKeyStatus { saved: false })
+    Ok(GroqKeyStatus::of(None))
 }
 
 /// Trimmed; `None` for a blank key or one with inner whitespace (a paste that caught more).
@@ -183,5 +196,18 @@ mod tests {
     fn the_key_cache_never_prints_the_key() {
         let cache = KeyCache(tokio::sync::Mutex::new(Some(Some("gsk_secret".to_owned()))));
         assert!(!format!("{cache:?}").contains("gsk_secret"));
+    }
+
+    #[test]
+    fn the_status_names_only_the_keys_last_four_characters() {
+        let status = GroqKeyStatus::of(Some("example-groq-key-0123456789WXYZ"));
+        assert!(status.saved);
+        assert_eq!(status.last4.as_deref(), Some("WXYZ"));
+        let json = serde_json::to_string(&status).unwrap_or_default();
+        assert_eq!(json, r#"{"saved":true,"last4":"WXYZ"}"#);
+
+        let none = GroqKeyStatus::of(None);
+        assert!(!none.saved);
+        assert_eq!(none.last4, None);
     }
 }

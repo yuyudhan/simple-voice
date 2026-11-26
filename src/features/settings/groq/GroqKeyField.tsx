@@ -10,6 +10,7 @@ import { errorMessage } from "../../../lib/api";
 import { isLinux } from "../../../lib/platform";
 import { Button, IconButton, TextField } from "../../../ui";
 import type { GroqKeyState } from "./useGroqKey";
+import { SavedKeyLabel } from "./SavedKeyLabel";
 import "../common.css";
 import "./groq.css";
 
@@ -139,7 +140,7 @@ export function GroqKeyField({ groq }: { groq: GroqKeyState }) {
             {groq.saved === true && !replacing && (
                 <div className="sv-keycard__saved">
                     <CircleCheck size={16} />
-                    <span>Key saved</span>
+                    <SavedKeyLabel last4={groq.last4} />
                     <div className="sv-keycard__actions">
                         <Button
                             size="sm"

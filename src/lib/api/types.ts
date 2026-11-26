@@ -432,9 +432,10 @@ export interface PostProcessingTest {
     modelName: string | null;
 }
 
-/** Whether a Groq API key is saved; the key itself never reaches the UI. */
+/** Whether a Groq API key is saved, and its last four characters; the rest never reaches the UI. */
 export interface GroqKeyStatus {
     saved: boolean;
+    last4: string | null;
 }
 
 /** Live recognition while recording: `text` is final and never changes, `tentative` may. */

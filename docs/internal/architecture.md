@@ -265,7 +265,8 @@ turned on. Prompts built by `sv-text` reach a model only through the app's `feat
 data directory, 0600; never the Keychain, which prompted for a password when an item was made
 by a differently signed build, T934) and its in-memory `KeyCache` (in `AppState`; `Debug`
 redacted) and the `groq_key_status`, `save_groq_api_key` (verifies, then stores) and
-`remove_groq_api_key` commands, which return `GroqKeyStatus { saved }`. The app slices for live
+`remove_groq_api_key` commands, which return `GroqKeyStatus { saved, last4 }` (only the key's
+last four characters, which the key card shows). The app slices for live
 transcript and meetings are the only users of `Recorder::start_with`.
 
 ### Crate APIs (the contract between slices)

@@ -1,6 +1,6 @@
 // FilePath: src/features/settings/groq/groqCard.test.ts
 // Groq is one card in the voice model list, beside Parakeet, Whisper, Hinglish and Apple
-// Speech, not a separate section of the Transcription page (T934, Ankur: "the Groq option
+// Speech, not a separate section of the Transcription page (T934, the user: "the Groq option
 // should also be with the other options"). Picking an on-device model switches Groq off, so
 // exactly one card is the one dictation uses.
 /// <reference types="bun" />
