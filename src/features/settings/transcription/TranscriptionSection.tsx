@@ -1,11 +1,11 @@
 // FilePath: src/features/settings/transcription/TranscriptionSection.tsx
-// Settings → Transcription: the voice model, the languages it is allowed to detect, the optional
-// Groq Whisper provider, the live transcript, and the optional model that writes Dictionary names
-// into Parakeet dictations. With Smart Select the languages sit inside the Smart Select panel
-// (they decide the model); with a chosen model they get their own group.
+// Settings → Transcription: the voice model (on-device models and the optional Groq card in one
+// list), the languages it is allowed to detect, the live transcript, and the optional model that
+// writes Dictionary names into Parakeet dictations. With Smart Select the languages sit inside the
+// Smart Select panel (they decide the model); with a chosen model they get their own group.
 import { useSettings } from "../../../app/SettingsContext";
 import { SettingRow, SettingsGroup, Toggle } from "../../../ui";
-import { GroqTranscriptionGroup } from "../groq/GroqTranscriptionGroup";
+import { GroqModelCard } from "../groq/GroqModelCard";
 import { useModels, type ModelsState } from "../models/useModels";
 import { ModelList, VoiceModelList } from "../models/VoiceModelList";
 import { LanguagePicker } from "./LanguagePicker";
@@ -94,17 +94,21 @@ export function TranscriptionSection() {
                 </div>
                 <EngineNotice engine={engine} />
                 {smart.mode === "smart" ? (
-                    <SmartSelectPanel
-                        models={models}
-                        plan={smart.plan}
-                        planError={smart.planError}
-                    />
+                    <>
+                        <SmartSelectPanel
+                            models={models}
+                            plan={smart.plan}
+                            planError={smart.planError}
+                        />
+                        <div className="sv-models">
+                            <GroqModelCard />
+                        </div>
+                    </>
                 ) : (
                     <>
                         <p className="sv-models-section__intro">
-                            Turns your speech into text, entirely on this Mac. A model downloads
-                            once; after that dictation works with no network. With Groq on, this
-                            model is the fallback and still transcribes meetings.
+                            Turns your speech into text. Every model but Groq runs entirely on this
+                            Mac: it downloads once, then dictation works with no network.
                         </p>
                         <div className="sv-models-section__flush">
                             <VoiceModelList state={models} />
@@ -118,8 +122,6 @@ export function TranscriptionSection() {
                     <LanguagePicker />
                 </SettingsGroup>
             )}
-
-            <GroqTranscriptionGroup />
 
             <SettingsGroup title="While you speak">
                 <LiveTranscriptRow models={models} smart={smart} />

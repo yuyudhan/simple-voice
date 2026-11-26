@@ -265,6 +265,19 @@ pub fn model_languages(tags: &[String]) -> Vec<String> {
     codes
 }
 
+/// The language a recording is transcribed again in when the detected one is not among the
+/// dictation languages `tags`: the first one spoken other than English, as a base language
+/// models know, else English. Speech recognisers hear English reliably; what they mishear is
+/// the other language (Hinglish detected as Urdu), so that is the one worth pinning.
+pub fn rerun_language(tags: &[String]) -> String {
+    let codes = model_languages(tags);
+    codes
+        .iter()
+        .find(|code| code.as_str() != "en")
+        .cloned()
+        .unwrap_or_else(|| "en".to_owned())
+}
+
 /// One registry entry as the language picker shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -275,9 +288,6 @@ pub struct LanguageInfo {
     /// "Hindi · Devanagari" from "Hinglish · Roman script".
     pub script: Option<String>,
     pub primary: bool,
-    /// May be the fallback language. Recognition is pinned to the fallback, and models only
-    /// know base languages, so variants can't be.
-    pub fallback: bool,
     /// May be a meeting translation target.
     pub translatable: bool,
 }
@@ -294,7 +304,6 @@ pub fn language_infos() -> Vec<LanguageInfo> {
                 name: language.name.to_owned(),
                 script: shares_base.then(|| language.script.user_name().to_owned()),
                 primary: language.primary,
-                fallback: !language.is_variant(),
                 translatable: language.is_translatable(),
             }
         })
@@ -317,6 +326,17 @@ mod tests {
         assert_eq!(language("hi-Lat"), None);
         assert_eq!(language("hinglish"), None);
         assert_eq!(language(""), None);
+    }
+
+    #[test]
+    fn a_misheard_language_is_rerun_in_the_first_spoken_language_other_than_english() {
+        // Whisper hears English reliably; what it mishears is the other language spoken
+        // (Hinglish as Urdu), so that one is pinned, as a base language models know.
+        assert_eq!(rerun_language(&tags(&["en", "hi", "hi-Latn"])), "hi");
+        assert_eq!(rerun_language(&tags(&["hi-Latn", "en"])), "hi");
+        assert_eq!(rerun_language(&tags(&["fr", "en", "de"])), "fr");
+        assert_eq!(rerun_language(&tags(&["en"])), "en");
+        assert_eq!(rerun_language(&[]), "en");
     }
 
     #[test]
@@ -385,15 +405,9 @@ mod tests {
             Some("Roman script")
         );
         assert_eq!(english.as_ref().map(|i| i.script.is_none()), Some(true));
-        assert_eq!(
-            hinglish.as_ref().map(|i| (i.primary, i.fallback)),
-            Some((true, false))
-        );
-        assert_eq!(hindi.map(|i| (i.primary, i.fallback)), Some((true, true)));
-        assert_eq!(
-            info("de").map(|i| (i.primary, i.fallback)),
-            Some((false, true))
-        );
+        assert_eq!(hinglish.map(|i| i.primary), Some(true));
+        assert_eq!(hindi.map(|i| i.primary), Some(true));
+        assert_eq!(info("de").map(|i| i.primary), Some(false));
     }
 
     #[test]
@@ -405,7 +419,6 @@ mod tests {
             assert_eq!(hindi.as_ref().map(|i| i.primary), Some(true), "{tag}");
             assert_eq!(hindi.map(|i| i.translatable), Some(false), "{tag}");
         }
-        assert_eq!(info("hi").map(|i| i.fallback), Some(true));
         for tag in ["en", "de", "ja"] {
             assert_eq!(info(tag).map(|i| i.translatable), Some(true), "{tag}");
         }

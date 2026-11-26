@@ -158,7 +158,6 @@ fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
         escape_cancels,
         microphone,
         languages,
-        fallback_language,
         transcription_model,
         transcription_provider,
         groq_whisper_model,
@@ -208,9 +207,6 @@ fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     // Stored as the registry's canonical tag so every reader can compare tags exactly.
     if let Some(languages) = languages {
         settings.languages = languages.iter().map(|tag| canonical_tag(tag)).collect();
-    }
-    if let Some(fallback) = fallback_language {
-        settings.fallback_language = canonical_tag(&fallback);
     }
     set_trimmed(&mut settings.transcription_model, transcription_model);
     set(&mut settings.transcription_provider, transcription_provider);
@@ -344,14 +340,6 @@ fn validate(settings: &Settings) -> AppResult<()> {
     {
         return Err(AppError::invalid(format!(
             "“{bad}” is not a supported language"
-        )));
-    }
-    // Recognition is pinned to the fallback, and models only know base languages.
-    let fallback_ok = language(&settings.fallback_language).is_some_and(|lang| !lang.is_variant());
-    if !fallback_ok {
-        return Err(AppError::invalid(format!(
-            "“{}” can't be the fallback language",
-            settings.fallback_language
         )));
     }
     let model = settings.transcription_model.as_str();
@@ -528,7 +516,6 @@ mod tests {
             sound_volume: Some(0.55),
             microphone: Some(Some("MacBook Pro Microphone".to_owned())),
             languages: Some(vec!["en".to_owned(), " HI-latn".to_owned()]),
-            fallback_language: Some("EN".to_owned()),
             max_recording_seconds: Some(600),
             pasted_text_seconds: Some(5),
             learn_from_edits: Some(true),
@@ -555,7 +542,6 @@ mod tests {
         assert!((stored.sound_volume - 0.55).abs() < f32::EPSILON);
         assert_eq!(stored.microphone.as_deref(), Some("MacBook Pro Microphone"));
         assert_eq!(stored.languages, vec!["en", "hi-Latn"]);
-        assert_eq!(stored.fallback_language, "en");
         assert_eq!(stored.max_recording_seconds, 600);
         assert_eq!(stored.pasted_text_seconds, 5);
         assert!(stored.learn_from_edits);
@@ -607,14 +593,6 @@ mod tests {
             },
             SettingsPatch {
                 languages: Some(vec!["english".to_owned()]),
-                ..SettingsPatch::default()
-            },
-            SettingsPatch {
-                fallback_language: Some("hin".to_owned()),
-                ..SettingsPatch::default()
-            },
-            SettingsPatch {
-                fallback_language: Some("hi-Latn".to_owned()),
                 ..SettingsPatch::default()
             },
             SettingsPatch {
@@ -742,12 +720,10 @@ mod tests {
         );
         let hindi = SettingsPatch {
             languages: Some(vec!["hi".to_owned(), "hi-Latn".to_owned()]),
-            fallback_language: Some("hi".to_owned()),
             ..SettingsPatch::default()
         };
         let saved = db.update_settings(hindi).await.unwrap();
         assert_eq!(saved.languages, vec!["hi", "hi-Latn"]);
-        assert_eq!(saved.fallback_language, "hi");
         assert_eq!(saved.translation_language, defaults.translation_language);
     }
 

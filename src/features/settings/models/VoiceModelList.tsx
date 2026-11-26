@@ -1,14 +1,16 @@
 // FilePath: src/features/settings/models/VoiceModelList.tsx
 // Transcription model picker: one row per model with provider mark, speed/accuracy, languages,
 // size, licence, download source, availability and download controls. Selecting a row makes it
-// the active voice model. Every model runs on this Mac; only the one-time download uses the
-// network.
+// the active voice model. Every model runs on this Mac (only the one-time download uses the
+// network) except the Groq card at the end, which transcribes on Groq's servers.
 import { Apple, AudioWaveform, Brain, Languages, Users } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ModelInfo, ModelProvider } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
 import { Badge, Spinner } from "../../../ui";
 import { ModelDetails, ModelSide } from "./ModelStatus";
 import type { ModelsState } from "./useModels";
+import { GroqModelCard } from "../groq/GroqModelCard";
 import "./models.css";
 
 export function ProviderMark({ provider }: { provider: ModelProvider }) {
@@ -173,10 +175,12 @@ interface ListProps {
     label: string;
     /** Id of the model in use; undefined when the list offers no choice. */
     activeId?: string;
+    /** Rows after the models, inside the same group (the Groq card). */
+    children?: ReactNode;
 }
 
 /** Rows of local models with their download state; a radio group when `activeId` is given. */
-export function ModelList({ state, models, label, activeId }: ListProps) {
+export function ModelList({ state, models, label, activeId, children }: ListProps) {
     if (state.models === null) {
         return (
             <div className="sv-models__loading">
@@ -202,18 +206,23 @@ export function ModelList({ state, models, label, activeId }: ListProps) {
                     state={state}
                 />
             ))}
+            {children}
         </div>
     );
 }
 
 export function VoiceModelList({ state }: { state: ModelsState }) {
     const { settings } = useSettings();
+    // While Groq transcribes, its card is the chosen one; the on-device model stays the fallback.
+    const groq = settings.transcriptionProvider === "groq";
     return (
         <ModelList
             state={state}
             models={(state.models ?? []).filter((m) => m.kind === "transcription")}
             label="Voice model"
-            activeId={settings.transcriptionModel}
-        />
+            activeId={groq ? "" : settings.transcriptionModel}
+        >
+            <GroqModelCard />
+        </ModelList>
     );
 }

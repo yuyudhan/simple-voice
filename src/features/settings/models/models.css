@@ -213,6 +213,26 @@
     color: var(--text);
 }
 
+/* Groq runs off the Mac: the accent tint marks it as the one cloud choice in the list. */
+.sv-provider--groq {
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    background: var(--accent-tint);
+    color: var(--accent);
+}
+
+/* The Groq card's setup opens under its row, across both columns. */
+.sv-model__setup {
+    grid-column: 1 / -1;
+    margin-top: 12px;
+    padding-left: 28px;
+}
+
+.sv-groq-setup__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 /* Formatting providers */
 
 .sv-providers {

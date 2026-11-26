@@ -37,9 +37,11 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
     - **Apple Speech**, on macOS 26 and later, always on-device (never Apple's servers).
 - **Groq (optional).** Off until you turn it on. Add your own Groq API key in Settings (it is
   checked with Groq, then kept by Simple Voice on your Mac, readable only by you) and pick, each on its own:
-    - **Transcribe with Groq** (Settings → Transcription): Groq Whisper Large v3 Turbo or Large
+    - **Groq Whisper** (the Groq card in Settings → Transcription → Voice model, beside the
+      on-device models; picking it opens the key box right there): Groq Whisper Large v3 Turbo or Large
       v3 transcribes your dictations and edit instructions. Your dictionary primes it like local
-      Whisper, a language outside your choices is re-run in your fallback language, and a result
+      Whisper, a language outside your choices is re-run in the first of your languages that is
+      not English (Hindi, for most people), and a result
       in the wrong script for Hindi or Hinglish, or one Groq is unsure of, is redone on your
       on-device model the way Smart Select double-checks. The on-device voice model you chose
       stays chosen: it takes over when Groq fails, times out or the recording is over Groq's

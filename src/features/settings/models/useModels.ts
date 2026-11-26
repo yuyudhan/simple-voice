@@ -1,8 +1,8 @@
 // FilePath: src/features/settings/models/useModels.ts
 // Model catalogue with live download progress. Choosing a model that is not on disk yet downloads
 // it first and only switches to it once the files are ready, so dictation never points at a model
-// that cannot load. A voice model becomes `transcriptionModel`, a local language model becomes
-// `localLlmModel`; the speaker model is not a choice, only a download.
+// that cannot load. A voice model becomes `transcriptionModel` (and stops Groq transcribing), a
+// local language model becomes `localLlmModel`; the speaker model is not a choice, only a download.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     api,
@@ -17,7 +17,9 @@ import { useSettings } from "../../../app/SettingsContext";
 
 /** The setting a model is chosen into; null when the model is not a choice. */
 function choicePatch(model: ModelInfo): SettingsPatch | null {
-    if (model.kind === "transcription") return { transcriptionModel: model.id };
+    if (model.kind === "transcription") {
+        return { transcriptionModel: model.id, transcriptionProvider: "local" };
+    }
     if (model.kind === "post_processing" && model.provider === "llm") {
         return { localLlmModel: model.id };
     }

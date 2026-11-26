@@ -506,7 +506,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(migrated.languages, vec!["en", "hi-Latn"]);
-        assert_eq!(migrated.fallback_language, "hi");
     }
 
     /// Opens `dir` with only the migrations before `version`, inserts `rows` into settings,
@@ -750,5 +749,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
         assert!(db.settings().await.unwrap().mute_while_recording);
+    }
+
+    #[tokio::test]
+    async fn fallback_language_migration_drops_the_setting_and_keeps_the_languages() {
+        let dir = tempfile::tempdir().unwrap();
+        database_before(
+            dir.path(),
+            15,
+            &[
+                ("languages", r#"["en","hi-Latn"]"#),
+                ("fallbackLanguage", r#""en""#),
+            ],
+        )
+        .await;
+        let db = Db::open_at(dir.path()).await.unwrap();
+        assert_eq!(stored_setting(&db, "fallbackLanguage").await, None);
+        assert_eq!(
+            db.settings().await.unwrap().languages,
+            vec!["en", "hi-Latn"]
+        );
     }
 }

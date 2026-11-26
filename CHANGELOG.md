@@ -13,6 +13,14 @@ Release notes for each version are also on the
   written and runs on the Neural Engine, so a sentence is written in about a third of a second
   (0.35 s on an M4 Mac mini, against 3 s before). The download is now 675 MB; an Indic model
   downloaded before downloads its new part again by itself.
+- Groq is now one card in Settings → Transcription → Voice model, beside Parakeet, Whisper,
+  Hinglish and Apple Speech, instead of a separate section. Picking it opens the API key box and
+  what leaves your Mac right in the card; once a key is saved, "Use Groq for dictation" turns it
+  on, and picking any on-device model turns it off.
+- The Fallback language setting is gone. Only Groq used it, to transcribe again a recording whose
+  language it heard as one you don't speak; Groq now does that in the first of your languages
+  that is not English (Hindi, for most people). Nothing to do after updating: your languages stay
+  as they are.
 
 ### Fixed
 

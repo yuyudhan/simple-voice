@@ -174,14 +174,3 @@ span.sv-chip {
     font-size: 12px;
     color: var(--faint);
 }
-
-.sv-langs__fallback {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-width: 460px;
-}
-
-.sv-langs__fallback > :first-child {
-    max-width: 320px;
-}
