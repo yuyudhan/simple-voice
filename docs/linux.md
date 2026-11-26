@@ -18,8 +18,7 @@ from the same release after checking it against the release's `SHA256SUMS`. It i
 only and never asks for your password: it checks the release's tarball against its SHA-256
 checksum and unpacks it into `~/.local/opt/simple-voice`, links `~/.local/bin/simple-voice`, and
 adds the menu entry and icon under `~/.local/share`. The app uses some system libraries and
-tools (WebKitGTK, GTK, the tray indicator, `xdotool`, `xclip`, `wl-clipboard`, `pactl`,
-`secret-tool`); when one is missing the script prints the one `sudo apt install ...` command to
+tools (WebKitGTK, GTK, the tray indicator, `xdotool`, `xclip`, `wl-clipboard`, `pactl`); when one is missing the script prints the one `sudo apt install ...` command to
 run and stops (libraries) or carries on without it (tools). `simple-voice --version` prints
 what is installed. Run the same command again to update; add `-s -- --uninstall` after `sh` (or
 `-s -- --uninstall --purge` to also delete your data) to remove it. An install from an older release
@@ -33,7 +32,7 @@ place.
 | Feature                       | Linux                                                                                                                  |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Voice model                   | Parakeet TDT v3 by default (25 European languages, 671 MB download, on the CPU), Parakeet TDT v2 (English) or Whisper Turbo (99 languages incl. Hindi, 574 MB, slower). Hinglish Whisper and Apple Speech are macOS only. |
-| Groq (opt-in)                 | Transcription, formatting and meeting summaries with your own key, kept in the Secret Service keyring (GNOME Keyring). |
+| Groq (opt-in)                 | Transcription, formatting and meeting summaries with your own key, kept in an owner-only file in the app's data folder. |
 | Formatting                    | Deterministic formatting (Off) by default, or Groq. Apple Intelligence and the local language model are macOS only.    |
 | Edit mode                     | With Groq formatting; the selected text is read from the primary selection.                                            |
 | Dictionary, snippets, history | As on macOS.                                                                                                           |

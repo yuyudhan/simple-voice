@@ -435,7 +435,7 @@ export interface PostProcessingTest {
     modelName: string | null;
 }
 
-/** Whether a Groq API key is saved in the Keychain; the key itself never reaches the UI. */
+/** Whether a Groq API key is saved; the key itself never reaches the UI. */
 export interface GroqKeyStatus {
     saved: boolean;
 }

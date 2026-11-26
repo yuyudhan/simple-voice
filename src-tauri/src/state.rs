@@ -37,7 +37,7 @@ pub(crate) struct AppState {
     /// Language model id → when it last loaded or answered, so a request to a model that is
     /// probably cold gets time to load (see `features::llm`).
     pub(crate) llm_used: Mutex<HashMap<String, std::time::Instant>>,
-    /// The Groq API key from the Keychain, read once per launch (see `features::groq`).
+    /// The Groq API key from the app's own key file, read once it is needed (see `features::groq`).
     pub(crate) groq_key: KeyCache,
     /// What is wrong right now (see `features::health`).
     pub(crate) health: HealthStore,

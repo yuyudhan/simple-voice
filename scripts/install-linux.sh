@@ -10,7 +10,7 @@
 # release's .sha256, and unpacks it into ~/.local/opt/simple-voice (the app and its engine helper
 # side by side), links ~/.local/bin/simple-voice to it and adds the menu entry and icons under
 # ~/.local/share. The system libraries the app links (WebKitGTK, GTK, the tray indicator) and
-# the desktop tools it calls (xdotool, xprop, xclip, wl-clipboard, pactl, secret-tool) come from apt;
+# the desktop tools it calls (xdotool, xprop, xclip, wl-clipboard, pactl) come from apt;
 # this script never runs sudo: it checks for them and prints the one apt command to run when
 # something is missing.
 #
@@ -21,8 +21,8 @@
 # line on stderr and exit status 1. Colour only on a terminal, without NO_COLOR, and TERM not dumb.
 #
 # Uninstalling quits the app and removes those files, the autostart entry, the webview's data and
-# the Groq key in the keyring. The data in $XDG_DATA_HOME/simplevoice stays unless --purge is
-# given.
+# a Groq key an older version kept in the keyring. The data in $XDG_DATA_HOME/simplevoice (the
+# Groq key included) stays unless --purge is given.
 #
 # Options:
 #   --version X.Y.Z    Install that release instead of the latest (vX.Y.Z works too).
@@ -62,7 +62,7 @@ autostart="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart/${bundle_id}.desktop"
 database_file="simple-voice.db"
 # The shared libraries the app links and the tools it runs, as Debian/Ubuntu package names.
 required_packages="libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1"
-tool_packages="xdotool x11-utils xclip wl-clipboard pulseaudio-utils libsecret-tools"
+tool_packages="xdotool x11-utils xclip wl-clipboard pulseaudio-utils"
 
 # The private temporary folder of this run; removed on every exit.
 work=""
@@ -375,8 +375,11 @@ uninstall() {
     # Development builds use ".dev" names and are left alone.
     rm -f "$autostart"
     rm -rf "${data_home:?}/${bundle_id}" "${XDG_CACHE_HOME:-${HOME}/.cache}/${bundle_id}"
-    secret-tool clear service "${bundle_id}.groq" account groq-api-key </dev/null >/dev/null 2>&1 || true
-    step "Removed the menu entry, the login entry, the web view's data and the saved Groq key"
+    # Versions before 0.5.1 kept the Groq key in the keyring; clear it when secret-tool is there.
+    if command -v secret-tool >/dev/null 2>&1; then
+        secret-tool clear service "${bundle_id}.groq" account groq-api-key </dev/null >/dev/null 2>&1 || true
+    fi
+    step "Removed the menu entry, the login entry and the web view's data"
     warn_system_package
     if $u_purge; then
         remove_moved_database

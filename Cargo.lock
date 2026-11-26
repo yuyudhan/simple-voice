@@ -4462,7 +4462,6 @@ dependencies = [
  "chrono",
  "dirs 7.0.0",
  "reqwest",
- "security-framework",
  "semver",
  "serde",
  "serde_json",

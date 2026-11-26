@@ -2,8 +2,7 @@
 
 # Privacy and your data
 
-This applies to Linux as well: read "Mac" as "computer", the keyring (Secret Service) for the
-Keychain, and `~/.local/share/simplevoice/` for `~/.simplevoice/` ([Linux](linux.md)).
+This applies to Linux as well: read "Mac" as "computer" and `~/.local/share/simplevoice/` for `~/.simplevoice/` ([Linux](linux.md)).
 
 ## What leaves your Mac
 
@@ -27,8 +26,9 @@ When a Groq request fails, times out or the recording is over Groq's 25 MB uploa
 Voice falls back to the on-device model you chose, so a dictation still lands. History names the
 model that produced the text.
 
-Your Groq API key is checked with Groq when you save it, then kept in the macOS Keychain, never in
-the database. Removing it in Settings deletes it from the Keychain; Groq choices then fall back to
+Your Groq API key is checked with Groq when you save it, then kept in an owner-only file in
+`~/.simplevoice/secrets/`, never in the database and never in the macOS Keychain, so no system
+password prompt appears. Removing it in Settings deletes that file; Groq choices then fall back to
 the on-device models. Groq's own handling of what you send is governed by your Groq account and
 [Groq's privacy policy](https://groq.com/privacy-policy/).
 

@@ -1,5 +1,6 @@
 // FilePath: src/features/settings/groq/useGroqKey.ts
-// Whether a Groq API key is saved (the key itself stays in the Keychain, behind the backend).
+// Whether a Groq API key is saved (the key itself stays behind the backend, in Simple Voice's own
+// data folder).
 // Every mounted copy of the hook hears a save or removal made through any other copy, so the
 // key card and the provider notes on one page never disagree.
 import { useCallback, useEffect, useState } from "react";

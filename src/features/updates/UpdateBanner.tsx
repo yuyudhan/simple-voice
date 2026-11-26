@@ -3,11 +3,12 @@
 // restart finishes, or a newer release to install. Dismissing an available release skips that
 // version only: the next release brings it back, and Settings → App keeps showing the update
 // meanwhile. After an update the banner says it worked until dismissed.
-import { CircleArrowUp, CircleCheck, X } from "lucide-react";
+import { CircleArrowUp, X } from "lucide-react";
 import { useSettings } from "../../app/SettingsContext";
 import { api, errorMessage, type UpdateStatus } from "../../lib/api";
 import { IconButton, useToast } from "../../ui";
 import { UpdateActions } from "./UpdateActions";
+import { UpdatedNotice } from "./UpdatedNotice";
 import { useUpdates } from "./useUpdates";
 import "./updates.css";
 
@@ -66,22 +67,15 @@ export function UpdateBanner() {
 
     if (status.updatedFrom !== null) {
         return (
-            <div className="sv-update-banner" role="status">
-                <CircleCheck size={16} className="sv-update-banner__icon" aria-hidden="true" />
-                <p className="sv-update-banner__text">
-                    <strong>Simple Voice is updated to {status.currentVersion}.</strong> You had{" "}
-                    {status.updatedFrom}; your history, dictionary and settings are unchanged.
-                </p>
-                <IconButton
-                    label="Dismiss"
-                    icon={<X size={14} />}
-                    onClick={() => {
-                        api.dismissUpdateNotice().catch((e: unknown) => {
-                            toast(errorMessage(e), "danger");
-                        });
-                    }}
-                />
-            </div>
+            <UpdatedNotice
+                currentVersion={status.currentVersion}
+                updatedFrom={status.updatedFrom}
+                onDismiss={() => {
+                    api.dismissUpdateNotice().catch((e: unknown) => {
+                        toast(errorMessage(e), "danger");
+                    });
+                }}
+            />
         );
     }
 
