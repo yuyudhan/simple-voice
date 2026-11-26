@@ -21,7 +21,8 @@ await checkPromptCache()
 checkModelArchive()
 await checkSplitEncoder()
 checkIndicPack()
-checkFloat32Outputs()
+checkIndicDecoding()
+checkModelFolder()
 await checkHubTransfer()
 
 if failures.isEmpty {

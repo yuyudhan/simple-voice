@@ -58,6 +58,34 @@ The run fails unless:
 - each clip's CER against the NeMo text is at most 0.10, and the mean is at most 0.05;
 - the romanized (a) output is at least 95% Latin letters.
 
+## DecoderKV: the decoder with a key/value cache (`indic_kv.py`)
+
+`DecoderInt4` has no memory between tokens: every step re-runs all 256 positions, which is too much work for
+the Neural Engine, so it ran on the GPU. `indic_kv.py` re-exports the decoder as `DecoderKV.mlmodelc`, one
+multifunction model whose functions share Core ML states (an `MLState`): two fp16 states per layer, the
+self-attention keys and values (256 positions) and the cross-attention ones (188 encoder frames).
+
+- `fill`: the encoder output writes every cross-attention state;
+- `prompt`: the 10 prompt tokens in one call, returning the logits after the last one;
+- `step`: one token at one position, returning the next logits.
+
+The weights are DecoderInt4's own (dequantized from the published package), re-compressed as 4-bit palettes
+(`--weights pal4`), because the Neural Engine does not run per-block int4 weights. The head stays fp16.
+
+```sh
+cd scripts/models/indic-flex
+W=~/indic-flex-work/<sha12>   # a publish.sh work folder (needs WORK/nemo and WORK/flex)
+P=<folder with the published .mlmodelc files and vocab.json>
+uv run python indic_kv.py parity   --work $W               # PyTorch: KV-cache greedy == full-sequence greedy
+uv run python indic_kv.py trace    --work $W --published $P
+uv run python indic_kv.py coreml   --work $W --keep        # -> WORK/kv/DecoderKV.mlmodelc
+uv run python indic_kv.py plan     --work $W               # ops left off the Neural Engine
+uv run python indic_kv.py validate --work $W --published $P  # token ids == DecoderInt4 + Projection
+```
+
+Each command fails unless its check holds: `parity` and `validate` need identical token ids on every clip.
+DecoderKV replaces `DecoderInt4.mlmodelc` and `Projection.mlmodelc` in the Simple Voice pack.
+
 ## Pins
 
 | What | Pinned by |

@@ -36,20 +36,21 @@ public enum IndicPack {
         }
     }
 
-    /// The four Core ML parts of the pack.
+    /// The three Core ML parts the engine loads: the mel preprocessor, the int4 encoder and
+    /// DecoderKV, the decoder with its keys and values kept in Core ML states.
     public enum Part: Sendable {
-        case preprocessor, encoder, decoder, projection
+        case preprocessor, encoder, decoder
     }
 
     /// Where each part runs. With the Neural Engine allowed, Core ML places every op of the int4
-    /// encoder on the CPU and the Neural Engine decoder is half as fast as the GPU's, so both run
-    /// on the GPU, which also loads them without the Neural Engine's minute-long compile. The mel
-    /// preprocessor needs float32 (its power spectrum overflows float16), so it stays on the CPU.
+    /// encoder on the CPU, so it runs on the GPU. DecoderKV runs one token per step on the Neural
+    /// Engine, which places all of it there but the token lookup. The mel preprocessor needs
+    /// float32 (its power spectrum overflows float16), so it stays on the CPU.
     public static func computeUnits(for part: Part) -> MLComputeUnits {
         switch part {
         case .preprocessor: .cpuOnly
-        case .encoder, .decoder: .cpuAndGPU
-        case .projection: .cpuAndNeuralEngine
+        case .encoder: .cpuAndGPU
+        case .decoder: .cpuAndNeuralEngine
         }
     }
 

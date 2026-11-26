@@ -255,7 +255,7 @@ struct HubModel: Sendable {
                         + "conversion of https://huggingface.co/bodhan-ai/indic-transcribe-flex at "
                         + "ecba9bac9013c0340fe814b336897ee51ed80be9)",
                     revision: Self.indicRevision,
-                    downloadBytes: 697_999_772
+                    downloadBytes: 674_849_088
                 ))
         case .appleSpeech, .appleIntelligence:
             nil
@@ -270,8 +270,8 @@ struct HubModel: Sendable {
         entries: ["tokenizer.json", "tokenizer_config.json"]
     )
 
-    /// `flex-ecba9bac9013` of simple-voice/indic-transcribe-flex-coreml.
-    private static let indicRevision = "2a7051a572d8ca1f4c9e86e82b693bc39d19ad35"
+    /// `flex-ecba9bac9013` of simple-voice/indic-transcribe-flex-coreml plus DecoderKV (T922).
+    private static let indicRevision = "9fd3d003b999fad572aeb1d54c5f954118d9c63d"
 }
 
 /// The download facts of a catalog model, reported by `model_status` so the user sees licence,
