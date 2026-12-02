@@ -1,5 +1,5 @@
 /* FilePath: src/features/updates/updates.css */
-/* An update is news, not a problem: accent tint, not the warning palette. */
+/* An update is news, not a problem: accent tint, not the warning palette; a finished one is success. */
 
 /* Pinned with the health banners by the shell's notice stack (App.css). */
 .sv-update-banner {
@@ -18,6 +18,15 @@
 .sv-update-banner__icon {
     flex: none;
     color: var(--accent);
+}
+
+.sv-update-banner--success {
+    border-color: color-mix(in srgb, var(--success) 30%, transparent);
+    background: var(--success-soft);
+}
+
+.sv-update-banner--success .sv-update-banner__icon {
+    color: var(--success);
 }
 
 .sv-update-banner__text {
