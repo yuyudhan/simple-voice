@@ -12,9 +12,9 @@ struct HubSource: Sendable {
     let subdirectory: String
     /// Files or `.mlmodelc` directories, relative to `subdirectory`.
     let entries: [String]
-    /// Branch or commit the files are listed and fetched from; a commit pins exactly what the
-    /// catalog describes.
-    var revision = "main"
+    /// Commit the files are listed and fetched from, so a download is exactly what the catalog
+    /// describes and was tested against, never whatever a branch has moved to since.
+    let revision: String
 
     /// Maps a repository path to its path inside the model directory, or nil when not needed.
     func localPath(forRepoPath repoPath: String) -> String? {
@@ -59,13 +59,16 @@ struct HubModel: Sendable {
                         entries: [
                             "Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc",
                             "JointDecisionv3.mlmodelc", "parakeet_vocab.json",
-                        ]
+                        ],
+                        revision: "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe"
                     )
                 ],
                 catalog: ModelCatalog(
                     license: "CC-BY-4.0",
                     source: "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml "
-                        + "(Core ML conversion of https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)"
+                        + "(Core ML conversion of https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)",
+                    revision: "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe",
+                    downloadBytes: 483_105_645
                 ))
         case .parakeetTdtV2:
             HubModel(
@@ -77,13 +80,16 @@ struct HubModel: Sendable {
                         entries: [
                             "Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc",
                             "JointDecision.mlmodelc", "parakeet_vocab.json",
-                        ]
+                        ],
+                        revision: "ee09c569f73759e6d44c9bd16766f477b2b36d39"
                     )
                 ],
                 catalog: ModelCatalog(
                     license: "CC-BY-4.0",
                     source: "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml "
-                        + "(Core ML conversion of https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)"
+                        + "(Core ML conversion of https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)",
+                    revision: "ee09c569f73759e6d44c9bd16766f477b2b36d39",
+                    downloadBytes: 464_413_247
                 ))
         case .parakeetFlash:
             // The 1280 ms variant: the helper transcribes whole recordings, where the largest
@@ -96,14 +102,17 @@ struct HubModel: Sendable {
                         subdirectory: "1280ms",
                         entries: [
                             "streaming_encoder.mlmodelc", "decoder.mlmodelc", "joint_decision.mlmodelc", "vocab.json",
-                        ]
+                        ],
+                        revision: "40a23f4c0b333aa17ad8c0f2ea47ec2347f2f355"
                     )
                 ],
                 catalog: ModelCatalog(
                     license: "NVIDIA Open Model License "
                         + "(https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/)",
                     source: "https://huggingface.co/FluidInference/parakeet-realtime-eou-120m-coreml "
-                        + "(Core ML conversion of https://huggingface.co/nvidia/parakeet_realtime_eou_120m-v1)"
+                        + "(Core ML conversion of https://huggingface.co/nvidia/parakeet_realtime_eou_120m-v1)",
+                    revision: "40a23f4c0b333aa17ad8c0f2ea47ec2347f2f355",
+                    downloadBytes: 224_525_706
                 ))
         case .whisperLargeV3Turbo:
             HubModel(
@@ -115,14 +124,17 @@ struct HubModel: Sendable {
                         entries: [
                             "AudioEncoder.mlmodelc", "MelSpectrogram.mlmodelc", "TextDecoder.mlmodelc",
                             "TextDecoderContextPrefill.mlmodelc", "config.json", "generation_config.json",
-                        ]
+                        ],
+                        revision: "0f63a7800b00dd0226abd051b906c246e1907482"
                     ),
                     whisperTokenizer,
                 ],
                 catalog: ModelCatalog(
                     license: "MIT (Core ML conversion); tokenizer Apache-2.0",
                     source: "https://huggingface.co/argmaxinc/whisperkit-coreml "
-                        + "(openai_whisper-large-v3-v20240930_turbo); tokenizer https://huggingface.co/openai/whisper-large-v3"
+                        + "(openai_whisper-large-v3-v20240930_turbo); tokenizer https://huggingface.co/openai/whisper-large-v3",
+                    revision: "0f63a7800b00dd0226abd051b906c246e1907482",
+                    downloadBytes: 1_641_227_906
                 ))
         case .whisperHinglish:
             HubModel(
@@ -134,7 +146,8 @@ struct HubModel: Sendable {
                         entries: [
                             "AudioEncoder.mlmodelc", "MelSpectrogram.mlmodelc", "TextDecoder.mlmodelc",
                             "config.json", "generation_config.json",
-                        ]
+                        ],
+                        revision: "ecc2db74281f13b024e4f7fe76baae0d7d25bd1c"
                     ),
                     whisperTokenizer,
                 ],
@@ -142,7 +155,9 @@ struct HubModel: Sendable {
                     license: "Apache-2.0",
                     source: "https://huggingface.co/vbhar/whisperkit-hindi2hinglish-prime-coreml "
                         + "(Core ML conversion of https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Prime); "
-                        + "tokenizer https://huggingface.co/openai/whisper-large-v3"
+                        + "tokenizer https://huggingface.co/openai/whisper-large-v3",
+                    revision: "ecc2db74281f13b024e4f7fe76baae0d7d25bd1c",
+                    downloadBytes: 3_101_031_104
                 ))
         case .qwen3Instruct:
             HubModel(
@@ -267,7 +282,8 @@ struct HubModel: Sendable {
     private static let whisperTokenizer = HubSource(
         repo: "openai/whisper-large-v3",
         subdirectory: "",
-        entries: ["tokenizer.json", "tokenizer_config.json"]
+        entries: ["tokenizer.json", "tokenizer_config.json"],
+        revision: "06f233fe06e710322aca913c1bc4249a0d71fce1"
     )
 
     /// `flex-ecba9bac9013` of simple-voice/indic-transcribe-flex-coreml.
@@ -275,11 +291,10 @@ struct HubModel: Sendable {
 }
 
 /// The download facts of a catalog model, reported by `model_status` so the user sees licence,
-/// origin and size before choosing to download. Older entries follow the repository's `main`
-/// branch, whose exact size is only known once listed, so they carry neither.
+/// origin, pinned revision and exact size before choosing to download.
 struct ModelCatalog: Sendable {
     let license: String
     let source: String
-    var revision: String? = nil
-    var downloadBytes: Int64? = nil
+    let revision: String
+    let downloadBytes: Int64
 }
