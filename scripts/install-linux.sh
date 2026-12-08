@@ -60,8 +60,11 @@ pattern="^(${binary}|${link}|${system_binary}|simple-voice)( |$)"
 data_dir="${data_home}/simplevoice"
 autostart="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart/${bundle_id}.desktop"
 database_file="simple-voice.db"
-# The shared libraries the app links and the tools it runs, as Debian/Ubuntu package names.
-required_packages="libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1"
+# The shared libraries the app links and the tools it runs, as Debian/Ubuntu package names. A
+# name with `|` takes any of its alternatives: Ubuntu 24.04 and Debian 13 renamed libgtk-3-0 to
+# libgtk-3-0t64 (the 64-bit time_t transition), which still provides the old name to apt, so the
+# first alternative is the one the apt command names.
+required_packages="libwebkit2gtk-4.1-0 libgtk-3-0|libgtk-3-0t64 libayatana-appindicator3-1"
 tool_packages="xdotool x11-utils xclip wl-clipboard pulseaudio-utils libsecret-tools"
 
 # The private temporary folder of this run; removed on every exit.
@@ -176,8 +179,12 @@ check_platform() {
         fail "Simple Voice for Linux needs a CPU with AVX2 (Intel Haswell, AMD Zen or later)"
 }
 
+# Whether the package $1, or any of its `|`-separated alternatives, is installed.
 is_installed_package() {
-    dpkg-query -W -f='${Status}\n' "$1" 2>/dev/null | grep -q '^install ok installed$'
+    for i_name in $(printf '%s\n' "$1" | tr '|' ' '); do
+        dpkg-query -W -f='${Status}\n' "$i_name" 2>/dev/null | grep -q '^install ok installed$' && return 0
+    done
+    return 1
 }
 
 # The packages of the space-separated list $1 that are not installed, space-separated. Without
@@ -187,7 +194,7 @@ missing_packages() {
     command -v dpkg-query >/dev/null 2>&1 || return 0
     p_missing=""
     for p_name in $1; do
-        is_installed_package "$p_name" || p_missing="${p_missing:+${p_missing} }${p_name}"
+        is_installed_package "$p_name" || p_missing="${p_missing:+${p_missing} }${p_name%%|*}"
     done
     printf '%s\n' "$p_missing"
 }
@@ -308,7 +315,7 @@ install_release() {
     i_unresolved="$(LC_ALL=C ldd "${i_tree}/bin/simple-voice" "${i_tree}/bin/simple-voice-engine" 2>&1 |
         sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p' | sort -u | tr '\n' ' ')"
     [ -z "$i_unresolved" ] ||
-        fail "this system lacks libraries Simple Voice needs (${i_unresolved% }); sudo apt install ${required_packages}, then run the command again"
+        fail "this system lacks libraries Simple Voice needs (${i_unresolved% }); sudo apt install $(printf '%s\n' "$required_packages" | sed 's/|[^ ]*//g'), then run the command again"
 
     if is_running; then
         quit_app
