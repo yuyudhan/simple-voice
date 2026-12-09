@@ -133,7 +133,12 @@ fn parakeet_hint(languages: &[String]) -> Option<&'static str> {
     if spoken().any(|code| code == "en") {
         return Some("en");
     }
-    spoken().find_map(|code| PARAKEET_V3_LANGUAGES.iter().copied().find(|known| *known == code))
+    spoken().find_map(|code| {
+        PARAKEET_V3_LANGUAGES
+            .iter()
+            .copied()
+            .find(|known| *known == code)
+    })
 }
 
 /// Whether a local model can transcribe right now (downloaded and supported on this Mac).
@@ -491,7 +496,11 @@ mod tests {
         use sv_domain::models::{FLUID_SPEECH_PICO, PARAKEET_TDT_V3, WHISPER_TURBO};
         let dinesh = ["en", "hi", "hi-Latn", "te"];
         for model in [PARAKEET_TDT_V3, FLUID_SPEECH_PICO] {
-            assert_eq!(engine_language(&settings(model, &dinesh), model), Some("en"), "{model}");
+            assert_eq!(
+                engine_language(&settings(model, &dinesh), model),
+                Some("en"),
+                "{model}"
+            );
             let english_last = settings(model, &["hi-Latn", "te", "en"]);
             assert_eq!(engine_language(&english_last, model), Some("en"), "{model}");
             let german = settings(model, &["hi", "de", "fr"]);
@@ -500,6 +509,9 @@ mod tests {
             assert_eq!(engine_language(&unknown, model), None, "{model}");
         }
         // Whisper gets the selected languages in its own field, never a single hint.
-        assert_eq!(engine_language(&settings(WHISPER_TURBO, &dinesh), WHISPER_TURBO), None);
+        assert_eq!(
+            engine_language(&settings(WHISPER_TURBO, &dinesh), WHISPER_TURBO),
+            None
+        );
     }
 }
