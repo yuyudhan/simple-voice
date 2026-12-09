@@ -1,13 +1,18 @@
 // FilePath: src/features/settings/transcription/TranscriptionSection.tsx
-// Settings → Transcription: the voice model, the languages it is allowed to detect, the optional
-// Groq Whisper provider, the live transcript, and the optional model that writes Dictionary names
-// into Parakeet dictations. With Smart Select the languages sit inside the Smart Select panel
-// (they decide the model); with a chosen model they get their own group.
+// Settings → Transcription, top to bottom: one line naming what transcribes dictation and
+// meetings, where dictation runs (this Mac or Groq), the on-device model (with Groq, the backup
+// and the meetings model), the languages it is allowed to detect, the live transcript, and the
+// optional model that writes Dictionary names into Parakeet dictations. With Smart Select the
+// languages sit inside the Smart Select panel (they decide the model); with a chosen model they
+// get their own group.
+import { Cloud, Laptop } from "lucide-react";
 import { useSettings } from "../../../app/SettingsContext";
+import { isLinux } from "../../../lib/platform";
 import { SettingRow, SettingsGroup, Toggle } from "../../../ui";
 import { GroqTranscriptionGroup } from "../groq/GroqTranscriptionGroup";
 import { useModels, type ModelsState } from "../models/useModels";
 import { ModelList, VoiceModelList } from "../models/VoiceModelList";
+import { engineSummary, onDeviceModelId, SMART_SELECT } from "./engineSummary";
 import { LanguagePicker } from "./LanguagePicker";
 import { SmartSelectPanel, VoiceModelModeSwitch } from "./SmartSelectPanel";
 import { useSmartSelect, type SmartSelectState } from "./useSmartSelect";
@@ -15,7 +20,54 @@ import { EngineNotice } from "../engine/EngineNotice";
 import { useEngineStatus } from "../engine/useEngineStatus";
 import "../common.css";
 import "../models/models.css";
+import "./engineSummary.css";
 import "./smartSelect.css";
+
+const DEVICE = isLinux ? "computer" : "Mac";
+
+/** Names the engine each job really runs on; updates as soon as any of these settings change. */
+function EngineSummaryLine({ models, smart }: { models: ModelsState; smart: SmartSelectState }) {
+    const { settings } = useSettings();
+    const cloud = settings.transcriptionProvider === "groq";
+    const id = onDeviceModelId(settings.transcriptionModel, smart.plan);
+    const list = models.models;
+    const localName =
+        id === null || list === null ? null : (list.find((m) => m.id === id)?.name ?? id);
+    const Icon = cloud ? Cloud : Laptop;
+    return (
+        <p className="sv-engine-summary" role="status" aria-live="polite">
+            <Icon size={16} className="sv-engine-summary__icon" aria-hidden="true" />
+            {engineSummary({
+                provider: settings.transcriptionProvider,
+                localName,
+                smartSelect: settings.transcriptionModel === SMART_SELECT,
+                device: DEVICE,
+            })}
+        </p>
+    );
+}
+
+/** With Groq the on-device model is not the one dictating, so its group says what it does. */
+function OnDeviceModelRole() {
+    const { settings } = useSettings();
+    if (settings.transcriptionProvider === "groq") {
+        return (
+            <p className="sv-models-section__intro">
+                <strong className="sv-models-section__role">
+                    Used as backup and for meetings.
+                </strong>{" "}
+                Transcribes a dictation when Groq fails or is slow, and every meeting, on this{" "}
+                {DEVICE}.
+            </p>
+        );
+    }
+    return (
+        <p className="sv-models-section__intro">
+            Transcribes dictation and meetings on this {DEVICE}. A model downloads once; after that
+            it works with no network.
+        </p>
+    );
+}
 
 const LIVE_TITLE = "Live transcript";
 
@@ -88,7 +140,12 @@ export function TranscriptionSection() {
 
     return (
         <>
-            <SettingsGroup title="Voice model">
+            <EngineSummaryLine models={models} smart={smart} />
+
+            <GroqTranscriptionGroup />
+
+            <SettingsGroup title="On-device model">
+                <OnDeviceModelRole />
                 <div className="sv-smart__mode">
                     <VoiceModelModeSwitch mode={smart.mode} onChange={smart.setMode} />
                 </div>
@@ -100,16 +157,9 @@ export function TranscriptionSection() {
                         planError={smart.planError}
                     />
                 ) : (
-                    <>
-                        <p className="sv-models-section__intro">
-                            Turns your speech into text, entirely on this Mac. A model downloads
-                            once; after that dictation works with no network. With Groq on, this
-                            model is the fallback and still transcribes meetings.
-                        </p>
-                        <div className="sv-models-section__flush">
-                            <VoiceModelList state={models} />
-                        </div>
-                    </>
+                    <div className="sv-models-section__flush">
+                        <VoiceModelList state={models} />
+                    </div>
                 )}
             </SettingsGroup>
 
@@ -118,8 +168,6 @@ export function TranscriptionSection() {
                     <LanguagePicker />
                 </SettingsGroup>
             )}
-
-            <GroqTranscriptionGroup />
 
             <SettingsGroup title="While you speak">
                 <LiveTranscriptRow models={models} smart={smart} />

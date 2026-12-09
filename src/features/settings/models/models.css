@@ -149,6 +149,22 @@
     gap: 8px;
 }
 
+.sv-model__trail {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Size, origin and licence, opened from the row's info button; lines up with progress notes. */
+.sv-model__about {
+    grid-column: 1 / -1;
+    margin: 6px 0 0 28px;
+}
+
+.sv-model__about[hidden] {
+    display: none;
+}
+
 .sv-model__progress {
     grid-column: 1 / -1;
     display: flex;
@@ -349,6 +365,16 @@
     font-size: 12.5px;
     line-height: 1.45;
     color: var(--muted);
+}
+
+.sv-models-section__role {
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* The role line and the mode switch below it read as one block. */
+.sv-models-section__intro + .sv-smart__mode {
+    padding-top: 0;
 }
 
 /* Inside a settings group the model table is the group's body: rows run edge to edge and the

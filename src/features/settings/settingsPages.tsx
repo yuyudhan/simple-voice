@@ -23,7 +23,7 @@ export const SETTINGS_PAGES: readonly SettingsPageInfo[] = [
     {
         id: "transcription",
         label: "Transcription",
-        description: "The voice model that turns speech into text, and its languages.",
+        description: "Where dictation runs, the on-device voice model, and its languages.",
         icon: <AudioWaveform />,
     },
     {

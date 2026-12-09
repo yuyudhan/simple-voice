@@ -37,7 +37,8 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
     - **Apple Speech**, on macOS 26 and later, always on-device (never Apple's servers).
 - **Groq (optional).** Off until you turn it on. Add your own Groq API key in Settings (it is
   checked with Groq, then kept by Simple Voice on your Mac, readable only by you) and pick, each on its own:
-    - **Transcribe with Groq** (Settings → Transcription): Groq Whisper Large v3 Turbo or Large
+    - **Cloud (Groq)** for "Where should dictation run?" (Settings → Transcription; the line at
+      the top names what runs dictation and meetings): Groq Whisper Large v3 Turbo or Large
       v3 transcribes your dictations and edit instructions. Your dictionary primes it like local
       Whisper, a language outside your choices is re-run in your fallback language, and a result
       in the wrong script for Hindi or Hinglish, or one Groq is unsure of, is redone on your
@@ -73,7 +74,7 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
     Any speech engine works with any formatting model, and every on-device combination is fully
     offline.
     If formatting is slow or fails, the plain transcript is pasted instead; nothing is lost.
-    Settings show each model's download size, license and source before you download it.
+    Each model's info button shows its download size, license and source before you download it.
 
 - **Edit selected text by voice.** Select text in any input (a Gmail draft, a browser search box,
   a note), press _Toggle to edit_ (⌥/ by default), say how to change it: "make this more
