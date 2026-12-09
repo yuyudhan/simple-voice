@@ -7,6 +7,10 @@ Release notes for each version are also on the
 
 ## v0.5.2 - 2026-12-09
 
+Using Groq? Paste your Groq API key once in Settings after updating: since v0.5.1 Simple Voice
+keeps it in its own storage and no longer reads the key an earlier version saved in the
+Keychain.
+
 ### Changed
 
 - Every voice model downloaded from Hugging Face is pinned to an exact commit of its repository,
@@ -14,6 +18,10 @@ Release notes for each version are also on the
 
 ### Fixed
 
+- Parakeet TDT v3 is now told to expect English whenever English is among your dictation
+  languages (otherwise the first selected language it knows), instead of guessing among its
+  European languages on its own. It still cannot write Hindi, Hinglish or Telugu: choose Smart
+  Select or a Whisper or Indic model for those.
 - Linux: the installer accepts `libgtk-3-0t64`, the name GTK 3 has on Ubuntu 24.04, Debian 13
   and later, instead of asking for `libgtk-3-0` there.
 
