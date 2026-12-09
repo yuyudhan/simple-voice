@@ -5,6 +5,18 @@
 Release notes for each version are also on the
 [GitHub releases page](https://github.com/yuyudhan/simple-voice/releases).
 
+## v0.5.2 - 2026-12-09
+
+### Changed
+
+- Every voice model downloaded from Hugging Face is pinned to an exact commit of its repository,
+  so a change upstream never changes the model Simple Voice downloads.
+
+### Fixed
+
+- Linux: the installer accepts `libgtk-3-0t64`, the name GTK 3 has on Ubuntu 24.04, Debian 13
+  and later, instead of asking for `libgtk-3-0` there.
+
 ## v0.5.1 - 2026-12-07
 
 ### Changed
