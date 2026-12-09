@@ -36,7 +36,7 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
       and Whisper Turbo (99 languages).
     - **Apple Speech**, on macOS 26 and later, always on-device (never Apple's servers).
 - **Groq (optional).** Off until you turn it on. Add your own Groq API key in Settings (it is
-  checked with Groq, then kept in the macOS Keychain) and pick, each on its own:
+  checked with Groq, then kept by Simple Voice on your Mac, readable only by you) and pick, each on its own:
     - **Transcribe with Groq** (Settings → Transcription): Groq Whisper Large v3 Turbo or Large
       v3 transcribes your dictations and edit instructions. Your dictionary primes it like local
       Whisper, a language outside your choices is re-run in your fallback language, and a result

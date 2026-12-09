@@ -236,7 +236,7 @@ are deleted. History rows keep their recorded model ids. `0013_groq_optional.sql
 back as an opt-in provider while keeping existing installs local: a database with any settings
 row gets `transcriptionProvider = "local"`, leftover `"groq-whisper"` / `"groq"` / `"custom"`
 choices move to the 0010 local choices (`meetingAssistant = "groq"` to `"local"`), and any
-`groqApiKey` / `customApiKey` row is deleted (the key lives in the Keychain).
+`groqApiKey` / `customApiKey` row is deleted (the key lives outside the database, S-8).
 `0014_mute_while_recording.sql` deletes the `muteWhileDictating` row: the setting became
 `muteWhileRecording`, on by default, and existing installs take that default too.
 
@@ -261,7 +261,9 @@ Dependencies only point down the table. Every crate: `[lints] workspace = true` 
 Only `sv-cloud` calls a network service for inference, and only for a Groq provider the user
 turned on. Prompts built by `sv-text` reach a model only through the app's `features/llm.rs`
 (the helper, or `features/groq.rs` for a `groq:<model>` id) and `dictation/transcription.rs`.
-`features/groq.rs` owns the Keychain item and its in-memory `KeyCache` (in `AppState`; `Debug`
+`features/groq.rs` owns the key file (`sv_storage::secrets`, `secrets/groq-api-key` in the
+data directory, 0600; never the Keychain, which prompted for a password when an item was made
+by a differently signed build, T934) and its in-memory `KeyCache` (in `AppState`; `Debug`
 redacted) and the `groq_key_status`, `save_groq_api_key` (verifies, then stores) and
 `remove_groq_api_key` commands, which return `GroqKeyStatus { saved }`. The app slices for live
 transcript and meetings are the only users of `Recorder::start_with`.

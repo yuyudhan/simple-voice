@@ -1,7 +1,8 @@
 // FilePath: src/features/settings/groq/GroqKeyField.tsx
 // Groq API key entry and the privacy note every Groq choice shows. A key is verified with Groq
-// before it is saved to the macOS Keychain (the Secret Service keyring on Linux), so a typo surfaces here instead of as a failed
-// dictation later. One key serves Groq transcription, formatting and meetings.
+// before Simple Voice saves it in its own data folder (owner-only, never the Keychain, so no
+// system password prompt), so a typo surfaces here instead of as a failed dictation later. One
+// key serves Groq transcription, formatting and meetings.
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { CircleCheck, CloudUpload, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -72,9 +73,9 @@ export function GroqKeyField({ groq }: { groq: GroqKeyState }) {
                 <div>
                     <p className="sv-keycard__title">Groq API key</p>
                     <p className="sv-keycard__desc">
-                        Your own key from Groq. It is checked with Groq, then kept in{" "}
-                        {isLinux ? "your desktop's keyring" : "the macOS Keychain"}, never in Simple
-                        Voice's database.
+                        Your own key from Groq. Simple Voice checks it with Groq, then keeps it on
+                        this {isLinux ? "computer" : "Mac"}, readable only by you, and sends it to
+                        Groq alone.
                     </p>
                 </div>
                 <button
@@ -138,7 +139,7 @@ export function GroqKeyField({ groq }: { groq: GroqKeyState }) {
             {groq.saved === true && !replacing && (
                 <div className="sv-keycard__saved">
                     <CircleCheck size={16} />
-                    <span>Key saved in the Keychain</span>
+                    <span>Key saved</span>
                     <div className="sv-keycard__actions">
                         <Button
                             size="sm"

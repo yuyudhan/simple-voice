@@ -13,8 +13,7 @@
                     "x11-utils",
                     "xclip",
                     "wl-clipboard",
-                    "pulseaudio-utils",
-                    "libsecret-tools"
+                    "pulseaudio-utils"
                 ]
             }
         }

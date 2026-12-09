@@ -34,14 +34,15 @@ import Foundation
         "a vocabulary missing the prompt's language token")
 
     // Measured on an M5 (T3026): with the Neural Engine allowed, Core ML runs every op of the
-    // int4 encoder on the CPU (174 ms a pass) and the decoder takes 24 ms a step; on the GPU they
-    // take 21 ms and 12 ms, and the parts load in about a second instead of a minute.
+    // int4 encoder on the CPU (174 ms a pass); on the GPU it takes 21 ms. DecoderKV (T922) runs
+    // one token a step on the Neural Engine, which Core ML places it on whole but the token lookup.
     check(IndicPack.computeUnits(for: .encoder) == .cpuAndGPU, "the Indic encoder runs on the GPU")
-    check(IndicPack.computeUnits(for: .decoder) == .cpuAndGPU, "the Indic decoder runs on the GPU")
+    check(
+        IndicPack.computeUnits(for: .decoder) == .cpuAndNeuralEngine,
+        "the Indic KV-cache decoder runs on the Neural Engine")
     check(
         IndicPack.computeUnits(for: .preprocessor) == .cpuOnly,
         "the mel preprocessor stays on the CPU in float32 (its power spectrum overflows float16)")
-    check(IndicPack.computeUnits(for: .projection) == .cpuAndNeuralEngine, "the projection stays on the Neural Engine")
 }
 
 /// Flex's first special tokens at their real ids, padded with plain pieces up to `<|hi|>` (89).

@@ -99,9 +99,14 @@ actor ModelStore {
         }
     }
 
+    /// The completed size, or nil when the folder has no completion marker or lacks a file the
+    /// loader reads (a pack from before the model gained a part), so it is downloaded again.
     private nonisolated func completedSize(of model: HubModel) -> Int64? {
-        let marker = directory(for: model.id).appendingPathComponent(Self.markerName)
+        let folder = directory(for: model.id)
+        let marker = folder.appendingPathComponent(Self.markerName)
         guard let text = try? String(contentsOf: marker, encoding: .utf8) else { return nil }
+        let entries = model.archive?.entries ?? model.sources.flatMap(\.entries)
+        guard ModelFolder.missing(entries, in: folder).isEmpty else { return nil }
         return Int64(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 

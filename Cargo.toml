@@ -18,7 +18,7 @@ resolver = "2"
 members = ["src-tauri", "crates/*", "engine-linux"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT"
@@ -60,8 +60,6 @@ tokio = { version = "1", features = [
 ] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"] }
 bytes = "1"
-# The macOS Keychain, where the Groq API key is kept.
-security-framework = "3"
 cpal = "0.18"
 rodio = { version = "0.22", default-features = false, features = ["playback"] }
 arboard = { version = "3", default-features = false }

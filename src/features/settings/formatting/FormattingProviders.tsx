@@ -8,8 +8,7 @@ import { Apple, Brain, CircleSlash, Cloud } from "lucide-react";
 import { api, errorMessage, type PostProcessing, type PostProcessingTest } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
 import { Button, TextField } from "../../../ui";
-import { CloudNotice, GroqKeyField } from "../groq/GroqKeyField";
-import { useGroqKey } from "../groq/useGroqKey";
+import { GroqFormatting } from "./GroqFormatting";
 import type { ModelsState } from "../models/useModels";
 import { ModelList } from "../models/VoiceModelList";
 import { EngineNotice } from "../engine/EngineNotice";
@@ -145,7 +144,6 @@ function GroqModelField() {
 
 export function FormattingProviders({ models }: { models: ModelsState }) {
     const { settings, update } = useSettings();
-    const groq = useGroqKey();
     const engine = useEngineStatus();
     // While the engine is not up or not answering, every on-device model reads as unavailable
     // because of it; the engine notice says so once instead of each model blaming itself.
@@ -160,7 +158,6 @@ export function FormattingProviders({ models }: { models: ModelsState }) {
     let providerReady = true;
     if (settings.postProcessing === "apple") providerReady = appleIntelligence?.status === "ready";
     if (settings.postProcessing === "local") providerReady = localReady;
-    if (settings.postProcessing === "groq") providerReady = groq.saved === true;
 
     return (
         <div className="sv-formatting__detail">
@@ -234,26 +231,20 @@ export function FormattingProviders({ models }: { models: ModelsState }) {
             )}
 
             {settings.postProcessing === "groq" && (
-                <>
-                    <CloudNotice>
-                        Text leaves this Mac. Each dictation's transcript, your dictionary words,
-                        text you edit by voice and the corrections learning reads are sent to Groq
-                        (api.groq.com) under your account. When Groq fails or is slow, the local
-                        model or Apple Intelligence formats instead, if one is ready. While Groq is
-                        on, text around the cursor is never read for context.
-                    </CloudNotice>
-                    <GroqModelField key={settings.groqFormattingModel} />
-                    <GroqKeyField groq={groq} />
-                </>
+                <GroqFormatting
+                    modelField={<GroqModelField key={settings.groqFormattingModel} />}
+                    test={(ready) => <TestFormatting disabled={!ready} />}
+                />
             )}
 
-            {settings.postProcessing === "off" ? (
+            {settings.postProcessing === "off" && (
                 <p className="sv-inline-note">
                     Only your dictionary rules, snippets, brand casing, spacing and capitalisation
                     are applied. Edit by voice still works: it uses the local model or Apple
                     Intelligence, whichever is ready.
                 </p>
-            ) : (
+            )}
+            {(settings.postProcessing === "apple" || settings.postProcessing === "local") && (
                 <TestFormatting disabled={!providerReady} />
             )}
         </div>

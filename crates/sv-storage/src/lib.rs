@@ -14,6 +14,7 @@ mod insights;
 mod meetings;
 mod model_insights;
 pub mod paths;
+pub mod secrets;
 mod settings;
 mod snippets;
 

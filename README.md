@@ -81,7 +81,7 @@ To change text you already wrote, select it in any app, press **Option+/**, say 
 | Speech to text | Parakeet TDT v3 (25 European languages), Parakeet TDT v2 and Flash Dictation (English), Hinglish Whisper (Hindi, Hinglish), Whisper Turbo (99 languages), Apple Speech | Whisper Large v3 Turbo or Whisper Large v3                                         |
 | Clean up       | Apple Intelligence, or Qwen3 4B Instruct (llama.cpp, any Apple Silicon Mac)                                                                                            | Any Groq chat model (default `qwen/qwen3.8-27b`)                                   |
 | Meetings       | Your voice model with timestamps, a 22 MB speaker diarization model, and your clean-up model                                                                           | Summaries and chat only; recordings, transcription and translation stay on the Mac |
-| You need       | A one-time model download (22 MB to 3.1 GB); Apple Speech and Apple Intelligence need macOS 26                                                                         | A Groq API key, kept in the macOS Keychain                                         |
+| You need       | A one-time model download (22 MB to 3.1 GB); Apple Speech and Apple Intelligence need macOS 26                                                                         | A Groq API key, kept by Simple Voice on your Mac                                         |
 
 Mix and match: any speech engine works with any clean-up model, and clean-up can be turned off. If clean-up fails, the plain transcript is pasted, so nothing is lost. If Groq fails or is slow, your on-device choice does the job instead.
 
@@ -101,7 +101,7 @@ Mix and match: any speech engine works with any clean-up model, and clean-up can
 
 ![No account, no telemetry, and everything stored in ~/.simplevoice on your Mac](docs/images/privacy.gif)
 
-Everything lives in `~/.simplevoice` on your Mac: settings, history, dictionary, snippets, meetings, insights and downloaded models. There is no account and no telemetry. By default nothing you say or write leaves your Mac; the only network use is a model download you start and the daily update check. If you turn on Groq, the recordings or text of the parts you chose go to Groq under your own API key, which is kept in the macOS Keychain. Read more in [Privacy and your data](docs/privacy.md).
+Everything lives in `~/.simplevoice` on your Mac: settings, history, dictionary, snippets, meetings, insights and downloaded models. There is no account and no telemetry. By default nothing you say or write leaves your Mac; the only network use is a model download you start and the daily update check. If you turn on Groq, the recordings or text of the parts you chose go to Groq under your own API key, which Simple Voice keeps in `~/.simplevoice`, readable only by you. Read more in [Privacy and your data](docs/privacy.md).
 
 ## Build from source
 
