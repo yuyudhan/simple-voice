@@ -67,7 +67,7 @@ export function UpdateBanner() {
         );
     }
 
-    if (notice === "updated") {
+    if (notice === "updated" && status.updatedFrom !== null) {
         return (
             <UpdatedNotice
                 currentVersion={status.currentVersion}
