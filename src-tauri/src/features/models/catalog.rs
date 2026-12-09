@@ -49,8 +49,8 @@ pub(crate) struct CatalogEntry {
     pub(crate) covers: Option<Coverage>,
 }
 
-/// Languages Parakeet TDT v3 transcribes.
-const PARAKEET_V3_LANGUAGES: &[&str] = &[
+/// Languages Parakeet TDT v3 transcribes; also the hints `parakeet_hint` may give it.
+pub(crate) const PARAKEET_V3_LANGUAGES: &[&str] = &[
     "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
     "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
 ];

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use sv_domain::languages::model_language;
 use sv_domain::models::{
-    boosts_dictionary, model_name, APPLE_SPEECH, DOWNLOADABLE_MODELS, LOCAL_TRANSCRIPTION_MODELS,
-    PARAKEET_VOCABULARY, SMART_SELECT,
+    boosts_dictionary, model_name, APPLE_SPEECH, DOWNLOADABLE_MODELS, FLUID_SPEECH_PICO,
+    LOCAL_TRANSCRIPTION_MODELS, PARAKEET_TDT_V3, PARAKEET_VOCABULARY, SMART_SELECT,
 };
 use sv_domain::{
     AppError, AppResult, ModelInfo, ModelKind, ModelProgress, ModelProgressStatus, ModelProvider,
@@ -18,7 +18,7 @@ use sv_domain::{
 };
 use tauri::{AppHandle, Manager, State};
 
-use self::catalog::{CatalogEntry, CATALOG};
+use self::catalog::{CatalogEntry, CATALOG, PARAKEET_V3_LANGUAGES};
 use crate::events;
 use crate::state::{lock, AppState};
 
@@ -112,14 +112,28 @@ async fn model_info(state: &AppState, settings: &Settings, entry: &CatalogEntry)
     info
 }
 
-/// Apple Speech assets are per locale; every other model ignores the language.
+/// The one language the engine is told. Apple Speech needs its locale. Parakeet TDT v3 without a
+/// hint guesses among its European languages and writes English heard with an accent, or a
+/// language it does not know, in French or another of them (T6382); Fluid Speech Pico is the same
+/// model compressed (its joint has no top-K outputs, so the engine drops the hint for it). Every
+/// other model gets none.
 pub(crate) fn engine_language<'a>(settings: &'a Settings, model: &str) -> Option<&'a str> {
-    if model == APPLE_SPEECH {
+    match model {
         // Apple locales exist per spoken language; a script variant is heard as its base.
-        settings.languages.first().map(|code| model_language(code))
-    } else {
-        None
+        APPLE_SPEECH => settings.languages.first().map(|code| model_language(code)),
+        PARAKEET_TDT_V3 | FLUID_SPEECH_PICO => parakeet_hint(&settings.languages),
+        _ => None,
     }
+}
+
+/// English when it is selected, else the first selected language Parakeet TDT v3 knows; none
+/// when it knows none of them. The engine's hint keeps v3 to that language's script.
+fn parakeet_hint(languages: &[String]) -> Option<&'static str> {
+    let spoken = || languages.iter().map(|tag| model_language(tag));
+    if spoken().any(|code| code == "en") {
+        return Some("en");
+    }
+    spoken().find_map(|code| PARAKEET_V3_LANGUAGES.iter().copied().find(|known| *known == code))
 }
 
 /// Whether a local model can transcribe right now (downloaded and supported on this Mac).
@@ -463,11 +477,29 @@ mod tests {
 
     #[test]
     fn apple_speech_hears_a_script_variant_as_its_base() {
-        use sv_domain::models::PARAKEET_TDT_V3;
         let variant_first = settings(APPLE_SPEECH, &["hi-Latn", "en"]);
         assert_eq!(engine_language(&variant_first, APPLE_SPEECH), Some("hi"));
-        assert_eq!(engine_language(&variant_first, PARAKEET_TDT_V3), None);
         let english_first = settings(APPLE_SPEECH, &["en", "hi-Latn"]);
         assert_eq!(engine_language(&english_first, APPLE_SPEECH), Some("en"));
+    }
+
+    /// T6382: Dinesh dictates with Parakeet TDT v3 and English, Hindi, Hinglish and Telugu
+    /// selected; without a hint v3 guessed among its European languages ("example" became
+    /// "Exemple"). It is told only a language it knows, English whenever English is selected.
+    #[test]
+    fn parakeet_v3_is_told_english_when_english_is_among_the_languages() {
+        use sv_domain::models::{FLUID_SPEECH_PICO, PARAKEET_TDT_V3, WHISPER_TURBO};
+        let dinesh = ["en", "hi", "hi-Latn", "te"];
+        for model in [PARAKEET_TDT_V3, FLUID_SPEECH_PICO] {
+            assert_eq!(engine_language(&settings(model, &dinesh), model), Some("en"), "{model}");
+            let english_last = settings(model, &["hi-Latn", "te", "en"]);
+            assert_eq!(engine_language(&english_last, model), Some("en"), "{model}");
+            let german = settings(model, &["hi", "de", "fr"]);
+            assert_eq!(engine_language(&german, model), Some("de"), "{model}");
+            let unknown = settings(model, &["hi", "hi-Latn", "te"]);
+            assert_eq!(engine_language(&unknown, model), None, "{model}");
+        }
+        // Whisper gets the selected languages in its own field, never a single hint.
+        assert_eq!(engine_language(&settings(WHISPER_TURBO, &dinesh), WHISPER_TURBO), None);
     }
 }
