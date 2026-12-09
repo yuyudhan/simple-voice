@@ -4456,7 +4456,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "simple-voice"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "arboard",
  "chrono",
@@ -4485,7 +4485,7 @@ dependencies = [
 
 [[package]]
 name = "simple-voice-engine-linux"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "reqwest",
  "serde",
@@ -4811,7 +4811,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sv-audio"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "cpal 0.18.2",
  "parking_lot",
@@ -4823,7 +4823,7 @@ dependencies = [
 
 [[package]]
 name = "sv-cloud"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "bytes",
  "reqwest",
@@ -4837,7 +4837,7 @@ dependencies = [
 
 [[package]]
 name = "sv-domain"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4846,7 +4846,7 @@ dependencies = [
 
 [[package]]
 name = "sv-engine"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "parking_lot",
  "serde",
@@ -4858,7 +4858,7 @@ dependencies = [
 
 [[package]]
 name = "sv-storage"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
@@ -4872,7 +4872,7 @@ dependencies = [
 
 [[package]]
 name = "sv-text"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "serde_json",
  "sv-domain",
