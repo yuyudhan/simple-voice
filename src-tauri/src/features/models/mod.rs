@@ -489,8 +489,8 @@ mod tests {
     }
 
     /// T6382: Dinesh dictates with Parakeet TDT v3 and English, Hindi, Hinglish and Telugu
-    /// selected; without a hint v3 guessed among its European languages ("example" became
-    /// "Exemple"). It is told only a language it knows, English whenever English is selected.
+    /// selected; without a hint v3 guessed among its European languages (an English word came out
+    /// in its French spelling). It is told only a language it knows, English whenever selected.
     #[test]
     fn parakeet_v3_is_told_english_when_english_is_among_the_languages() {
         use sv_domain::models::{FLUID_SPEECH_PICO, PARAKEET_TDT_V3, WHISPER_TURBO};
