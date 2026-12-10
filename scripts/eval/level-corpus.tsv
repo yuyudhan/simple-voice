@@ -1,0 +1,25 @@
+# FilePath: scripts/eval/level-corpus.tsv
+# Sentences scripts/eval/make-level-clips.sh speaks at three input levels (quiet, normal, loud).
+# Columns (tab-separated): id, text. They follow how the app's author dictates to coding agents:
+# requests and instructions in plain spoken English, with numbers said as words. No names of
+# people or customers.
+s01	Can you tell me the per day growth of the combined database over the last fifteen days?
+s02	I want you to run the query yourself and tell me the result instead of giving me the query.
+s03	Please check how many gigabytes each database is using and give me the distribution.
+s04	Create a second ticket for the cost part because the first one only covers the exposure.
+s05	Regarding question number five, yes, you can delete it if it is really a duplicate.
+s06	I will be back on the network in thirty to thirty five minutes once I reach home.
+s07	Just to be clear, I am not going to the meeting, so please handle it accordingly.
+s08	The move to the internal server is approved from my side, so go ahead and get it done.
+s09	Find out which machines are connected to the storage and make use of all of them.
+s10	These reminders should be typed into the chat and not sent as a separate message.
+s11	Run the tests again and tell me which ones are still failing after the last change.
+s12	I do not think anybody else wants to go, so make sure you have clarity on the plan.
+s13	Please stop the release for now and wait until the build on the other machine finishes.
+s14	Open a merge request for this change but do not merge it until I have reviewed it.
+s15	Check the logs from this morning and tell me why the backup job failed twice.
+s16	Can you move the standup to eleven thirty tomorrow since half the team is travelling?
+s17	Write a short summary of what changed this week and send it to me by the evening.
+s18	The pill should show the level while I am speaking and hide as soon as I stop.
+s19	Make the dashboard load faster by caching the numbers and refreshing them every hour.
+s20	If the disk is almost full, clean the old build folders first and then try again.

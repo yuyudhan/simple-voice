@@ -46,6 +46,10 @@ pub enum CaptureProblem {
     NoAudio { device: String },
     /// The stream delivers digital silence: a hardware mute switch or an input volume of zero.
     Silent { device: String },
+    /// The recording worked but its speech came in far below a normal level: a low input volume
+    /// or a distant microphone. The app raised it before transcribing; the user can fix the
+    /// cause. Reported after the recording ends, never while it runs.
+    Quiet { device: String },
     /// Opening or running the stream failed for another reason, in the audio system's words.
     Failed {
         device: Option<String>,
@@ -55,8 +59,8 @@ pub enum CaptureProblem {
 
 impl CaptureProblem {
     /// Whether the recording cannot go on: everything except silence, which may still end
-    /// when the user unmutes.
+    /// when the user unmutes, and a quiet input.
     pub fn ends_recording(&self) -> bool {
-        !matches!(self, Self::Silent { .. })
+        !matches!(self, Self::Silent { .. } | Self::Quiet { .. })
     }
 }

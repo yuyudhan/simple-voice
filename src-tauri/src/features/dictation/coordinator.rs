@@ -13,7 +13,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 
-use super::capture_hooks::{level_emitter, problem_reporter};
+use super::capture_hooks::{fix_level, level_emitter, problem_reporter};
 use super::context::{self, ContextTask};
 use super::edit::{capture_selection, edit_state, SelectionTask};
 use super::learning;
@@ -33,7 +33,8 @@ const START_PROBE_TIMEOUT: Duration = Duration::from_millis(150);
 const HOLD_THRESHOLD: Duration = Duration::from_millis(350);
 /// Shorter recordings are accidental taps.
 const MIN_RECORDING_MS: i64 = 300;
-/// Peak amplitude below which a recording is treated as silence (about -40 dBFS).
+/// Peak amplitude below which a recording is treated as silence (about -40 dBFS), judged after
+/// quiet speech was raised, so speech at a low input volume is never taken for silence.
 const SILENCE_PEAK: i32 = 330;
 
 struct Active {
@@ -393,7 +394,7 @@ impl Coordinator {
         let stopped_at = Instant::now();
         let state = self.app.state::<AppState>();
         state.play(&ended.settings, Cue::Stop);
-        let recording = match ended.recording {
+        let mut recording = match ended.recording {
             Ok(recording) => recording,
             Err(error) => {
                 abandon(&self.app, ended.live, ended.context).await;
@@ -411,10 +412,9 @@ impl Coordinator {
             .map(|problem| problem.issue(Platform::current()).sentence());
         let unusable = if recording.duration_ms < MIN_RECORDING_MS {
             Some("Too short")
-        } else if is_silent(&recording.samples) {
-            Some("No speech detected")
         } else {
-            None
+            fix_level(&state, ended.id, &mut recording);
+            is_silent(&recording.samples).then_some("No speech detected")
         };
         if let Some(reason) = unusable {
             abandon(&self.app, ended.live, ended.context).await;
