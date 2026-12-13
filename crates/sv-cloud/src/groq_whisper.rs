@@ -1,7 +1,7 @@
 // FilePath: crates/sv-cloud/src/groq_whisper.rs
 //! Groq Whisper transcription. Whisper auto-detects the language; a detection outside the
 //! user's languages (Hindi is often heard as Urdu, Punjabi or Nepali) is re-run once pinned to
-//! the fallback language.
+//! the first of them that is not English (`sv_domain::languages::rerun_language`).
 
 use std::fmt;
 use std::time::Duration;
@@ -169,7 +169,8 @@ fn segment_quality(segments: &[Segment]) -> TranscriptQuality {
     }
 }
 
-/// Transcribes a WAV recording. `languages` are the allowed ISO 639-1 codes; `prompt` biases
+/// Transcribes a WAV recording. `languages` are the allowed ISO 639-1 codes; a recording
+/// detected outside them is transcribed again pinned to `rerun_language`. `prompt` biases
 /// spelling (see `sv_text::whisper_prompt`). Each request gets [`upload_timeout`].
 pub async fn groq_transcribe(
     client: &reqwest::Client,
@@ -177,7 +178,7 @@ pub async fn groq_transcribe(
     wav: Vec<u8>,
     prompt: &str,
     languages: &[String],
-    fallback_language: &str,
+    rerun_language: &str,
 ) -> AppResult<Transcript> {
     if wav.len() > MAX_UPLOAD_BYTES {
         return Err(AppError::network(format!(
@@ -195,7 +196,7 @@ pub async fn groq_transcribe(
 
     let code = language_code(&name);
     let allowed = code.is_some_and(|code| languages.iter().any(|l| l.eq_ignore_ascii_case(code)));
-    let fallback = fallback_language.trim();
+    let fallback = rerun_language.trim();
     if allowed || fallback.is_empty() {
         return Ok(detected.into_transcript(code.map(str::to_owned)));
     }

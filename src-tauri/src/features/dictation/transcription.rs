@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use sv_domain::languages::model_languages;
+use sv_domain::languages::{model_languages, rerun_language};
 use sv_domain::models::{
     boosts_dictionary, GROQ_WHISPER, SMART_SELECT, WHISPER_HINGLISH, WHISPER_TURBO,
 };
@@ -233,7 +233,7 @@ async fn run_groq(
         audio.wav.clone(),
         &sv_text::whisper_prompt(&settings.languages, vocabulary),
         &model_languages(&settings.languages),
-        &settings.fallback_language,
+        &rerun_language(&settings.languages),
     )
     .await?;
     Ok(Run {

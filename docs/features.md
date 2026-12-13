@@ -40,7 +40,8 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
     - **Cloud (Groq)** for "Where should dictation run?" (Settings → Transcription; the line at
       the top names what runs dictation and meetings): Groq Whisper Large v3 Turbo or Large
       v3 transcribes your dictations and edit instructions. Your dictionary primes it like local
-      Whisper, a language outside your choices is re-run in your fallback language, and a result
+      Whisper, a language outside your choices is re-run in the first of your languages that is
+      not English (Hindi, for most people), and a result
       in the wrong script for Hindi or Hinglish, or one Groq is unsure of, is redone on your
       on-device model the way Smart Select double-checks. The on-device voice model you chose
       stays chosen: it takes over when Groq fails, times out or the recording is over Groq's

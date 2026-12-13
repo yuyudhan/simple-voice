@@ -39,7 +39,6 @@ export interface Settings {
     escapeCancels: boolean;
     microphone: string | null;
     languages: string[];
-    fallbackLanguage: string;
     /** A model id, or "smart-select" to let the app pick per dictation. With Groq it is the fallback. */
     transcriptionModel: string;
     transcriptionProvider: TranscriptionProvider;
@@ -334,8 +333,6 @@ export interface LanguageInfo {
     script: string | null;
     /** Offered as a one-click chip. */
     primary: boolean;
-    /** May be the fallback language. */
-    fallback: boolean;
     /** May be a meeting translation target. */
     translatable: boolean;
 }

@@ -5,6 +5,15 @@
 Release notes for each version are also on the
 [GitHub releases page](https://github.com/yuyudhan/simple-voice/releases).
 
+## Unreleased
+
+### Changed
+
+- The Fallback language setting is gone. Only Groq used it, to transcribe again a recording whose
+  language it heard as one you don't speak; Groq now does that in the first of your languages
+  that is not English (Hindi, for most people). Nothing to do after updating: your languages stay
+  as they are.
+
 ## v0.5.2 - 2026-12-09
 
 Using Groq? Paste your Groq API key once in Settings after updating: since v0.5.1 Simple Voice

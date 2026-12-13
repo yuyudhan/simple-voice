@@ -182,9 +182,6 @@ pub struct Settings {
     pub microphone: Option<String>,
     /// Allowed dictation languages: tags of [`crate::languages::LANGUAGES`].
     pub languages: Vec<String>,
-    /// Language a transcription is re-run in when detection lands outside `languages`. Always
-    /// a registry tag models know as is, never a script variant such as `hi-Latn`.
-    pub fallback_language: String,
     /// The on-device voice model, or Smart Select. With `TranscriptionProvider::Groq` it is the
     /// fallback for a failed Groq request and still transcribes meetings.
     pub transcription_model: String,
@@ -264,7 +261,6 @@ impl Default for Settings {
             escape_cancels: false,
             microphone: None,
             languages: vec!["en".to_owned(), "hi".to_owned(), "hi-Latn".to_owned()],
-            fallback_language: "hi".to_owned(),
             transcription_model: DEFAULT_TRANSCRIPTION_MODEL.to_owned(),
             transcription_provider: TranscriptionProvider::Local,
             groq_whisper_model: crate::models::DEFAULT_GROQ_WHISPER_MODEL.to_owned(),
@@ -369,7 +365,6 @@ pub struct SettingsPatch {
     #[serde(with = "double_option")]
     pub microphone: Option<Option<String>>,
     pub languages: Option<Vec<String>>,
-    pub fallback_language: Option<String>,
     pub transcription_model: Option<String>,
     pub transcription_provider: Option<TranscriptionProvider>,
     pub groq_whisper_model: Option<String>,
