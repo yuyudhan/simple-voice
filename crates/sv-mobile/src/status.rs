@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 use sv_domain::models::{model_name, APPLE_SPEECH, GROQ_WHISPER};
+use sv_domain::KeyboardStyle;
 use sv_storage::Db;
 use sv_text::EDIT_MAX_CHARS;
 
@@ -26,6 +27,8 @@ pub struct KeyboardStatus {
     pub max_seconds: u32,
     /// The longest selection edit mode accepts, so the keyboard can refuse before recording.
     pub edit_max_chars: usize,
+    /// The full keyboard or the compact bar (MB-12); both keyboards follow it.
+    pub keyboard_style: KeyboardStyle,
 }
 
 /// Where a dictation can be transcribed right now.
@@ -49,6 +52,7 @@ pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
                 needs_key: false,
                 max_seconds: 0,
                 edit_max_chars: EDIT_MAX_CHARS,
+                keyboard_style: KeyboardStyle::Full,
             };
         }
     };
@@ -70,6 +74,7 @@ pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
         needs_key: !has_key,
         max_seconds: settings.max_recording_seconds,
         edit_max_chars: EDIT_MAX_CHARS,
+        keyboard_style: settings.keyboard_style,
     }
 }
 
@@ -116,6 +121,24 @@ mod tests {
         let off = keyboard_status(&db, reach(false, true)).await;
         assert_eq!(off.line, OFFLINE);
         assert!(!off.ready);
+    }
+
+    #[tokio::test]
+    async fn the_keyboards_read_their_size_from_the_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open_at(dir.path()).await.unwrap();
+        let full = keyboard_status(&db, reach(true, false)).await;
+        assert_eq!(full.keyboard_style, KeyboardStyle::Full);
+
+        let patch = sv_domain::SettingsPatch {
+            keyboard_style: Some(KeyboardStyle::Compact),
+            ..Default::default()
+        };
+        db.update_settings(patch).await.unwrap();
+        let compact = keyboard_status(&db, reach(true, false)).await;
+        assert_eq!(compact.keyboard_style, KeyboardStyle::Compact);
+        let json = serde_json::to_value(&compact).unwrap();
+        assert_eq!(json["keyboardStyle"], "compact");
     }
 
     fn reach(online: bool, on_device_speech: bool) -> Reach {

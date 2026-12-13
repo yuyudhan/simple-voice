@@ -23,6 +23,26 @@ public enum Bridge {
     public static let aliveWindow: TimeInterval = 15
 }
 
+/// How much room the keyboard takes (MB-12), as Rust's `KeyboardStyle` serializes it: the full
+/// keyboard, or one compact bar that leaves the screen to the app being typed in.
+public enum KeyboardStyle: String, Codable, Equatable {
+    case full, compact
+}
+
+/// How much room the keyboard takes right now: the full keyboard, the compact bar, or the full
+/// keyboard opened from that bar, which keeps a key back to it (the Android keyboard's
+/// `KeyboardSize`).
+public enum KeyboardSize: Equatable {
+    case full, compact, expanded
+
+    /// `style` is the user's setting (`nil` before the app wrote one); `expanded` whether they
+    /// opened the full keyboard from the compact bar.
+    public static func of(style: KeyboardStyle?, expanded: Bool) -> KeyboardSize {
+        guard style == .compact else { return .full }
+        return expanded ? .expanded : .compact
+    }
+}
+
 /// What the keyboard's top bar shows, written by the app whenever it changes.
 public struct SharedStatus: Codable, Equatable {
     public var line: String
@@ -32,6 +52,8 @@ public struct SharedStatus: Codable, Equatable {
     public var session: Session?
     public var recording: Recording?
     public var updatedAt: Double
+    /// `nil` in a status written before the setting existed, which keeps the full keyboard.
+    public var keyboardStyle: KeyboardStyle?
 
     public struct Session: Codable, Equatable {
         /// Milliseconds since 1970.
@@ -54,7 +76,7 @@ public struct SharedStatus: Codable, Equatable {
 
     public init(
         line: String, ready: Bool, needsKey: Bool, maxSeconds: Int, session: Session?,
-        recording: Recording?, updatedAt: Double
+        recording: Recording?, updatedAt: Double, keyboardStyle: KeyboardStyle? = nil
     ) {
         self.line = line
         self.ready = ready
@@ -63,6 +85,7 @@ public struct SharedStatus: Codable, Equatable {
         self.session = session
         self.recording = recording
         self.updatedAt = updatedAt
+        self.keyboardStyle = keyboardStyle
     }
 
     /// The app is running a session the keyboard can record through right now.

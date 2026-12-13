@@ -5,19 +5,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class KeyboardStatusTest {
-    private fun decide(ready: Boolean, needsKey: Boolean, microphone: Boolean) = KeyboardStatus.decide(
+    private fun decide(
+        ready: Boolean,
+        needsKey: Boolean,
+        microphone: Boolean,
+        keyboardStyle: String = "full",
+    ) = KeyboardStatus.decide(
         line = "Groq Whisper · online",
         ready = ready,
         needsKey = needsKey,
         microphone = microphone,
         maxSeconds = 120,
         editMaxChars = 4000,
+        keyboardStyle = keyboardStyle,
     )
 
     @Test
     fun aRevokedMicrophoneBlocksDictationEvenWhenTheCoreIsReady() {
         assertEquals(
-            Status(KeyboardStatus.MICROPHONE_OFF, false, Fix.MICROPHONE, 120, 4000),
+            Status(KeyboardStatus.MICROPHONE_OFF, false, Fix.MICROPHONE, 120, 4000, compact = false),
             decide(ready = true, needsKey = false, microphone = false),
         )
     }
@@ -25,7 +31,7 @@ class KeyboardStatusTest {
     @Test
     fun aMissingKeyIsReportedBeforeTheMicrophone() {
         assertEquals(
-            Status(KeyboardStatus.GROQ_KEY_MISSING, false, Fix.GROQ_KEY, 120, 4000),
+            Status(KeyboardStatus.GROQ_KEY_MISSING, false, Fix.GROQ_KEY, 120, 4000, compact = false),
             decide(ready = false, needsKey = true, microphone = false),
         )
     }
@@ -33,8 +39,19 @@ class KeyboardStatusTest {
     @Test
     fun withKeyAndMicrophoneTheCoreLineStandsAndNothingOpensTheApp() {
         assertEquals(
-            Status("Groq Whisper · online", true, null, 120, 4000),
+            Status("Groq Whisper · online", true, null, 120, 4000, compact = false),
             decide(ready = true, needsKey = false, microphone = true),
         )
+    }
+
+    @Test
+    fun theCompactStyleReachesTheKeyboardWhateverTheStatusSays() {
+        assertEquals(true, decide(ready = true, needsKey = false, microphone = true, keyboardStyle = "compact").compact)
+        assertEquals(true, decide(ready = false, needsKey = true, microphone = false, keyboardStyle = "compact").compact)
+    }
+
+    @Test
+    fun anOlderCoreWithoutTheSettingKeepsTheFullKeyboard() {
+        assertEquals(false, decide(ready = true, needsKey = false, microphone = true, keyboardStyle = "").compact)
     }
 }

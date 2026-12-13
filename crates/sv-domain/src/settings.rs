@@ -40,6 +40,17 @@ pub enum Theme {
     Dark,
 }
 
+/// How much room the phone keyboards take (MB-12). `Compact` is one bar (mic, next keyboard,
+/// delete, return and a key that opens the full keyboard), leaving the most of the screen to the
+/// app being typed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyboardStyle {
+    #[default]
+    Full,
+    Compact,
+}
+
 /// Which backend runs the LLM formatting pass. Every choice but `Groq` stays on the Mac.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -251,6 +262,8 @@ pub struct Settings {
     pub apple_speech_offline: bool,
     /// iPhone: how long a recording session stays available in the background (MB-7).
     pub session_minutes: u32,
+    /// Phones: the full keyboard or the compact bar (MB-12).
+    pub keyboard_style: KeyboardStyle,
     /// Built-in vocabulary packs used beside the personal dictionary; stored without
     /// duplicates in [`VocabularyPack::ALL`] order. Empty turns built-in vocabulary off.
     pub vocabulary_packs: Vec<VocabularyPack>,
@@ -312,6 +325,7 @@ impl Default for Settings {
             learn_from_edits: false,
             apple_speech_offline: true,
             session_minutes: 15,
+            keyboard_style: KeyboardStyle::Full,
             vocabulary_packs: default_vocabulary_packs(),
             database_dir: String::new(),
         }
@@ -412,6 +426,7 @@ pub struct SettingsPatch {
     pub learn_from_edits: Option<bool>,
     pub apple_speech_offline: Option<bool>,
     pub session_minutes: Option<u32>,
+    pub keyboard_style: Option<KeyboardStyle>,
     pub vocabulary_packs: Option<Vec<VocabularyPack>>,
 }
 
@@ -439,6 +454,17 @@ mod double_option {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_phone_keyboard_is_full_unless_the_user_picks_compact() {
+        assert_eq!(Settings::default().keyboard_style, KeyboardStyle::Full);
+        let full = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(full["keyboardStyle"], "full");
+        let patch: SettingsPatch = serde_json::from_str(r#"{"keyboardStyle":"compact"}"#).unwrap();
+        assert_eq!(patch.keyboard_style, Some(KeyboardStyle::Compact));
+        let unknown: Result<SettingsPatch, _> = serde_json::from_str(r#"{"keyboardStyle":"tiny"}"#);
+        assert!(unknown.is_err());
+    }
 
     #[test]
     fn patch_distinguishes_missing_from_null_microphone() {

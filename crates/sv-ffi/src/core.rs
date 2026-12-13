@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde::Serialize;
-use sv_domain::{AppError, AppResult};
+use sv_domain::{AppError, AppResult, KeyboardStyle};
 use sv_mobile::{Delivery, Dictation, EditRequest, KeyboardStatus, Recording};
 use sv_storage::Db;
 use tokio::runtime::Runtime;
@@ -58,6 +58,8 @@ pub(crate) fn status(online: bool) -> String {
             max_seconds: 0,
             // Not ready, so nothing records; the real limit arrives with the first status.
             edit_max_chars: 0,
+            // The settings are not read yet; the user's size arrives with the first status.
+            keyboard_style: KeyboardStyle::default(),
         }),
     }
 }

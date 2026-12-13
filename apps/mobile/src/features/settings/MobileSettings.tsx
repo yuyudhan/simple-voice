@@ -4,7 +4,7 @@ import { useSettings } from "../../../../../src/app/SettingsContext";
 import { GroqKeyField } from "../../../../../src/features/settings/groq/GroqKeyField";
 import { useGroqKey } from "../../../../../src/features/settings/groq/useGroqKey";
 import { StylePage } from "../../../../../src/features/style/StylePage";
-import type { Theme } from "../../../../../src/lib/api";
+import type { KeyboardStyle, Theme } from "../../../../../src/lib/api";
 import {
     Segmented,
     Select,
@@ -24,6 +24,11 @@ const THEME_OPTIONS: SegmentedOption<Theme>[] = [
     { value: "dark", label: "Dark", icon: <Moon /> },
 ];
 
+const KEYBOARD_OPTIONS: SegmentedOption<KeyboardStyle>[] = [
+    { value: "full", label: "Full" },
+    { value: "compact", label: "Compact" },
+];
+
 const SESSION_OPTIONS: SelectOption<string>[] = [5, 10, 15, 30, 60].map((minutes) => ({
     value: String(minutes),
     label: `${String(minutes)} minutes`,
@@ -32,7 +37,7 @@ const SESSION_OPTIONS: SelectOption<string>[] = [5, 10, 15, 30, 60].map((minutes
 /** Only the iPhone keyboard needs a session and can transcribe offline. */
 const IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
-/** Keyboard setup, Style (shared with the desktop app), the Groq key and appearance. */
+/** Keyboard setup, Style (shared with the desktop app), the Groq key, keyboard size and appearance. */
 export function MobileSettings({
     request,
     onRequest,
@@ -85,6 +90,23 @@ export function MobileSettings({
                             </SettingRow>
                         </>
                     )}
+                </SettingsGroup>
+            </div>
+            <div className="svm-settings__group">
+                <SettingsGroup title="Keyboard">
+                    <SettingRow
+                        title="Keyboard size"
+                        description="Compact is one bar with the mic, delete, return and next keyboard, so the app you type in keeps most of the screen. Its arrow opens the full keyboard when you need it."
+                    >
+                        <Segmented
+                            label="Keyboard size"
+                            value={settings.keyboardStyle}
+                            options={KEYBOARD_OPTIONS}
+                            onChange={(keyboardStyle) => {
+                                void update({ keyboardStyle });
+                            }}
+                        />
+                    </SettingRow>
                 </SettingsGroup>
             </div>
             <div className="svm-settings__group">

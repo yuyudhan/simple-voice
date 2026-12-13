@@ -47,6 +47,12 @@ class KeyboardService : InputMethodService() {
     private var fix: Fix? = null
     private var maxSeconds = KeyboardStatus.DEFAULT_MAX_SECONDS
     private var editMaxChars = 0
+
+    /** The user's keyboard size setting, kept so the next opening starts at the right size. */
+    private var compactStyle = false
+
+    /** The full keyboard was opened from the compact bar; the next field starts compact again. */
+    private var expanded = false
     private lateinit var keyboardStatus: KeyboardStatus
     private var retry: Retry? = null
 
@@ -108,13 +114,18 @@ class KeyboardService : InputMethodService() {
         val keyboard = KeyboardView(this, Palette.of(resources.configuration), listener)
         view = keyboard
         keyboard.setEditing(selectionLength > 0)
+        keyboard.setSize(KeyboardSize.of(compactStyle, expanded))
         refreshStatus()
         return keyboard
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (!restarting) layer = Layer.LETTERS
+        if (!restarting) {
+            layer = Layer.LETTERS
+            expanded = false
+            view?.setSize(KeyboardSize.of(compactStyle, expanded))
+        }
         lastWasSpace = false
         autoSpace = false
         val start = info?.initialSelStart ?: -1
@@ -187,6 +198,10 @@ class KeyboardService : InputMethodService() {
             Key.Space -> typeSpace(wasSpace)
             Key.Return -> if (!sendDefaultEditorAction(true)) sendKeyChar('\n')
             Key.NextKeyboard -> switchKeyboard()
+            Key.Expand, Key.Collapse -> {
+                expanded = key == Key.Expand
+                view?.setSize(KeyboardSize.of(compactStyle, expanded))
+            }
             is Key.SwitchLayer -> {
                 layer = key.layer
                 shift = ShiftState.OFF
@@ -440,6 +455,8 @@ class KeyboardService : InputMethodService() {
                 fix = status.fix
                 maxSeconds = status.maxSeconds
                 editMaxChars = status.editMaxChars
+                compactStyle = status.compact
+                view?.setSize(KeyboardSize.of(compactStyle, expanded))
                 view?.setStatus(status.line, if (ready) Tone.READY else Tone.BLOCKED)
                 view?.setMic(if (ready) MicState.IDLE else MicState.DISABLED)
                 then?.invoke()

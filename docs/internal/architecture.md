@@ -1335,7 +1335,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   long press for caps lock), digits on a long press of the top row and `!`/`?` on comma/full stop,
   two spaces for ". ", punctuation after a suggestion or dictation joins the word, a drag along
   the space bar moves the cursor.
-  `SvCore.status(online)` → `{line, ready, needsKey, maxSeconds, editMaxChars}`; online means a
+  `SvCore.status(online)` → `{line, ready, needsKey, maxSeconds, editMaxChars, keyboardStyle}`; online means a
   validated connection (`NET_CAPABILITY_VALIDATED`). `KeyboardStatus` adds the `RECORD_AUDIO` check,
   which Android can take back at any time ("Only this time" lapses about a minute after leaving
   the app): the bar says "No Groq key · tap here to add it", then "Microphone off · tap here to
@@ -1358,6 +1358,14 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   pasted. A failure with an `id` shows "Not sent · tap to retry", which re-sends the kept
   `files/audio/edit-*.wav` with the same selection. A new recording or a blocked mic tap drops a
   waiting retry and its WAV; a new keyboard process deletes every `edit-*.wav` left behind.
+- **Keyboard size** (MB-12, both phones). `Settings::keyboard_style` (`full` | `compact`, default
+  `full`) reaches the keyboards in the status (`KeyboardStatus.keyboard_style`, `keyboardStyle` in
+  JSON; Android reads it through `SvCore.status`, the iPhone from `status.json`, which the app
+  rewrites on every settings change). `KeyboardSize.of(style, expanded)` picks `FULL`, `COMPACT`
+  (the top bar alone, with `KeyLayout.compactBar`/`barKeys`: next keyboard, delete, return and a
+  chevron to the full keyboard, beside the status and mic) or `EXPANDED` (the full keyboard
+  opened from the bar, with a chevron back in the top bar). Each new field starts compact again.
+  A status without the field (an older core or app) keeps the full keyboard.
 - **iPhone.** A keyboard cannot use the microphone, so the app records for it (MB-7). The first
   mic tap queues `startSession` and opens the app (`simplevoice://session`); the app starts a
   session: the audio engine runs in the background (`UIBackgroundModes: audio`) for
@@ -1370,7 +1378,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       the iOS 27 SDK refuses to launch apps without the scene life cycle.
     - _Keyboard ↔ app_ (`apps/mobile/plugins/sv-native/ios/Sources/SvShared/Bridge.swift`, compiled
       into the plugin and both extensions): App Group files `SimpleVoice/status.json` (line, ready,
-      needsKey, maxSeconds, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
+      needsKey, maxSeconds, keyboardStyle, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
       `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`), plus the
       level in shared `UserDefaults`. Each write is followed by a Darwin notification

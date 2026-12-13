@@ -6,6 +6,8 @@
 export type Style = "formal" | "casual";
 export type SoundTheme = "soft" | "glass" | "pop" | "chime";
 export type Theme = "system" | "light" | "dark";
+/** Phones: the full keyboard, or one compact bar that leaves the screen to the app (MB-12). */
+export type KeyboardStyle = "full" | "compact";
 /**
  * "apple" = Apple Intelligence on this Mac; "local" = the downloaded model `localLlmModel`;
  * "groq" = Groq's `groqFormattingModel` with the user's key (text leaves the Mac).
@@ -93,6 +95,8 @@ export interface Settings {
     appleSpeechOffline: boolean;
     /** iPhone: minutes a recording session stays available in the background. */
     sessionMinutes: number;
+    /** Phones: the full keyboard or the compact bar. */
+    keyboardStyle: KeyboardStyle;
     /** Smart Select re-runs a dictation whose result looks unclear on the route's other model. */
     smartRetry: boolean;
     /** Download the Dictionary names model (Parakeet's booster) without a click when Parakeet may

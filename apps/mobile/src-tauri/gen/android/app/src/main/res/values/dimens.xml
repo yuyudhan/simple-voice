@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard's sizes on phones; values-sw600dp/dimens.xml holds the tablet ones. -->
+<resources>
+    <dimen name="sv_kb_side">3dp</dimen>
+    <dimen name="sv_kb_bottom">6dp</dimen>
+    <dimen name="sv_kb_bar">48dp</dimen>
+    <dimen name="sv_kb_bar_key">44dp</dimen>
+    <dimen name="sv_kb_row">54dp</dimen>
+    <dimen name="sv_kb_row_landscape">44dp</dimen>
+</resources>

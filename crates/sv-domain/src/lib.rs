@@ -52,8 +52,8 @@ pub use output::MutedOutput;
 pub use permissions::{PermissionKind, PermissionStatus, Permissions};
 pub use quality::TranscriptQuality;
 pub use settings::{
-    AppStyle, DictionarySort, LlmBackend, PostProcessing, Settings, SettingsPatch, SoundTheme,
-    Style, StyleSource, Theme, TranscriptionProvider,
+    AppStyle, DictionarySort, KeyboardStyle, LlmBackend, PostProcessing, Settings, SettingsPatch,
+    SoundTheme, Style, StyleSource, Theme, TranscriptionProvider,
 };
 pub use snippets::Snippet;
 pub use updates::{Release, UpdateStatus};

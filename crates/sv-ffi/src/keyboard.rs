@@ -31,7 +31,8 @@ pub extern "system" fn Java_dev_yuyudhan_simplevoice_mobile_keyboard_SvCore_init
     to_java(&mut env, &message)
 }
 
-/// `SvCore.status(online: Boolean): String` - `{line, ready, needsKey, maxSeconds, editMaxChars}`.
+/// `SvCore.status(online: Boolean): String` - `{line, ready, needsKey, maxSeconds, editMaxChars,
+/// keyboardStyle}`.
 #[no_mangle]
 pub extern "system" fn Java_dev_yuyudhan_simplevoice_mobile_keyboard_SvCore_status<'local>(
     mut env: JNIEnv<'local>,

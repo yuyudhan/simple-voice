@@ -206,6 +206,8 @@ final class KeyButton: UIControl {
         case .backspace: return "delete.left"
         case .nextKeyboard: return "globe"
         case .returnKey: return returnAction.symbol
+        case .expand: return "chevron.up"
+        case .collapse: return "chevron.down"
         case .text, .space, .switchLayer: return ""
         }
     }
@@ -215,7 +217,7 @@ final class KeyButton: UIControl {
         case .text(let text, _): return shift == .off ? text : text.uppercased()
         case .space: return "space"
         case .switchLayer(_, let label): return label
-        case .shift, .backspace, .returnKey, .nextKeyboard: return nil
+        case .shift, .backspace, .returnKey, .nextKeyboard, .expand, .collapse: return nil
         }
     }
 
@@ -233,6 +235,8 @@ final class KeyButton: UIControl {
         case .returnKey: return returnAction.label
         case .nextKeyboard: return "Next keyboard"
         case .switchLayer(_, let label): return label
+        case .expand: return "Full keyboard"
+        case .collapse: return "Compact keyboard"
         }
     }
 }

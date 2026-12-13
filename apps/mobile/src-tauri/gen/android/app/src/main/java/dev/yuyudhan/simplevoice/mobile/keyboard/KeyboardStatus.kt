@@ -25,6 +25,8 @@ internal data class Status(
     val fix: Fix?,
     val maxSeconds: Int,
     val editMaxChars: Int,
+    /** The user chose the compact bar over the full keyboard (MB-12). */
+    val compact: Boolean,
 )
 
 /**
@@ -60,6 +62,7 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
             microphone = microphoneAllowed(),
             maxSeconds = core.optInt("maxSeconds", DEFAULT_MAX_SECONDS),
             editMaxChars = core.optInt("editMaxChars"),
+            keyboardStyle = core.optString("keyboardStyle"),
         )
     }
 
@@ -81,10 +84,13 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
         const val DEFAULT_MAX_SECONDS = 300
         const val GROQ_KEY_MISSING = "No Groq key · tap here to add it"
         const val MICROPHONE_OFF = "Microphone off · tap here to allow"
+        const val COMPACT_STYLE = "compact"
 
         /**
          * Setup gaps come before the connection: the key first, then the microphone, then the
          * core's [line] (online, offline). A setup gap says where to tap, since the mic will not.
+         * [keyboardStyle] is the core's `keyboardStyle`; anything but "compact", such as the empty
+         * answer of an older core, keeps the full keyboard.
          */
         fun decide(
             line: String,
@@ -93,12 +99,14 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
             microphone: Boolean,
             maxSeconds: Int,
             editMaxChars: Int,
+            keyboardStyle: String,
         ): Status {
             val seconds = maxSeconds.takeIf { it > 0 } ?: DEFAULT_MAX_SECONDS
+            val compact = keyboardStyle == COMPACT_STYLE
             return when {
-                needsKey -> Status(GROQ_KEY_MISSING, false, Fix.GROQ_KEY, seconds, editMaxChars)
-                !microphone -> Status(MICROPHONE_OFF, false, Fix.MICROPHONE, seconds, editMaxChars)
-                else -> Status(line, ready, null, seconds, editMaxChars)
+                needsKey -> Status(GROQ_KEY_MISSING, false, Fix.GROQ_KEY, seconds, editMaxChars, compact)
+                !microphone -> Status(MICROPHONE_OFF, false, Fix.MICROPHONE, seconds, editMaxChars, compact)
+                else -> Status(line, ready, null, seconds, editMaxChars, compact)
             }
         }
     }

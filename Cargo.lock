@@ -4993,6 +4993,7 @@ dependencies = [
  "chrono",
  "reqwest",
  "serde",
+ "serde_json",
  "sv-cloud",
  "sv-domain",
  "sv-storage",

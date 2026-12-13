@@ -21,5 +21,6 @@ let package = Package(
             dependencies: [.byName(name: "Tauri"), "SvShared"],
             path: "Sources/SvNative"
         ),
+        .testTarget(name: "SvSharedTests", dependencies: ["SvShared"], path: "Tests/SvSharedTests"),
     ]
 )

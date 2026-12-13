@@ -10,6 +10,7 @@ final class KeyboardViewController: UIInputViewController {
     private var root: KeyboardView?
     private var topBar: TopBar?
     private var keys: KeysView?
+    private var barKeys: BarKeysView?
     private var dictation: DictationController?
     private var heightConstraint: NSLayoutConstraint?
     /// The keys' own height, so they never stretch with a briefly taller keyboard.
@@ -25,6 +26,10 @@ final class KeyboardViewController: UIInputViewController {
     private var autoSpace = false
     /// The letters before the cursor that suggestions would replace.
     private var currentWord = ""
+    /// The user's keyboard size setting, from the app's status (MB-12).
+    private var keyboardStyle: KeyboardStyle?
+    /// The full keyboard was opened from the compact bar; the next field starts compact again.
+    private var expanded = false
 
     private static let doubleTap: TimeInterval = 0.3
     private static let wordLookback = 48
@@ -51,10 +56,12 @@ final class KeyboardViewController: UIInputViewController {
         let palette = Palette.of(traitCollection)
         let topBar = TopBar(palette: palette, delegate: self)
         let keys = KeysView(palette: palette, delegate: self, inputController: self)
-        root.embed(topBar: topBar, keys: keys)
+        let barKeys = BarKeysView(palette: palette, delegate: self, inputController: self)
+        root.embed(topBar: topBar, keys: keys, barKeys: barKeys)
         root.apply(palette)
         self.topBar = topBar
         self.keys = keys
+        self.barKeys = barKeys
         dictation = DictationController(host: self)
 
         // Apple's documented way to size a custom keyboard: one height constraint on the
@@ -79,6 +86,8 @@ final class KeyboardViewController: UIInputViewController {
         shift = .off
         lastWasSpace = false
         autoSpace = false
+        expanded = false
+        resize()
         refreshField()
         dictation?.appear()
     }
@@ -105,6 +114,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         keys?.finishTouches()
+        barKeys?.finishTouches()
         dictation?.disappear()
         super.viewWillDisappear(animated)
     }
@@ -121,8 +131,12 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The field may have changed: its return key, the globe key, capitals and suggestions.
     private func refreshField() {
-        keys?.set(returnAction: ReturnAction(textDocumentProxy.returnKeyType))
+        let returnAction = ReturnAction(textDocumentProxy.returnKeyType)
+        keys?.set(returnAction: returnAction)
+        barKeys?.set(returnAction: returnAction)
         keys?.set(showsGlobe: needsInputModeSwitchKey)
+        barKeys?.set(showsGlobe: needsInputModeSwitchKey)
+        root?.setNeedsLayout()
         keys?.set(layer: layer, shift: shift)
         updateContext()
     }
@@ -132,10 +146,20 @@ final class KeyboardViewController: UIInputViewController {
         root?.apply(palette)
         topBar?.apply(palette)
         keys?.apply(palette)
-        if let root {
-            heightConstraint?.constant = root.preferredHeight
-            contentHeight?.constant = root.preferredHeight
-        }
+        barKeys?.apply(palette)
+        updateHeight()
+    }
+
+    /// Shows the size the setting and the expand key ask for, and asks iOS for its height.
+    private func resize() {
+        root?.set(size: KeyboardSize.of(style: keyboardStyle, expanded: expanded))
+        updateHeight()
+    }
+
+    private func updateHeight() {
+        guard let root else { return }
+        heightConstraint?.constant = root.preferredHeight
+        contentHeight?.constant = root.preferredHeight
     }
 
     // MARK: Typing
@@ -176,6 +200,10 @@ final class KeyboardViewController: UIInputViewController {
             // A keyboard cannot trigger the field's action directly; the host does on a newline.
             proxy.insertText("\n")
         case .nextKeyboard:
+            textChanged = false
+        case .expand, .collapse:
+            expanded = key == .expand
+            resize()
             textChanged = false
         case .switchLayer(let next, _):
             layer = next
@@ -310,6 +338,12 @@ extension KeyboardViewController: TopBarDelegate {
 extension KeyboardViewController: DictationHost {
     func showStatus(_ line: String, tone: Tone) {
         topBar?.setStatus(line, tone: tone)
+    }
+
+    func useKeyboardStyle(_ style: KeyboardStyle?) {
+        guard style != keyboardStyle else { return }
+        keyboardStyle = style
+        resize()
     }
 
     func showMic(_ state: MicState) {

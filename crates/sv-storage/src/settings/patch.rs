@@ -53,6 +53,7 @@ pub(super) fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
         learn_from_edits,
         apple_speech_offline,
         session_minutes,
+        keyboard_style,
         vocabulary_packs,
     } = patch;
 
@@ -114,6 +115,7 @@ pub(super) fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     set(&mut settings.learn_from_edits, learn_from_edits);
     set(&mut settings.apple_speech_offline, apple_speech_offline);
     set(&mut settings.session_minutes, session_minutes);
+    set(&mut settings.keyboard_style, keyboard_style);
     if let Some(packs) = vocabulary_packs {
         // One canonical order, so the prompt's pack priority never depends on click order.
         settings.vocabulary_packs = VocabularyPack::ALL

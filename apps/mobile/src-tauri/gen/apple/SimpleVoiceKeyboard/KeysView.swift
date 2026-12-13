@@ -123,3 +123,81 @@ final class KeysView: UIView {
         }
     }
 }
+
+/// The keys beside the top bar (`KeyLayout.barKeys`): the compact bar's keys, or the way back to
+/// it from a full keyboard it opened. Square keys in one row, rebuilt only when the size changes.
+final class BarKeysView: UIView {
+    private weak var delegate: KeyButtonDelegate?
+    private weak var inputController: UIInputViewController?
+    private var palette: Palette
+    private var returnAction = ReturnAction.newline
+    private var showsGlobe = true
+    private var buttons: [KeyButton] = []
+
+    init(palette: Palette, delegate: KeyButtonDelegate, inputController: UIInputViewController) {
+        self.palette = palette
+        self.delegate = delegate
+        self.inputController = inputController
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The keys shown now; the globe key counts only where the system has no switcher.
+    var visibleCount: Int { buttons.filter { !$0.isHidden }.count }
+
+    func set(keys: [Key]) {
+        guard keys != buttons.map(\.key) else { return }
+        for button in buttons { button.removeFromSuperview() }
+        buttons = keys.map { key in
+            let button = KeyButton(key: key, palette: palette)
+            button.delegate = delegate
+            if key == .nextKeyboard, let inputController {
+                button.addTarget(
+                    inputController,
+                    action: #selector(UIInputViewController.handleInputModeList(from:with:)),
+                    for: .allTouchEvents
+                )
+            }
+            button.isHidden = key == .nextKeyboard && !showsGlobe
+            button.update(shift: .off, returnAction: returnAction)
+            addSubview(button)
+            return button
+        }
+        setNeedsLayout()
+    }
+
+    func set(returnAction: ReturnAction) {
+        guard returnAction != self.returnAction else { return }
+        self.returnAction = returnAction
+        for button in buttons { button.update(shift: .off, returnAction: returnAction) }
+    }
+
+    func set(showsGlobe: Bool) {
+        guard showsGlobe != self.showsGlobe else { return }
+        self.showsGlobe = showsGlobe
+        for button in buttons where button.key == .nextKeyboard { button.isHidden = !showsGlobe }
+        setNeedsLayout()
+    }
+
+    func apply(_ palette: Palette) {
+        self.palette = palette
+        for button in buttons { button.apply(palette) }
+    }
+
+    func finishTouches() {
+        for button in buttons { button.finishTouch() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        var x: CGFloat = 0
+        for button in buttons where !button.isHidden {
+            button.frame = CGRect(x: x, y: 0, width: bounds.height, height: bounds.height)
+            x += bounds.height
+        }
+    }
+}

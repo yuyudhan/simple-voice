@@ -11,6 +11,8 @@ protocol DictationHost: AnyObject {
     var hasFullAccess: Bool { get }
     func showStatus(_ line: String, tone: Tone)
     func showMic(_ state: MicState)
+    /// The keyboard size setting from the app's latest status; `nil` keeps the full keyboard.
+    func useKeyboardStyle(_ style: KeyboardStyle?)
     func showLevel(_ level: Float)
     func insertDictation(_ text: String)
     /// Opens `url` in the app; `completion` says whether that worked.
@@ -34,7 +36,9 @@ final class DictationController {
 
     private weak var host: DictationHost?
     private var files: SharedFiles?
-    private var status: SharedStatus?
+    private var status: SharedStatus? {
+        didSet { host?.useKeyboardStyle(status?.keyboardStyle) }
+    }
     private var phase = Phase.idle
     /// The history row of the last dictation that failed to send, for Retry (MB-5).
     private var retryId: Int64?
