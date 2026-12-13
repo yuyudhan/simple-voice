@@ -5,10 +5,10 @@
 # closing a way the rule could silently stop applying:
 #
 #   1. The root Cargo.toml declares `unsafe_code = "forbid"` under [workspace.lints.rust].
-#   2. Every member manifest (src-tauri/Cargo.toml, mobile/src-tauri/Cargo.toml,
+#   2. Every member manifest (src-tauri/Cargo.toml, apps/mobile/src-tauri/Cargo.toml,
 #      crates/*/Cargo.toml) carries a [lints] table that is exactly `workspace = true`; a
 #      crate without it opts out of the workspace lints and cargo does not warn.
-#   3. Every crate root (lib.rs, main.rs and bin/*.rs under src-tauri/src, mobile/src-tauri/src
+#   3. Every crate root (lib.rs, main.rs and bin/*.rs under src-tauri/src, apps/mobile/src-tauri/src
 #      and crates/*/src) declares `#![forbid(unsafe_code)]` among its leading inner attributes,
 #      so the rule is visible in the file a reader opens first.
 #   4. No tracked `.rs` file contains the `unsafe` keyword outside a whole-line comment - a
@@ -44,7 +44,7 @@ fi
 manifests=()
 while IFS= read -r -d '' f; do
     [ -f "$f" ] && manifests+=("$f")
-done < <(git ls-files -z -- 'src-tauri/Cargo.toml' 'mobile/src-tauri/Cargo.toml' 'crates/*/Cargo.toml')
+done < <(git ls-files -z -- 'src-tauri/Cargo.toml' 'apps/mobile/src-tauri/Cargo.toml' 'crates/*/Cargo.toml')
 
 if [ "${#manifests[@]}" -eq 0 ]; then
     echo "forbid-unsafe: internal error - no member Cargo.toml files are tracked" >&2
@@ -90,7 +90,7 @@ while IFS= read -r -d '' f; do
     [ -f "$f" ] && roots+=("$f")
 done < <(git ls-files -z -- \
     'src-tauri/src/lib.rs' 'src-tauri/src/main.rs' 'src-tauri/src/bin/*.rs' \
-    'mobile/src-tauri/src/lib.rs' 'mobile/src-tauri/src/main.rs' 'mobile/src-tauri/src/bin/*.rs' \
+    'apps/mobile/src-tauri/src/lib.rs' 'apps/mobile/src-tauri/src/main.rs' 'apps/mobile/src-tauri/src/bin/*.rs' \
     'crates/*/src/lib.rs' 'crates/*/src/main.rs' 'crates/*/src/bin/*.rs')
 
 if [ "${#roots[@]}" -eq 0 ]; then

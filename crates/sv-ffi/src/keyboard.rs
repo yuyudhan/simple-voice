@@ -1,6 +1,6 @@
 // FilePath: crates/sv-ffi/src/keyboard.rs
 //! JNI exports for `dev.yuyudhan.simplevoice.mobile.keyboard.SvCore`
-//! (mobile/src-tauri/gen/android/.../keyboard/SvCore.kt). Names follow JNI's
+//! (apps/mobile/src-tauri/gen/android/.../keyboard/SvCore.kt). Names follow JNI's
 //! `Java_<package>_<class>_<method>` rule; renaming the Kotlin class means renaming these.
 //! Calls that reach the network block their thread, so Kotlin makes them off the main thread.
 

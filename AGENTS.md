@@ -6,7 +6,7 @@ Tauri 2 dictation app for macOS on Apple Silicon, and Debian/Ubuntu Linux on x86
 (`src-tauri/`, `crates/*`, `engine-linux/`), React/TypeScript UI (`src/`), Swift engine helper (`engine/`) for
 everything that needs Apple frameworks; on Linux the Rust helper in `engine-linux/` speaks the same protocol
 (`docs/linux.md`, `docs/internal/engine.md#linux`). Gate platform code with `cfg(target_os)`.
-`mobile/` is the iPhone and Android app (Tauri 2 mobile, reusing `src/` pages and the crates) with its
+`apps/mobile/` is the iPhone and Android app (Tauri 2 mobile, reusing `src/` pages and the crates) with its
 own `justfile`.
 
 ## Read first
@@ -62,7 +62,7 @@ no `unsafe` block, function or impl.
 - `just check`: full gate (fmt-check, guard, lint, test, sqlx-check); pre-push runs it.
 - `just sqlx-prepare` after changing any query macro; commit `.sqlx/`.
 - Iterate narrowly (`cargo test -p <crate>`, `just guard <name>`); full gate once at the end.
-- Mobile: `cd mobile && just` (`android`, `ios`, `check`); see `docs/internal/development.md`.
+- Mobile: `cd apps/mobile && just` (`android`, `ios`, `check`); see `docs/internal/development.md`.
 
 ## Commits
 

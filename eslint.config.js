@@ -21,8 +21,8 @@ export default defineConfig(
             "src-tauri/",
             "engine/",
             "crates/",
-            "mobile/dist/",
-            "mobile/src-tauri/",
+            "apps/mobile/dist/",
+            "apps/mobile/src-tauri/",
             "eslint.config.js",
         ],
     },
@@ -46,7 +46,7 @@ export default defineConfig(
                 // references by directory, so the service opens it through that file. The
                 // mobile app's Vite config is opened the same way.
                 projectService: {
-                    allowDefaultProject: ["vite.config.ts", "mobile/vite.config.ts"],
+                    allowDefaultProject: ["vite.config.ts", "apps/mobile/vite.config.ts"],
                     defaultProject: "tsconfig.node.json",
                 },
                 tsconfigRootDir: import.meta.dirname,
@@ -95,7 +95,7 @@ export default defineConfig(
         },
     },
     {
-        files: ["vite.config.ts", "mobile/vite.config.ts"],
+        files: ["vite.config.ts", "apps/mobile/vite.config.ts"],
         languageOptions: {
             globals: globals.node,
         },

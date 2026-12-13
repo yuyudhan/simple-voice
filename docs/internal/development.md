@@ -15,7 +15,7 @@ contract between the pieces is [architecture.md](architecture.md); releases are 
 | `engine/`             | A Swift helper for everything that needs Apple frameworks: on-device models, Apple Speech, Apple Intelligence, permissions and pasting. |
 | `engine-linux/`       | The engine helper on Linux, in Rust: Parakeet TDT on sherpa-onnx and Whisper on whisper.cpp, pasting, media and autostart, over the same protocol as `engine/`. |
 | `src/`                | The React and TypeScript interface.                                                                                                     |
-| `mobile/`             | The iPhone and Android app (Tauri 2 mobile) reusing `src/` pages, and the Android keyboard. Its own `justfile`; see below.              |
+| `apps/mobile/`             | The iPhone and Android app (Tauri 2 mobile) reusing `src/` pages, and the Android keyboard. Its own `justfile`; see below.              |
 | `docs/`               | User documentation; `docs/internal/` holds these contributor documents.                                                                 |
 
 ## Setup
@@ -64,7 +64,7 @@ cargo install sqlx-cli --no-default-features --features sqlite,rustls --locked
 
 ## Mobile app
 
-`mobile/` builds independently: the root `justfile`, `just check` and CI never run it, so a
+`apps/mobile/` builds independently: the root `justfile`, `just check` and CI never run it, so a
 broken mobile build cannot block desktop work. Its crates are still workspace members, so
 `just lint` and `just test` compile them for the Mac.
 
@@ -75,7 +75,7 @@ armv7-linux-androideabi i686-linux-android x86_64-linux-android`
 - Android: Android Studio (its bundled JDK is used), or the SDK command-line tools with
   `platform-tools`, an NDK and an `arm64-v8a` system image; create the emulator with
   `avdmanager create avd -n sv-pixel -k "system-images;android-36;google_apis;arm64-v8a"`.
-  `mobile/justfile` defaults `JAVA_HOME` and `ANDROID_HOME` to the standard locations and picks
+  `apps/mobile/justfile` defaults `JAVA_HOME` and `ANDROID_HOME` to the standard locations and picks
   the newest NDK.
 - iPhone: full Xcode, selected with `sudo xcode-select -s /Applications/Xcode.app` (the Command
   Line Tools are not enough), its iOS simulator (`xcodebuild -downloadPlatform iOS`),
@@ -85,10 +85,10 @@ armv7-linux-androideabi i686-linux-android x86_64-linux-android`
   keyboard only works with the Apple Developer Program; the simulator needs no account.
 - The Rust-built Tauri CLI: `cargo install tauri-cli --version "^2" --locked`. Gradle calls back
   into the CLI that started the build, and the bun-launched one crashes there, so
-  `mobile/justfile` and `gen/android/buildSrc/.../BuildTask.kt` use `cargo tauri`.
+  `apps/mobile/justfile` and `gen/android/buildSrc/.../BuildTask.kt` use `cargo tauri`.
 
 ```sh
-cd mobile
+cd apps/mobile
 just emulator        # start the sv-pixel emulator
 just android         # hot reload on the emulator or a USB phone
 just android-build   # debug APK

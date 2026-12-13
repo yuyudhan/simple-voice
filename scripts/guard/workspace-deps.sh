@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # FilePath: scripts/guard/workspace-deps.sh
-# Every dependency of a member crate (src-tauri/Cargo.toml, mobile/src-tauri/Cargo.toml,
+# Every dependency of a member crate (src-tauri/Cargo.toml, apps/mobile/src-tauri/Cargo.toml,
 # crates/*/Cargo.toml) is declared once in the root [workspace.dependencies] table and consumed
 # as `name.workspace = true` or `name = { workspace = true, ... }`. A version or path pinned at
 # the crate level is how a workspace ends up with two copies of the same crate at different
@@ -20,7 +20,7 @@ scanned=0
 files=()
 while IFS= read -r -d '' f; do
     [ -f "$f" ] && files+=("$f")
-done < <(git ls-files -z -- 'src-tauri/Cargo.toml' 'mobile/src-tauri/Cargo.toml' 'crates/*/Cargo.toml')
+done < <(git ls-files -z -- 'src-tauri/Cargo.toml' 'apps/mobile/src-tauri/Cargo.toml' 'crates/*/Cargo.toml')
 
 if [ "${#files[@]}" -eq 0 ]; then
     echo "workspace-deps: internal error - no member Cargo.toml files are tracked" >&2
