@@ -7,7 +7,8 @@ or Objective-C / C APIs lives here, so the Rust crates can forbid `unsafe`: Para
 (FluidAudio on Core ML), Whisper transcription (WhisperKit on Core ML), Apple Speech (`SpeechAnalyzer`), Apple Intelligence post-processing
 (Foundation Models), model downloads, permission checks, the frontmost app, synthetic Cmd+V,
 muting the output device, the floating overlay pill and launch at login (`SMAppService.mainApp`,
-which resolves to the Simple Voice.app the helper sits in).
+which resolves to the Simple Voice.app the helper sits in). On Linux the app runs a Rust helper
+of the same name built from `engine-linux/` instead ([Linux](#linux)).
 
 ## Protocol
 
@@ -103,24 +104,67 @@ Local models are stored under the `--models-dir` the app passes (by default
 
 | Model id          | Source (Hugging Face)                                                | Files kept                                                                                   |
 | ----------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `parakeet-tdt-v3` | `FluidInference/parakeet-tdt-0.6b-v3-coreml`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecisionv3` (`.mlmodelc`), `parakeet_vocab.json` |
-| `parakeet-tdt-v2` | `FluidInference/parakeet-tdt-0.6b-v2-coreml`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecision` (`.mlmodelc`), `parakeet_vocab.json`   |
-| `parakeet-flash`  | `FluidInference/parakeet-realtime-eou-120m-coreml`, folder `1280ms/` | `streaming_encoder`, `decoder`, `joint_decision` (`.mlmodelc`), `vocab.json`                 |
-| `whisper-large-v3-turbo` | `argmaxinc/whisperkit-coreml`, folder `openai_whisper-large-v3-v20240930_turbo/`; tokenizer from `openai/whisper-large-v3` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder`, `TextDecoderContextPrefill` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (1.64 GB) |
-| `whisper-hinglish` | `vbhar/whisperkit-hindi2hinglish-prime-coreml` (Apache-2.0 Core ML conversion of `Oriserve/Whisper-Hindi2Hinglish-Prime`), folder `Oriserve_Whisper-Hindi2Hinglish-Prime_fp16/`; tokenizer from `openai/whisper-large-v3` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (3.1 GB) |
+| `parakeet-tdt-v3` | `FluidInference/parakeet-tdt-0.6b-v3-coreml` at commit `7dd20fe6`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecisionv3` (`.mlmodelc`), `parakeet_vocab.json` (483 MB) |
+| `parakeet-tdt-v2` | `FluidInference/parakeet-tdt-0.6b-v2-coreml` at commit `ee09c569`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecision` (`.mlmodelc`), `parakeet_vocab.json` (464 MB)   |
+| `parakeet-flash`  | `FluidInference/parakeet-realtime-eou-120m-coreml` at commit `40a23f4c`, folder `1280ms/` | `streaming_encoder`, `decoder`, `joint_decision` (`.mlmodelc`), `vocab.json` (225 MB)                 |
+| `fluid-speech-pico` | not Hugging Face: FluidVoice's tar `https://models.fluidvoice.app/parakeet/fluid-pico/1.1.1/fluid-parakeet-pico-coreml.tar` (161,208,320 B, SHA-256 `542f74f6…df21512` pinned; CC-BY-4.0, credit "Fluid Speech Pico by FluidVoice") | `Preprocessor`, `Encoder-1`…`Encoder-4`, `Decoder`, `JointDecision` (`.mlmodelc`), `parakeet_vocab.json`, plus the pack's `config.json`/`manifest.json` (154 MB) |
+| `whisper-large-v3-turbo` | `argmaxinc/whisperkit-coreml` at commit `0f63a780`, folder `openai_whisper-large-v3-v20240930_turbo/`; tokenizer from `openai/whisper-large-v3` at commit `06f233fe` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder`, `TextDecoderContextPrefill` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (1.64 GB) |
+| `whisper-hinglish` | `vbhar/whisperkit-hindi2hinglish-prime-coreml` at commit `ecc2db74` (Apache-2.0 Core ML conversion of `Oriserve/Whisper-Hindi2Hinglish-Prime`), folder `Oriserve_Whisper-Hindi2Hinglish-Prime_fp16/`; tokenizer from `openai/whisper-large-v3` at commit `06f233fe` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (3.1 GB) |
+| `indic-hinglish` | `simple-voice/indic-transcribe-flex-coreml` at revision `9fd3d003` (`flex-ecba9bac9013` plus `DecoderKV`; Indic Open Model License v1.0 Core ML conversion of `bodhan-ai/indic-transcribe-flex` at `ecba9bac`, built by `scripts/models/indic-flex/publish.sh` and `indic_kv.py`) | `Preprocessor`, `EncoderInt4`, `DecoderKV` (`.mlmodelc`), `vocab.json`, `Indic_Open_Model_License.md`, `NOTICE.md` (675 MB) |
+| `parakeet-vocabulary` | `FluidInference/parakeet-ctc-110m-coreml` at commit `accdafd8` (CC-BY-4.0 Core ML conversion of `nvidia/parakeet-tdt_ctc-110m`) | `MelSpectrogram`, `AudioEncoder` (`.mlmodelc`), `vocab.json`, `tokenizer.json` (103 MB) |
 
-- `download_model` lists the repository through the Hugging Face API
-  (`/api/models/<repo>/tree/main?recursive=true`), keeps only the files above and downloads them
-  from `/<repo>/resolve/main/<path>` into `<models-dir>/<model-id>.partial/`. Files already
+- Every Hugging Face source is pinned to a commit in `ModelCatalog.swift`. `download_model` lists
+  the repository at that commit through the Hugging Face API
+  (`/api/models/<repo>/tree/<revision>?recursive=true`), keeps only the files above and downloads
+  them from `/<repo>/resolve/<revision>/<path>` into `<models-dir>/<model-id>.partial/`. Files already
   complete in a leftover `.partial` directory are reused, so an interrupted download resumes.
   When every file is present a `.simple-voice-complete` marker (holding the total size) is written
   and the directory is renamed to `<models-dir>/<model-id>/`.
+- Only an HTTP 200 reply is used (`EngineCore/HubTransfer.swift`). huggingface.co's AWS WAF
+  answers a client it flags with HTTP 202, `x-amzn-waf-action` and an empty body; that, HTTP 408,
+  429 (honouring `Retry-After`, at most 60 s) and 5xx, a listing body that is not the JSON list
+  (a captive portal or proxy page), a file shorter or longer than the listing says, and dropped
+  connections are retried after 2, 4 and 8 s; after the fourth attempt, or at once for 401, 403
+  and 404, the download fails with a message naming the host, the HTTP status and the file (for a
+  non-JSON listing also its content type and first characters), never the decoder's "isn't in the
+  correct format" (T2794). A failed file is deleted, so no partial or substituted file is installed.
 - `model_status` is `ready` only when the marker exists; `sizeBytes` is the downloaded size.
 - `preload` loads a model into memory; loaded models stay resident until `delete_model`, which
   unloads the model and removes both directories.
 - A model may combine files from several repositories: the Whisper models take their tokenizer
   from `openai/whisper-large-v3`, stored at the top of the model directory so WhisperKit loads it
   without the network (the helper never lets WhisperKit download anything).
+- A model shipped as one archive (`fluid-speech-pico`) downloads to `.download.tar` inside
+  `<model-id>.partial/` (kept for a retry when interrupted), must match its pinned SHA-256
+  (otherwise the tar is deleted and the download fails), and is unpacked with `/usr/bin/tar`
+  dropping its single top folder; then the same marker and rename apply.
+- Fluid Speech packs (`FluidSpeechPack.swift`, today Fluid Speech Pico) are Parakeet TDT v3's
+  contract with the encoder as one `Encoder.mlmodelc` or pieces `Encoder-1…N` (`hidden_out` →
+  `hidden_in`, each also taking `mel_length`; Pico has four). `SplitEncoder`, an `MLModel`
+  subclass, runs the pieces back to back so FluidAudio's batch, sliding-window streaming and
+  dictionary-booster paths use them as one encoder; another pack is one `forModel` entry (tar URL,
+  SHA-256, size, piece count). Pico's joint has no top-K outputs, so no language hint is passed
+  (the hint goes only to joints reporting `top_k_ids`). Its pieces use macOS 15 Core ML
+  operations: on macOS 14 `model_status` is `unsupported`.
+- Indic (`Indic.swift`, `IndicModels.swift`): Flex's Hindi `<|romanized|>` prompt
+  (`EngineCore/IndicPack.swift`) makes the model write Roman Hinglish itself; no language is
+  reported, like Hinglish Whisper. FluidAudio's tokenizer force-casts `vocab.json`, so the pack's
+  vocabulary is checked first (an id → piece object with Flex's prompt tokens at their ids).
+  Core ML states need macOS 15: on macOS 14 `model_status` is `unsupported`. Batch only (no live
+  stream). The engine runs the parts itself rather than through FluidAudio's `CanaryManager`:
+  the float32 preprocessor on the CPU, the int4 encoder on the GPU (on the Neural Engine Core ML
+  runs every op of it on the CPU, 174 ms a pass, against about 115 ms), and `DecoderKV` on the
+  Neural Engine. `DecoderKV` (built by `scripts/models/indic-flex/indic_kv.py`) is the decoder
+  with its attention keys and values in Core ML states, one multifunction model: `fill` writes
+  the encoder's keys and values, `prompt` runs the 10 prompt tokens in one call, `step` runs one
+  token (about 5.4 ms on an M4). `EngineCore/IndicDecoding.swift` holds the greedy loop, the
+  15 s windows with 3 s overlap and the seam merge, FluidAudio 0.17.4's `CanaryManager` rules,
+  so the tokens are those of the published full-sequence decoder (checked on the fixed clips).
+  The load ends with one pass over a second of silence, so the first dictation does not pay Core
+  ML's first-prediction setup. A pack downloaded before `DecoderKV` existed lacks it, so it no
+  longer counts as downloaded (`ModelFolder.missing`) and is downloaded again.
+  A new upstream version: run `scripts/models/indic-flex/publish.sh <upstream sha>`, then
+  `indic_kv.py`, upload `DecoderKV.mlmodelc` and pin the revision in `ModelCatalog.swift`.
 - Whisper (`Whisper.swift`): the language is pinned when `language` is sent; otherwise the helper
   runs WhisperKit's language detection with a sampler restricted to the `languages` tokens (all
   languages when none are sent; skipped when exactly one is allowed), then decodes with `prompt`
@@ -129,8 +173,28 @@ Local models are stored under the `--models-dir` the app passes (by default
   compression ratio) are left out. Hinglish Whisper labels romanised Hindi as `en`.
 - The first load of a Whisper model compiles it for the Neural Engine: about 110 s for Whisper
   Turbo and about 240 s for Hinglish Whisper on an M-series Mac; later loads take 1–2 s. The app
-  preloads the Smart Select model after its download so this never lands on a dictation.
+  preloads the Smart Select model after its download so this never lands on a dictation. On an
+  M5 the GPU is no faster for either (T3026: encoder 249 vs 275 ms, decoder steps no faster), so
+  WhisperKit's default Neural Engine placement stays.
 - Parakeet TDT returns `quality.confidence` (FluidAudio's `ASRResult.confidence`, 0.1–1.0).
+- Parakeet TDT takes a `vocabulary` (personal dictionary names, `Vocabulary::boost_terms`) in
+  `transcribe`. When `parakeet-vocabulary` is downloaded (`VocabularyBoost.swift`), FluidAudio's
+  CTC keyword spotter scores those names against the recording and its rescorer swaps a
+  transcript word for a name only where the audio supports the name better; without the model
+  the vocabulary is ignored. The rescorer's decisions are applied to the TDT transcript itself,
+  so its punctuation and casing stay; a replacement much shorter than the word it replaces
+  ("Ajvarhitanshu" → "Hitanshu") is refused, since it would drop a spoken name, and so is one
+  spelled less than 75% like the words it replaces (on real recordings the rescorer alone wrote a
+  team's product name over "Press control" and a five-letter name over "Kafka"). The result's
+  `dictionaryFixes` counts the names written in. The booster loads once (`preload` of
+  `parakeet-vocabulary`, or the first dictation that sends a vocabulary) and stays resident; a
+  failed rescore is logged and the TDT text is returned unchanged. The app downloads it (103 MB)
+  on its own once the Dictionary holds a name and Parakeet TDT (or Smart Select) transcribes
+  (`models::fetch_booster`, at launch, on a settings change and after a Dictionary addition or
+  import), unless `Settings.boosterAutoDownload` is off (Settings → Transcription → Dictionary
+  names, which states the size); then only the Models list's Download fetches it and a deleted
+  copy stays deleted. Only Dictionary names are boosted: the built-in packs' terms, even long
+  compound brands, made it write "ClickHouse" over "Lakehouse" and "AirPods" over "get pods".
 - Parakeet Flash is a streaming model; for a finished recording the whole file is fed through the
   streaming manager and then flushed.
 - `apple-speech` assets belong to macOS. `download_model` installs them for the requested locale
@@ -163,3 +227,62 @@ prompts to the app (the responsible process), not to the helper binary:
 
 When the helper is run directly from a terminal, TCC attributes it to the terminal app instead,
 so results differ from what the app sees.
+
+## Linux
+
+`engine-linux/` builds `simple-voice-engine` for Linux: a Rust binary speaking the same protocol,
+so `sv-engine` and the app do not know which helper they talk to. Its dependencies are
+Linux-only; on macOS the crate compiles to a stub that exits with an error, so the workspace gates
+never build whisper.cpp or sherpa-onnx there. The `unsafe` FFI lives inside the `whisper-rs` and
+`sherpa-onnx` crates; the helper's own code stays `forbid(unsafe_code)`.
+
+- Transcription routes by model id (`router.rs`, `models::Runtime`); both runtimes share one
+  request/reply shape (`transcript.rs`). Models download into `--models-dir` in the Swift
+  helper's layout (`<id>.partial/`, then `<id>/` with `.simple-voice-complete` once every file
+  matches its pinned SHA-256); a model is a list of files pinned to one Hugging Face revision
+  (`models.rs`), downloaded one after another under one progress bar.
+- Parakeet TDT v3 (the default) and v2: NVIDIA's 0.6B models in sherpa-onnx's int8 ONNX export
+  (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v{3,2}-int8`: encoder, decoder, joiner,
+  tokens; 671 MB / 661 MB, CC-BY-4.0), run by the `sherpa-onnx` crate's offline transducer
+  recognizer (`parakeet.rs`) on up to eight CPU threads; it links sherpa-onnx and ONNX Runtime
+  statically from the crate's prebuilt archive. About RTF 0.1 on a laptop CPU, 20x faster than
+  Whisper Turbo. Parakeet detects its language and takes no prompt, so `language`, `languages`,
+  `prompt` and `vocabulary` are ignored (the dictionary booster is macOS-only), and `quality` is
+  empty. `timestamps` yields sentence segments from the token times.
+- Whisper large-v3-turbo on whisper.cpp (`whisper-rs`), the q5_0 file
+  `ggml-large-v3-turbo-q5_0.bin` (574 MB, MIT) from `ggerganov/whisper.cpp`. Greedy decoding with
+  temperature fallback; the encoder's context is sized to the clip instead of the full 30 s window
+  (about 5x faster on a dictation); `languages` restricts detection to the user's languages and
+  `prompt` carries the dictionary terms. Decoder states are reused between requests, because
+  whisper.cpp's language detection encodes with the previous decode's context size.
+- Every other catalog model, and `generate`, `polish`, `translate`, live streams, diarization,
+  system audio and the correction watch, fail with a reason the app shows ("Runs on macOS
+  only ..."); `model_status` reports those models `unsupported`.
+- `paste` (params: optional `window`): when `window` is given (the `window` that
+  `frontmost_app` returned at the start of the dictation), first focuses that window again
+  (`xdotool windowactivate --sync` under X11, `swaymsg [con_id=N] focus` under Sway) and fails
+  without pressing anything when it is gone or will not take focus, so the text stays on the
+  clipboard. Then presses the paste keys once: Ctrl+V, or Ctrl+Shift+V when the window is a
+  terminal (Ghostty, kitty, Alacritty, ...), where Ctrl+V reaches the program inside instead of
+  pasting. Keys go through `xdotool` under X11; under Wayland `ydotool` (needs write access to
+  `/dev/uinput`) or `wtype` (not on GNOME). Without one, `permissions` reports Accessibility
+  denied and `paste` fails with the `accessibility permission missing` marker, so the app shows
+  its copied-not-pasted notice. `frontmost_app` answers the focused window's id and class
+  (`xdotool` and `xprop` under X11, `swaymsg` under Sway; empty elsewhere); `selected_text`
+  reads the primary selection (`xclip` / `wl-paste`). The microphone is always granted (Linux has
+  no per-app grant); Speech and System Audio are `restricted`.
+- `mute_output` / `unmute_output`: the default sink through `pactl` (PulseAudio or PipeWire),
+  by sink name, so the sink that was muted is the one unmuted.
+- `login_item` / `set_login_item`: `$XDG_CONFIG_HOME/autostart/dev.yuyudhan.simplevoice.desktop`,
+  which starts the app with `--autostart`.
+- `watch_fn_key` answers inactive (no Fn key on Linux); overlay notifications are ignored.
+- `input_devices_changed`: `pactl subscribe` (`input_watch.rs`) reports sources, cards and the
+  server's default source. After a burst has been quiet for 300 ms, the helper checks the
+  microphone as the app does (`sv_audio::check_input`; a speaker monitor is not a microphone)
+  and sends the event only when the answer changed, so volume changes and recordings opening the
+  source stay quiet. When the subscription ends (the server stopped or restarted) it checks once
+  more and subscribes again after 10 s. Without `pactl` the app's 3 s poll is all there is.
+
+External tools run without a shell, with a timeout. `engine-linux/check.sh` (run by `just test`
+and `build-linux.sh`) checks `ping`, `model_status` and exit on stdin close against a built
+binary.

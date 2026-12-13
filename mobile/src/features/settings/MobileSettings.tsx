@@ -1,7 +1,8 @@
 // FilePath: mobile/src/features/settings/MobileSettings.tsx
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useSettings } from "../../../../src/app/SettingsContext";
-import { GroqKeyField } from "../../../../src/features/settings/models/GroqKeyField";
+import { GroqKeyField } from "../../../../src/features/settings/groq/GroqKeyField";
+import { useGroqKey } from "../../../../src/features/settings/groq/useGroqKey";
 import { StylePage } from "../../../../src/features/style/StylePage";
 import type { Theme } from "../../../../src/lib/api";
 import {
@@ -42,6 +43,7 @@ export function MobileSettings({
     onOpenGuide: () => void;
 }) {
     const { settings, update } = useSettings();
+    const groq = useGroqKey();
     return (
         <>
             <KeyboardSetupGroup request={request} onRequest={onRequest} onOpenGuide={onOpenGuide} />
@@ -53,7 +55,7 @@ export function MobileSettings({
                         description="The Simple Voice keyboard sends what you say to Groq to transcribe and format it. One key does both."
                     />
                     <div className="sv-models-section__key">
-                        <GroqKeyField />
+                        <GroqKeyField groq={groq} />
                     </div>
                     {IS_IPHONE && (
                         <>

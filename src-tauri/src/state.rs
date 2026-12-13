@@ -11,12 +11,15 @@ use sv_engine::EngineClient;
 use sv_storage::Db;
 
 use crate::features::dictation::DictationHandle;
+use crate::features::groq::KeyCache;
+use crate::features::health::HealthStore;
 
 #[derive(Debug)]
 pub(crate) struct AppState {
     /// A database that failed to open keeps its error so every command reports the same
     /// message instead of the app refusing to start.
     db: Result<Db, AppError>,
+    /// The latest-release check, and Groq requests when the user chose Groq with their own key.
     pub(crate) http: reqwest::Client,
     pub(crate) engine: EngineClient,
     /// `None` when the Mac has no usable audio output; dictation still works without cues.
@@ -31,6 +34,13 @@ pub(crate) struct AppState {
     /// Held while the login item is read or changed together with `launchAtLogin`, so a status
     /// read (on focus, on helper connect) never overwrites a change that is still in flight.
     pub(crate) login_item: tokio::sync::Mutex<()>,
+    /// Language model id → when it last loaded or answered, so a request to a model that is
+    /// probably cold gets time to load (see `features::llm`).
+    pub(crate) llm_used: Mutex<HashMap<String, std::time::Instant>>,
+    /// The Groq API key from the app's own key file, read once it is needed (see `features::groq`).
+    pub(crate) groq_key: KeyCache,
+    /// What is wrong right now (see `features::health`).
+    pub(crate) health: HealthStore,
 }
 
 impl AppState {
@@ -57,6 +67,9 @@ impl AppState {
             engine_version: Mutex::new(None),
             updates: Mutex::new(UpdateStatus::new(app_version)),
             login_item: tokio::sync::Mutex::new(()),
+            health: HealthStore::default(),
+            llm_used: Mutex::new(HashMap::new()),
+            groq_key: KeyCache::default(),
         }
     }
 

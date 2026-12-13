@@ -1,17 +1,19 @@
 // FilePath: crates/sv-mobile/src/pipeline.rs
 //! One finished phone recording → text for the keyboard and a history row. The same steps as
 //! the desktop pipeline minus pasting: Groq Whisper, the deterministic rules, then the Groq
-//! formatting pass. A failed transcription keeps its audio so it can be retried (D-14).
+//! formatting pass (the only formatter a phone has; `postProcessing = "off"` turns it off). A
+//! failed transcription keeps its audio so it can be retried (D-14).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde::Serialize;
-use sv_cloud::ChatEndpoint;
-use sv_domain::models::GROQ_WHISPER;
+use sv_cloud::{GroqChat, GroqWhisper};
+use sv_domain::models::{groq_llm_id, GROQ_WHISPER};
 use sv_domain::{
-    AppError, AppResult, HistoryEntry, HistoryStatus, NewHistory, PostProcessing, Settings,
+    AppError, AppResult, HistoryEntry, HistoryStatus, NewHistory, PostProcessing, Settings, Style,
 };
+use sv_storage::secrets::GROQ_API_KEY;
 use sv_storage::Db;
 use sv_text::{PolishOutcome, PolishTarget, Vocabulary};
 
@@ -72,6 +74,9 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
         Ok(settings) => settings,
         Err(error) => return failed(None, error),
     };
+    // Per-app styles reach the phone too: the keyboard knows the app it types into.
+    let (style, style_source) =
+        settings.style_for(recording.app_id.as_deref(), recording.app_name.as_deref());
     let mut row = NewHistory {
         created_at,
         status: HistoryStatus::Failed,
@@ -82,7 +87,8 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
         model: GROQ_WHISPER.to_owned(),
         format_model: None,
         language: None,
-        style: settings.style,
+        style,
+        style_source: Some(style_source),
         audio_ms: recording.duration_ms,
         latency_ms: 0,
         transcribe_ms: None,
@@ -96,7 +102,7 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
         retry_reason: None,
     };
 
-    let vocabulary = vocabulary(db).await;
+    let vocabulary = vocabulary(db, &settings).await;
     let heard = match read_wav(&recording.wav_path).await {
         Ok(wav) => transcribe(db, http, &settings, &vocabulary, wav).await,
         Err(error) => Err(error),
@@ -123,25 +129,33 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
         }
     };
 
-    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style);
-    let (final_text, unformatted) =
-        match post_process(db, http, &settings, &vocabulary.terms, &formatted.text).await {
-            Polish::Polished(text, ms) => {
-                row.format_model = Some(settings.groq_formatting_model.clone());
-                row.format_ms = Some(ms);
-                row.status = HistoryStatus::Pasted;
-                (text, false)
-            }
-            Polish::NotRun => {
-                row.status = HistoryStatus::Pasted;
-                (formatted.text, false)
-            }
-            Polish::Unformatted(reason) => {
-                row.status = HistoryStatus::Unformatted;
-                row.error = Some(reason);
-                (formatted.text, true)
-            }
-        };
+    let formatted = sv_text::format(&heard.text, &vocabulary, style);
+    let (final_text, unformatted) = match post_process(
+        http,
+        db,
+        &settings,
+        style,
+        &vocabulary.terms,
+        &formatted.text,
+    )
+    .await
+    {
+        Polish::Polished(text, ms) => {
+            row.format_model = Some(groq_llm_id(&settings.groq_formatting_model));
+            row.format_ms = Some(ms);
+            row.status = HistoryStatus::Pasted;
+            (text, false)
+        }
+        Polish::NotRun => {
+            row.status = HistoryStatus::Pasted;
+            (formatted.text, false)
+        }
+        Polish::Unformatted(reason) => {
+            row.status = HistoryStatus::Unformatted;
+            row.error = Some(reason);
+            (formatted.text, true)
+        }
+    };
     row.raw_text = heard.text;
     row.language = heard.language;
     row.transcribe_ms = Some(heard.ms);
@@ -186,7 +200,7 @@ pub async fn retry(
         .ok_or_else(|| AppError::invalid("This dictation has no saved audio to retry"))?;
     let wav = read_wav(Path::new(&path)).await?;
     let settings = db.settings().await?;
-    let vocabulary = vocabulary(db).await;
+    let vocabulary = vocabulary(db, &settings).await;
     let started = Instant::now();
     let mut row = NewHistory {
         created_at: entry.created_at,
@@ -198,7 +212,9 @@ pub async fn retry(
         model: GROQ_WHISPER.to_owned(),
         format_model: None,
         language: entry.language,
-        style: settings.style,
+        // A retry keeps the style the dictation was made with.
+        style: entry.style,
+        style_source: entry.style_source,
         audio_ms: entry.audio_ms,
         latency_ms: entry.latency_ms,
         transcribe_ms: None,
@@ -226,16 +242,24 @@ pub async fn retry(
         }
     };
 
-    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style);
-    let final_text =
-        match post_process(db, http, &settings, &vocabulary.terms, &formatted.text).await {
-            Polish::Polished(text, ms) => {
-                row.format_model = Some(settings.groq_formatting_model.clone());
-                row.format_ms = Some(ms);
-                text
-            }
-            Polish::NotRun | Polish::Unformatted(_) => formatted.text,
-        };
+    let formatted = sv_text::format(&heard.text, &vocabulary, entry.style);
+    let final_text = match post_process(
+        http,
+        db,
+        &settings,
+        entry.style,
+        &vocabulary.terms,
+        &formatted.text,
+    )
+    .await
+    {
+        Polish::Polished(text, ms) => {
+            row.format_model = Some(groq_llm_id(&settings.groq_formatting_model));
+            row.format_ms = Some(ms);
+            text
+        }
+        Polish::NotRun | Polish::Unformatted(_) => formatted.text,
+    };
     row.status = match delivery {
         Delivery::Inserted => HistoryStatus::Pasted,
         Delivery::Copied => HistoryStatus::NotPasted,
@@ -275,9 +299,13 @@ pub(crate) async fn transcribe(
     let started = Instant::now();
     // Models know only spoken languages: script variants go as their base (as on the desktop).
     let languages = sv_domain::languages::model_languages(&settings.languages);
+    let whisper = GroqWhisper {
+        key: &key,
+        model: &settings.groq_whisper_model,
+    };
     let transcript = sv_cloud::groq_transcribe(
         http,
-        &key,
+        &whisper,
         wav,
         &sv_text::whisper_prompt(&settings.languages, vocabulary),
         &languages,
@@ -291,15 +319,17 @@ pub(crate) async fn transcribe(
     })
 }
 
-/// The phone apps format with Groq only; the desktop's other providers do not exist there.
+/// The phone apps format with Groq only; the desktop's on-device formatters do not exist there,
+/// so any choice but Off means Groq.
 async fn post_process(
-    db: &Db,
     http: &reqwest::Client,
+    db: &Db,
     settings: &Settings,
+    style: Style,
     terms: &[String],
     text: &str,
 ) -> Polish {
-    if settings.post_processing != PostProcessing::Groq
+    if settings.post_processing == PostProcessing::Off
         || text.trim().is_empty()
         || sv_text::should_skip_polish(text).is_some()
     {
@@ -310,23 +340,16 @@ async fn post_process(
         Ok(None) => return Polish::Unformatted("no Groq API key".to_owned()),
         Err(error) => return Polish::Unformatted(error.to_string()),
     };
-    let prompt = sv_text::polish_prompt(
-        text,
-        terms,
-        settings.style,
-        PolishTarget::Chat,
-        &settings.languages,
-    );
-    let endpoint = ChatEndpoint {
-        url: sv_cloud::GROQ_CHAT_URL.to_owned(),
-        key: Some(&key),
+    let prompt =
+        sv_text::polish_prompt(text, terms, style, PolishTarget::Chat, &settings.languages);
+    let chat = GroqChat {
+        key: &key,
         model: &settings.groq_formatting_model,
-        groq_no_reasoning: true,
     };
     let started = Instant::now();
     let limit = sv_text::polish_timeout(text);
     let outcome =
-        match sv_cloud::chat_completion(http, &endpoint, &prompt, POLISH_MAX_TOKENS, limit).await {
+        match sv_cloud::chat_completion(http, &chat, &prompt, POLISH_MAX_TOKENS, limit).await {
             Ok(reply) => sv_text::accept_polish(text, &reply.text, reply.finished),
             Err(reason) => PolishOutcome::Skipped(reason),
         };
@@ -336,19 +359,21 @@ async fn post_process(
     }
 }
 
-pub(crate) async fn groq_key(db: &Db) -> AppResult<Option<String>> {
-    Ok(db
-        .groq_api_key()
-        .await?
-        .filter(|key| !key.trim().is_empty()))
+/// The saved Groq key (`sv_storage::secrets`, beside the phone's database), `None` when blank.
+pub async fn groq_key(db: &Db) -> AppResult<Option<String>> {
+    let secret = db.secret(GROQ_API_KEY).await;
+    tokio::task::spawn_blocking(move || secret.read())
+        .await
+        .map_err(|error| AppError::other(format!("Reading the Groq key stopped: {error}")))?
 }
 
-pub(crate) async fn vocabulary(db: &Db) -> Vocabulary {
+/// The phone's prompt words and rules: its dictionary plus the built-in packs it chose.
+pub(crate) async fn vocabulary(db: &Db, settings: &Settings) -> Vocabulary {
     let entries = db.dictionary().await.unwrap_or_else(|error| {
         tracing::warn!(%error, "could not read the dictionary");
         Vec::new()
     });
-    Vocabulary::from_entries(&entries)
+    Vocabulary::new(&entries, &settings.vocabulary_packs)
 }
 
 pub(crate) async fn read_wav(path: &Path) -> AppResult<Vec<u8>> {
@@ -402,11 +427,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
         // GROQ_API_KEY in the environment would reach the network; these cases need no key.
-        db.groq_api_key()
-            .await
-            .unwrap()
-            .is_none()
-            .then_some((dir, db))
+        groq_key(&db).await.unwrap().is_none().then_some((dir, db))
     }
 
     #[tokio::test]

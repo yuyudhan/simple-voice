@@ -1,5 +1,5 @@
 // FilePath: mobile/src/features/setup/KeyboardSetupGroup.tsx
-import { useSettings } from "../../../../src/app/SettingsContext";
+import { useGroqKey } from "../../../../src/features/settings/groq/useGroqKey";
 import { Badge, Button, SettingRow, SettingsGroup } from "../../../../src/ui";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
 import { setupSteps } from "./setupSteps";
@@ -28,13 +28,13 @@ export function KeyboardSetupGroup({
     onRequest: (next: KeyboardRequest | null) => void;
     onOpenGuide: () => void;
 }) {
-    const { settings } = useSettings();
+    const groq = useGroqKey();
     const { setup, busy, run } = useKeyboardSetup(request, onRequest, showStep);
 
     // Not on a phone, or the phone did not answer: there is nothing to show.
     if (!setup) return null;
 
-    const steps = setupSteps(setup, settings.groqApiKeyPresent);
+    const steps = setupSteps(setup, groq.saved === true);
     const next = steps.find((step) => !step.done);
 
     return (

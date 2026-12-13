@@ -1,18 +1,19 @@
 // FilePath: src/features/settings/formatting/FormattingProviders.tsx
-// Post-processing provider choice plus the fields each provider needs and a live test that
-// formats a fixed sample through the configured provider.
-import { useState, type SyntheticEvent, type ReactNode } from "react";
-import { Apple, CircleSlash, Eye, EyeOff, Server, Zap } from "lucide-react";
-import {
-    api,
-    errorMessage,
-    type ModelInfo,
-    type PostProcessing,
-    type PostProcessingTest,
-} from "../../../lib/api";
+// Post-processing provider choice: Apple Intelligence, a downloaded local language model, Groq
+// with the user's own key, or off. Every provider but Groq runs on this Mac, and Groq falls back
+// to them when it fails. The local option lists the downloadable language models with their
+// size, source and licence, and a live test formats a fixed sample through the provider.
+import { useState, type ReactNode } from "react";
+import { Apple, Brain, CircleSlash, Cloud } from "lucide-react";
+import { api, errorMessage, type PostProcessing, type PostProcessingTest } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
-import { Button, IconButton, TextField } from "../../../ui";
-import { SettingTextField } from "../SettingTextField";
+import { Button, TextField } from "../../../ui";
+import { GroqFormatting } from "./GroqFormatting";
+import type { ModelsState } from "../models/useModels";
+import { ModelList } from "../models/VoiceModelList";
+import { EngineNotice } from "../engine/EngineNotice";
+import { blamesEngine } from "../engine/noticeState";
+import { useEngineStatus } from "../engine/useEngineStatus";
 import "../common.css";
 import "../models/models.css";
 
@@ -25,22 +26,22 @@ interface ProviderOption {
 
 const PROVIDERS: ProviderOption[] = [
     {
-        id: "groq",
-        name: "Groq",
-        description: "Remote, fastest. The default.",
-        icon: <Zap size={16} />,
-    },
-    {
         id: "apple",
         name: "Apple Intelligence",
-        description: "On-device, macOS 26+.",
+        description: "Built into macOS 26+. The default.",
         icon: <Apple size={16} />,
     },
     {
-        id: "custom",
-        name: "Custom",
-        description: "OpenAI-compatible: Ollama, LM Studio or any remote.",
-        icon: <Server size={16} />,
+        id: "local",
+        name: "Local model",
+        description: "A language model you download once.",
+        icon: <Brain size={16} />,
+    },
+    {
+        id: "groq",
+        name: "Groq",
+        description: "Cloud, with your own API key.",
+        icon: <Cloud size={16} />,
     },
     {
         id: "off",
@@ -50,83 +51,7 @@ const PROVIDERS: ProviderOption[] = [
     },
 ];
 
-function CustomKeyField() {
-    const { settings, refresh } = useSettings();
-    const [key, setKey] = useState("");
-    const [reveal, setReveal] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const apply = async (value: string | null) => {
-        setBusy(true);
-        setError(null);
-        try {
-            await api.setCustomApiKey(value);
-            await refresh();
-            setKey("");
-        } catch (e) {
-            setError(errorMessage(e));
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const submit = (event: SyntheticEvent) => {
-        event.preventDefault();
-        const trimmed = key.trim();
-        if (trimmed !== "") void apply(trimmed);
-    };
-
-    return (
-        <div className="sv-formatting__keyblock">
-            <span className="sv-formatting__label">API key (optional)</span>
-            <form className="sv-keycard__form" onSubmit={submit}>
-                <TextField
-                    aria-label="Custom endpoint API key"
-                    error={error ?? undefined}
-                    type={reveal ? "text" : "password"}
-                    value={key}
-                    placeholder={settings.customApiKeyPresent ? "Saved — enter to replace" : ""}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(event) => {
-                        setKey(event.target.value);
-                    }}
-                />
-                <IconButton
-                    type="button"
-                    label={reveal ? "Hide key" : "Show key"}
-                    icon={reveal ? <EyeOff size={15} /> : <Eye size={15} />}
-                    onClick={() => {
-                        setReveal((r) => !r);
-                    }}
-                />
-                <Button type="submit" variant="secondary" loading={busy && key !== ""}>
-                    Save
-                </Button>
-                {settings.customApiKeyPresent && (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        loading={busy && key === ""}
-                        onClick={() => {
-                            void apply(null);
-                        }}
-                    >
-                        Remove
-                    </Button>
-                )}
-            </form>
-            <p className="sv-inline-note">
-                {settings.customApiKeyPresent
-                    ? "A key is saved for this endpoint."
-                    : "Local servers such as Ollama and LM Studio need no key."}
-            </p>
-        </div>
-    );
-}
-
-function TestFormatting() {
+function TestFormatting({ disabled }: { disabled: boolean }) {
     const [running, setRunning] = useState(false);
     const [result, setResult] = useState<PostProcessingTest | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -151,6 +76,7 @@ function TestFormatting() {
                     variant="secondary"
                     size="sm"
                     loading={running}
+                    disabled={disabled}
                     onClick={() => {
                         void run();
                     }}
@@ -162,7 +88,9 @@ function TestFormatting() {
                 <>
                     <pre className="sv-formatting__output">{result.output}</pre>
                     <span className="sv-formatting__latency">
-                        Formatted in {result.latencyMs} ms
+                        {result.modelName === null
+                            ? `Done in ${String(result.latencyMs)} ms`
+                            : `Formatted by ${result.modelName} in ${String(result.latencyMs)} ms`}
                     </span>
                 </>
             )}
@@ -175,15 +103,68 @@ function TestFormatting() {
     );
 }
 
-export function FormattingProviders({ appleIntelligence }: { appleIntelligence?: ModelInfo }) {
+/**
+ * The Groq chat model id, saved when the field loses focus or Enter is pressed. A rejected id
+ * (the backend shows why in a toast) goes back to the saved one. The parent keys it by the
+ * saved id, so a change made elsewhere starts a fresh draft.
+ */
+function GroqModelField() {
     const { settings, update } = useSettings();
+    const [draft, setDraft] = useState(settings.groqFormattingModel);
+
+    const commit = async () => {
+        const groqFormattingModel = draft.trim();
+        if (groqFormattingModel === settings.groqFormattingModel) return;
+        if (!(await update({ groqFormattingModel }))) setDraft(settings.groqFormattingModel);
+    };
+
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                void commit();
+            }}
+        >
+            <TextField
+                label="Groq model"
+                value={draft}
+                spellCheck={false}
+                autoComplete="off"
+                hint="A model ID from console.groq.com/docs/models. Meetings use it too when set to Groq."
+                onChange={(event) => {
+                    setDraft(event.target.value);
+                }}
+                onBlur={() => {
+                    void commit();
+                }}
+            />
+        </form>
+    );
+}
+
+export function FormattingProviders({ models }: { models: ModelsState }) {
+    const { settings, update } = useSettings();
+    const engine = useEngineStatus();
+    // While the engine is not up or not answering, every on-device model reads as unavailable
+    // because of it; the engine notice says so once instead of each model blaming itself.
+    const engineDown = engine.status !== null && engine.status.state !== "running";
+    const list = models.models ?? [];
+    const appleIntelligence = list.find((m) => m.id === "apple-intelligence");
     const appleUnavailable = appleIntelligence?.status === "unsupported";
+    const localModels = list.filter((m) => m.kind === "post_processing" && m.provider === "llm");
+    const localModel = localModels.find((m) => m.id === settings.localLlmModel);
+    const localReady = localModel?.status === "ready";
+
+    let providerReady = true;
+    if (settings.postProcessing === "apple") providerReady = appleIntelligence?.status === "ready";
+    if (settings.postProcessing === "local") providerReady = localReady;
 
     return (
         <div className="sv-formatting__detail">
             <p className="sv-formatting__note">
-                Any voice model works with any formatting provider. Pair Parakeet or Apple Speech
-                with Apple Intelligence (or a local Ollama) to stay fully offline.
+                {settings.postProcessing === "groq"
+                    ? "Formatting runs at Groq. Every other choice runs on this Mac."
+                    : "Formatting runs on this Mac. Your text is never sent anywhere."}
             </p>
             <div className="sv-providers" role="radiogroup" aria-label="Formatting provider">
                 {PROVIDERS.map((provider) => {
@@ -216,52 +197,55 @@ export function FormattingProviders({ appleIntelligence }: { appleIntelligence?:
                 })}
             </div>
 
-            {settings.postProcessing === "groq" && (
-                <SettingTextField
-                    label="Groq formatting model"
-                    hint="Default qwen/qwen3.8-27b. Any Groq chat model id works."
-                    value={settings.groqFormattingModel}
-                    spellCheck={false}
-                    onCommit={(groqFormattingModel) => update({ groqFormattingModel })}
-                />
+            {settings.postProcessing === "apple" && (
+                <EngineNotice engine={engine} featureReason={appleIntelligence?.reason} />
             )}
+            {settings.postProcessing === "apple" &&
+                appleIntelligence &&
+                !engineDown &&
+                !blamesEngine(appleIntelligence.reason) && (
+                    <p className={appleUnavailable ? "sv-inline-warning" : "sv-inline-note"}>
+                        {appleUnavailable
+                            ? (appleIntelligence.reason ?? "Apple Intelligence is not available.")
+                            : "Apple Intelligence is available and runs entirely on this Mac."}
+                    </p>
+                )}
 
-            {settings.postProcessing === "apple" && appleIntelligence && (
-                <p className={appleUnavailable ? "sv-inline-warning" : "sv-inline-note"}>
-                    {appleUnavailable
-                        ? (appleIntelligence.reason ?? "Apple Intelligence is not available.")
-                        : "Apple Intelligence is available and runs entirely on this Mac."}
-                </p>
-            )}
-
-            {settings.postProcessing === "custom" && (
+            {settings.postProcessing === "local" && (
                 <>
-                    <SettingTextField
-                        label="Base URL"
-                        hint="The OpenAI-compatible root, e.g. http://localhost:11434/v1 for Ollama."
-                        value={settings.customBaseUrl}
-                        spellCheck={false}
-                        placeholder="http://localhost:11434/v1"
-                        onCommit={(customBaseUrl) => update({ customBaseUrl })}
+                    <EngineNotice engine={engine} featureReason={localModel?.reason} />
+                    {!localReady && !engineDown && !blamesEngine(localModel?.reason) && (
+                        <p className="sv-inline-warning" role="status">
+                            {localModel === undefined
+                                ? "Pick a local model below. Until one is downloaded, dictations are pasted without formatting."
+                                : `${localModel.name} is not downloaded yet. Until it is, dictations are pasted without formatting.`}
+                        </p>
+                    )}
+                    <ModelList
+                        state={models}
+                        models={localModels}
+                        label="Local language model"
+                        activeId={settings.localLlmModel}
                     />
-                    <SettingTextField
-                        label="Model"
-                        hint="The model name the endpoint expects, e.g. qwen3:8b."
-                        value={settings.customModel}
-                        spellCheck={false}
-                        onCommit={(customModel) => update({ customModel })}
-                    />
-                    <CustomKeyField />
                 </>
             )}
 
-            {settings.postProcessing === "off" ? (
+            {settings.postProcessing === "groq" && (
+                <GroqFormatting
+                    modelField={<GroqModelField key={settings.groqFormattingModel} />}
+                    test={(ready) => <TestFormatting disabled={!ready} />}
+                />
+            )}
+
+            {settings.postProcessing === "off" && (
                 <p className="sv-inline-note">
-                    Only your dictionary rules, brand casing, spacing and capitalisation are
-                    applied.
+                    Only your dictionary rules, snippets, brand casing, spacing and capitalisation
+                    are applied. Edit by voice still works: it uses the local model or Apple
+                    Intelligence, whichever is ready.
                 </p>
-            ) : (
-                <TestFormatting />
+            )}
+            {(settings.postProcessing === "apple" || settings.postProcessing === "local") && (
+                <TestFormatting disabled={!providerReady} />
             )}
         </div>
     );

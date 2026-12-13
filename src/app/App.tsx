@@ -8,9 +8,12 @@ import { HistoryPage } from "../features/history/HistoryPage";
 import { InsightsPage } from "../features/insights/InsightsPage";
 import { DictionaryPage } from "../features/dictionary/DictionaryPage";
 import { StylePage } from "../features/style/StylePage";
-import { AccessibilityWarning } from "../features/settings/permissions/AccessibilityWarning";
+import { SnippetsPage } from "../features/snippets/SnippetsPage";
+import { MeetingsPage } from "../features/meetings/MeetingsPage";
+import { HealthBanner } from "../features/health/HealthBanner";
 import { UpdateBanner } from "../features/updates/UpdateBanner";
 import { useToast } from "../ui";
+import { LiveTranscript } from "./LiveTranscript";
 import { useSettings } from "./SettingsContext";
 import { isSettingsSection, ShellContext, type Page } from "./ShellContext";
 import { Sidebar } from "./Sidebar";
@@ -67,14 +70,17 @@ export function App() {
                 <Sidebar page={page} onNavigate={setPage} />
                 <main className="sv-shell__main">
                     <div className="sv-shell__notices">
-                        <AccessibilityWarning placement="shell" />
+                        <HealthBanner />
                         <UpdateBanner />
+                        <LiveTranscript />
                     </div>
                     <div className="sv-shell__content" key={page}>
                         {page === "home" && <HistoryPage />}
                         {page === "insights" && <InsightsPage />}
                         {page === "dictionary" && <DictionaryPage />}
+                        {page === "snippets" && <SnippetsPage />}
                         {page === "style" && <StylePage />}
+                        {page === "meetings" && <MeetingsPage />}
                         {isSettingsSection(page) && <SettingsPage section={page} />}
                     </div>
                 </main>

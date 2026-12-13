@@ -14,5 +14,5 @@ mod status;
 pub use edit::{edit, Edit, EditRequest};
 pub use http::http_client;
 pub use local::{dictate_local, discard, LocalTranscript};
-pub use pipeline::{dictate, retry, Delivery, Dictation, Recording};
+pub use pipeline::{dictate, groq_key, retry, Delivery, Dictation, Recording};
 pub use status::{keyboard_status, KeyboardStatus, Reach};

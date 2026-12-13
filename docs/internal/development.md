@@ -8,14 +8,15 @@ contract between the pieces is [architecture.md](architecture.md); releases are 
 
 ## Project layout
 
-| Path         | What lives there                                                                                                                        |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `src-tauri/` | The Tauri app: windows, tray, shortcuts, commands and the dictation pipeline.                                                           |
-| `crates/`    | Rust libraries split by responsibility: storage, text formatting, cloud clients, audio, the engine client, shared types.                |
-| `engine/`    | A Swift helper for everything that needs Apple frameworks: on-device models, Apple Speech, Apple Intelligence, permissions and pasting. |
-| `src/`       | The React and TypeScript interface.                                                                                                     |
-| `mobile/`    | The iPhone and Android app (Tauri 2 mobile) reusing `src/` pages, and the Android keyboard. Its own `justfile`; see below.              |
-| `docs/`      | User documentation; `docs/internal/` holds these contributor documents.                                                                 |
+| Path                  | What lives there                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `src-tauri/`          | The Tauri app: windows, tray, shortcuts, commands and the dictation pipeline.                                                           |
+| `crates/`             | Rust libraries split by responsibility: storage, text formatting, cloud clients, audio, the engine client, shared types.                |
+| `engine/`             | A Swift helper for everything that needs Apple frameworks: on-device models, Apple Speech, Apple Intelligence, permissions and pasting. |
+| `engine-linux/`       | The engine helper on Linux, in Rust: Parakeet TDT on sherpa-onnx and Whisper on whisper.cpp, pasting, media and autostart, over the same protocol as `engine/`. |
+| `src/`                | The React and TypeScript interface.                                                                                                     |
+| `mobile/`             | The iPhone and Android app (Tauri 2 mobile) reusing `src/` pages, and the Android keyboard. Its own `justfile`; see below.              |
+| `docs/`               | User documentation; `docs/internal/` holds these contributor documents.                                                                 |
 
 ## Setup
 
@@ -38,6 +39,21 @@ just setup     # bun install, core.hooksPath -> .githooks, toolchain report (jus
 just dev       # debug engine helper + `bun run tauri dev`
 just build     # release .app under target/aarch64-apple-darwin/release/bundle/macos/
 ```
+
+### Linux (Debian/Ubuntu, x86-64)
+
+The same commands work on Linux; there the engine helper is `engine-linux/` (no Swift or Xcode)
+and `just build` makes a `.deb`. Install the system libraries and tools first:
+
+```sh
+sudo apt install build-essential curl wget file pkg-config cmake clang libclang-dev \
+    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
+    libasound2-dev libpulse-dev patchelf shellcheck xdotool xclip wl-clipboard pulseaudio-utils
+cargo install taplo-cli typos-cli cargo-nextest --locked
+```
+
+`swift-format` does not exist there, so `just fmt` and `just fmt-check` skip `engine/`; run them
+on a Mac for Swift changes. [docs/linux.md](../linux.md) describes what the app does on Linux.
 
 sqlx-cli must be built with SQLite support, or `sqlx database create` fails with "no driver
 found for URL scheme sqlite":
@@ -107,7 +123,7 @@ test speech. The Live Activity's Stop button can also be triggered with
 | Formatting | `just fmt-check`  | `cargo fmt --check`, `taplo fmt --check`, `prettier --check`, `swift-format lint --strict`         |
 | Guards     | `just guard`      | `scripts/guard/run-all.sh`, every hygiene guard below                                              |
 | Lint       | `just lint`       | `cargo clippy --workspace --all-targets -- -D warnings`, eslint, `tsc --noEmit`, typos, shellcheck |
-| Tests      | `just test`       | `cargo nextest run` (or `cargo test`) for the workspace, `swift build` for the engine              |
+| Tests      | `just test`       | `cargo nextest run` (or `cargo test`) for the workspace, `bun test src`, `swift build` for the engine, `engine-core-checks` |
 | sqlx cache | `just sqlx-check` | `cargo sqlx prepare --check` against a fresh migrated database                                     |
 
 `just fmt` fixes formatting in place. Rust compiles with `SQLX_OFFLINE=true` in every gate except
@@ -171,29 +187,55 @@ describes its protocol, models and permissions. `just engine` (or
 `bash engine/build.sh debug|release`) builds it and copies it to
 `src-tauri/binaries/simple-voice-engine-aarch64-apple-darwin`, where Tauri expects it. Every
 recipe that compiles `src-tauri` builds the debug helper first if it is missing, because the
-Tauri build script refuses to run without it. `just test` also runs `swift build` on the package.
+Tauri build script refuses to run without it. `just test` also runs `swift build` on the package
+and `swift run engine-core-checks`: the checks of `Sources/EngineCore` (the booster's spelling
+gate, the local model's prompt reuse) in `Tests/EngineCoreChecks`, a plain executable because
+the Command Line Tools alone ship no XCTest and cannot load swift-testing.
 
 Building needs the macOS 26 SDK (Xcode 26+ or its Command Line Tools) for SpeechAnalyzer and
 FoundationModels; the binary links FoundationModels weakly and still runs on macOS 14.
 
+On Linux the same recipes build `engine-linux/` (a workspace member whose dependencies are
+Linux-only, so on macOS it compiles to a stub) and copy it to
+`src-tauri/binaries/simple-voice-engine-x86_64-unknown-linux-gnu`. `just test` there builds it and
+runs `engine-linux/check.sh`, which talks to the binary over its real protocol. See
+[engine.md § Linux](engine.md#linux).
+
 ## Transcription eval
 
 `scripts/eval/transcription-eval.sh` runs a folder of labelled clips through transcription models
-and prints word error rate, the share of romanised output, speed and the quality numbers Smart
-Select gates on (requirement M-11). Clips are `<category>-<name>.wav` (16 kHz mono PCM16) with
-the expected text in `<category>-<name>.txt`; record your own dictations for real numbers.
+and prints word error rate, skeleton WER, the share of wrong-script output, speed and the quality
+numbers Smart Select gates on (requirement M-11). Clips are `<category>-<name>.wav` (16 kHz mono
+PCM16) with the expected text in `<category>-<name>.txt`. The script header defines the scores:
+WER folds case, punctuation, nukta and chandrabindu; skeleton WER compares consonant skeletons
+that read alike in Devanagari and Roman script, so romanised Hinglish is scored without one
+spelling convention winning; category `hi` must contain Devanagari and every other category
+must contain none.
+
+`scripts/eval/make-clips.sh` builds one clip folder per dictation language (`en`, `hi`, `hing`)
+from `scripts/eval/say-corpus.tsv`, spoken by the macOS voices Rishi and Lekha (plain Hindi,
+Hindi with English words, and Indian-accented English), plus `--fleurs N` real Hindi recordings
+from Google FLEURS (CC BY 4.0) at a pinned revision. Run each folder with the languages and
+prompt the app sends for that choice; record your own dictations for real numbers.
 
 ```sh
 just engine
-GROQ_API_KEY=... scripts/eval/transcription-eval.sh --clips ~/sv-clips \
-    --models groq-whisper,whisper-hinglish,whisper-large-v3-turbo,parakeet-tdt-v3 --out eval.tsv
+scripts/eval/make-clips.sh --out ~/sv-clips --fleurs 150
+scripts/eval/transcription-eval.sh --clips ~/sv-clips/hi --languages hi --prompt "" \
+    --models whisper-large-v3-turbo --out hi.tsv
+scripts/eval/transcription-eval.sh --clips ~/sv-clips/hing --languages hi \
+    --prompt "Haan, toh main ab yeh code check karta hoon." --models whisper-hinglish --out hing.tsv
 ```
 
 Engine models are read from `~/.simplevoice-dev/models`, where `just dev` downloads them
 (`--models-dir` to change). The first run of a Whisper model includes its one-time Core ML compile.
+To try a candidate, put its WhisperKit folder (with a `.simple-voice-complete` marker) under an
+existing model id in another `--models-dir` and name it with `--label`; it then runs through that
+id's decoding path.
 
 The run that chose Smart Select's models used 36 macOS `say` clips (English, Hindi and Hinglish
-voices, some with white noise) plus two real dictations:
+voices, some with white noise) plus two real dictations. Groq Whisper was still measured then;
+the app has since become local-only and the eval no longer runs it:
 
 | Model            | English WER | Hindi | Hinglish romanised | Warm time per clip |
 | ---------------- | ----------- | ----- | ------------------ | ------------------ |
@@ -202,13 +244,37 @@ voices, some with white noise) plus two real dictations:
 | Hinglish Whisper | 8.6%        | romanised            | 16 of 16     | ~1.9 s             |
 | Parakeet TDT v3  | 4.3%        | unusable             | —            | ~0.1 s             |
 
-Groq's average log-probability stayed above -0.52 on every clip, including wrong ones, so the
-Whisper floor stays at -1.0; Groq writing Hinglish half in Devanagari is caught by the mixed-script
-check instead.
+Groq's average log-probability stayed above -0.52 on every clip, including wrong ones, which is
+why the Whisper floor stays at -1.0 and Whisper writing Hinglish half in Devanagari is caught by
+the mixed-script check instead.
+
+The October 2026 language run (190 Hindi clips: 150 FLEURS sentences plus 40 `say` clips, 16 of
+them plain Hindi and 24 Hindi with English words; the same audio for Hinglish; 20 English clips)
+compared candidates for Hindi and Hinglish on WhisperKit:
+
+| Hindi mode (`hi`)                       | FLEURS WER | Plain Hindi WER | Hindi + English WER | English words in Roman |
+| --------------------------------------- | ---------- | --------------- | ------------------- | ---------------------- |
+| Whisper Turbo, no prompt (before)       | 38.6%      | 28.4%           | 38.4%               | 27%                    |
+| Whisper Turbo with the Hindi lead (now) | 38.6%      | 27.8%           | 21.8%               | 73%                    |
+| IndicWhisper Hindi (AI4Bharat, medium)  | 15.7%      | 14.9%           | 42.5%               | 0%                     |
+
+| Hinglish mode (`hi-Latn`) | FLEURS skeleton WER | `say` skeleton WER | `say` WER | Warm time per clip |
+| ------------------------- | ------------------- | ------------------ | --------- | ------------------ |
+| Hinglish Whisper (Prime)  | 16.4%               | 13.6%              | 24.2%     | ~3.6 s             |
+| Hindi2Hinglish Apex       | 17.3%               | 13.2%              | 25.0%     | ~1.1 s             |
+
+Neither candidate replaced a catalog model: Apex did not beat Prime, and IndicWhisper writes every
+English word in Devanagari, needs a self-hosted Core ML conversion and is about twice as slow.
+In their own modes every model wrote the chosen script on at least 96% of clips. Whisper Turbo
+returned empty text for 2–6 of the 150 FLEURS clips per run (a repetition loop that WhisperKit's
+fallbacks drop), so its FLEURS WER moves by several points between identical runs. Whisper
+Turbo wrote Devanagari for 81–100% of Hinglish clips even with the Hinglish lead; the
+wrong-script retry hands such results to Hinglish Whisper.
 
 ## Permissions during development
 
-macOS remembers Microphone, Accessibility and Speech Recognition grants per code signature.
+macOS remembers Microphone, Accessibility, Speech Recognition and Screen & System Audio Recording
+grants per code signature.
 Development builds are ad-hoc signed, and their signature changes with every rebuild, so macOS
 may forget a grant or show a stale entry that no longer matches:
 

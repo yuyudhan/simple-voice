@@ -1,119 +1,13 @@
 // FilePath: engine/Sources/SimpleVoiceEngine/ModelStore.swift
-// Local model files on disk: status, Hugging Face downloads and deletion.
+// Local model files on disk: status, downloads (Hugging Face files or one pinned archive) and
+// deletion.
 //
 // Layout: `<models-dir>/<model-id>/` holds exactly the files the loader needs plus a completion
 // marker. Downloads land in `<model-id>.partial/` and are renamed into place only once every file
 // is present, so a crash or a lost connection never leaves a directory that looks ready.
 
+import EngineCore
 import Foundation
-
-/// The files of one Hugging Face repository folder that a local model needs.
-struct HubSource: Sendable {
-    let repo: String
-    /// Repository folder holding the variant (empty for the repository root).
-    let subdirectory: String
-    /// Files or `.mlmodelc` directories, relative to `subdirectory`.
-    let entries: [String]
-
-    /// Maps a repository path to its path inside the model directory, or nil when not needed.
-    func localPath(forRepoPath repoPath: String) -> String? {
-        let prefix = subdirectory.isEmpty ? "" : subdirectory + "/"
-        guard repoPath.hasPrefix(prefix) else { return nil }
-        let relative = String(repoPath.dropFirst(prefix.count))
-        let wanted = entries.contains { relative == $0 || relative.hasPrefix($0 + "/") }
-        return wanted ? relative : nil
-    }
-}
-
-/// Everything one local model needs, possibly gathered from several repositories. Every source
-/// lands at the top of the same model directory, so their local paths must not overlap.
-struct HubModel: Sendable {
-    let id: ModelID
-    let sources: [HubSource]
-
-    static func forModel(_ id: ModelID) -> HubModel? {
-        switch id {
-        case .parakeetTdtV3:
-            HubModel(
-                id: id,
-                sources: [
-                    HubSource(
-                        repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml",
-                        subdirectory: "",
-                        entries: [
-                            "Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc",
-                            "JointDecisionv3.mlmodelc", "parakeet_vocab.json",
-                        ]
-                    )
-                ])
-        case .parakeetTdtV2:
-            HubModel(
-                id: id,
-                sources: [
-                    HubSource(
-                        repo: "FluidInference/parakeet-tdt-0.6b-v2-coreml",
-                        subdirectory: "",
-                        entries: [
-                            "Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc",
-                            "JointDecision.mlmodelc", "parakeet_vocab.json",
-                        ]
-                    )
-                ])
-        case .parakeetFlash:
-            // The 1280 ms variant: the helper transcribes whole recordings, where the largest
-            // chunk gives the best accuracy and throughput.
-            HubModel(
-                id: id,
-                sources: [
-                    HubSource(
-                        repo: "FluidInference/parakeet-realtime-eou-120m-coreml",
-                        subdirectory: "1280ms",
-                        entries: [
-                            "streaming_encoder.mlmodelc", "decoder.mlmodelc", "joint_decision.mlmodelc", "vocab.json",
-                        ]
-                    )
-                ])
-        case .whisperLargeV3Turbo:
-            HubModel(
-                id: id,
-                sources: [
-                    HubSource(
-                        repo: "argmaxinc/whisperkit-coreml",
-                        subdirectory: "openai_whisper-large-v3-v20240930_turbo",
-                        entries: [
-                            "AudioEncoder.mlmodelc", "MelSpectrogram.mlmodelc", "TextDecoder.mlmodelc",
-                            "TextDecoderContextPrefill.mlmodelc", "config.json", "generation_config.json",
-                        ]
-                    ),
-                    whisperTokenizer,
-                ])
-        case .whisperHinglish:
-            HubModel(
-                id: id,
-                sources: [
-                    HubSource(
-                        repo: "vbhar/whisperkit-hindi2hinglish-prime-coreml",
-                        subdirectory: "Oriserve_Whisper-Hindi2Hinglish-Prime_fp16",
-                        entries: [
-                            "AudioEncoder.mlmodelc", "MelSpectrogram.mlmodelc", "TextDecoder.mlmodelc",
-                            "config.json", "generation_config.json",
-                        ]
-                    ),
-                    whisperTokenizer,
-                ])
-        case .appleSpeech, .appleIntelligence:
-            nil
-        }
-    }
-
-    /// WhisperKit looks for `tokenizer.json` at the top of the model folder before it would
-    /// fetch one, so bundling the large-v3 tokenizer keeps loading offline.
-    private static let whisperTokenizer = HubSource(
-        repo: "openai/whisper-large-v3",
-        subdirectory: "",
-        entries: ["tokenizer.json", "tokenizer_config.json"]
-    )
-}
 
 actor ModelStore {
     private static let markerName = ".simple-voice-complete"
@@ -130,15 +24,28 @@ actor ModelStore {
     }
 
     nonisolated func status(of model: HubModel) -> ModelStatusResult {
-        guard let size = completedSize(of: model) else { return .notDownloaded() }
-        return .ready(sizeBytes: size)
+        var result: ModelStatusResult
+        if let size = completedSize(of: model) {
+            result = .ready(sizeBytes: size)
+        } else {
+            result = .notDownloaded()
+            result.sizeBytes = model.catalog.downloadBytes
+        }
+        result.license = model.catalog.license
+        result.source = model.catalog.source
+        result.revision = model.catalog.revision
+        return result
     }
 
     /// The model directory, or an error telling the user to download the model first.
     nonisolated func readyDirectory(for model: HubModel) throws -> URL {
         guard completedSize(of: model) != nil else {
-            throw EngineError(
-                "\(model.id.rawValue) is not downloaded; download it in Settings → Transcription")
+            let pane =
+                switch model.id {
+                case .qwen3Instruct, .speakerDiarization, .madlad: "Settings → Models"
+                default: "Settings → Transcription"
+                }
+            throw EngineError("\(model.id.rawValue) is not downloaded; download it in \(pane)")
         }
         return directory(for: model.id)
     }
@@ -154,15 +61,30 @@ actor ModelStore {
         let destination = directory(for: model.id)
         let partial = root.appendingPathComponent(model.id.rawValue + ".partial", isDirectory: true)
         let task = Task {
-            try await HubDownload(model: model, destination: destination, partial: partial, progress: progress).run()
+            if let archive = model.archive {
+                try await ArchiveDownload(
+                    model: model, archive: archive, destination: destination, partial: partial, progress: progress
+                ).run()
+            } else {
+                try await HubDownload(model: model, destination: destination, partial: partial, progress: progress)
+                    .run()
+            }
         }
         downloads[model.id] = task
         do {
-            try await task.value
+            // Cancelling the request that started the transfer stops it.
+            try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
             downloads[model.id] = nil
         } catch {
             downloads[model.id] = nil
-            throw error
+            if Task.isCancelled || error is CancellationError || error is EngineError {
+                throw error
+            }
+            throw EngineError("Downloading \(model.id.rawValue) failed: \(describe(error))")
         }
     }
 
@@ -177,35 +99,34 @@ actor ModelStore {
         }
     }
 
+    /// The completed size, or nil when the folder has no completion marker or lacks a file the
+    /// loader reads (a pack from before the model gained a part), so it is downloaded again.
     private nonisolated func completedSize(of model: HubModel) -> Int64? {
-        let marker = directory(for: model.id).appendingPathComponent(Self.markerName)
+        let folder = directory(for: model.id)
+        let marker = folder.appendingPathComponent(Self.markerName)
         guard let text = try? String(contentsOf: marker, encoding: .utf8) else { return nil }
+        let entries = model.archive?.entries ?? model.sources.flatMap(\.entries)
+        guard ModelFolder.missing(entries, in: folder).isEmpty else { return nil }
         return Int64(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    fileprivate static func writeMarker(in directory: URL, totalBytes: Int64) throws {
-        let marker = directory.appendingPathComponent(markerName)
+    /// Marks `partial` complete and moves it into place, replacing any older copy.
+    fileprivate static func install(_ partial: URL, at destination: URL, totalBytes: Int64) throws {
+        let marker = partial.appendingPathComponent(markerName)
         try String(totalBytes).write(to: marker, atomically: true, encoding: .utf8)
+        let manager = FileManager.default
+        if manager.fileExists(atPath: destination.path) {
+            try manager.removeItem(at: destination)
+        }
+        try manager.moveItem(at: partial, to: destination)
     }
 }
 
 // MARK: - Hugging Face transfer
 
-private struct HubEntry: Decodable {
-    struct LargeFile: Decodable {
-        let size: Int64
-    }
-
-    let type: String
-    let path: String
-    let size: Int64?
-    let lfs: LargeFile?
-
-    var byteCount: Int64 { lfs?.size ?? size ?? 0 }
-}
-
 private struct PlannedFile {
     let repo: String
+    let revision: String
     let remotePath: String
     let localPath: String
     let size: Int64
@@ -238,17 +159,17 @@ private struct HubDownload {
                 continue
             }
             try Task.checkCancellation()
-            let url = try resolveURL(repo: file.repo, path: file.remotePath)
-            try await transfer.fetch(url, to: target, using: session)
+            let url = try resolveURL(repo: file.repo, revision: file.revision, path: file.remotePath)
+            let what = "\(file.remotePath) of \(file.repo)"
+            try await RetryPolicy().run {
+                try await transfer.fetch(url, to: target, using: session, what: what)
+                try HubReply.verifySize(of: target, bytes: file.size, what: what)
+            }
             counter.finishFile(file.size)
         }
 
         await progress.report(1, "Finishing", force: true)
-        try ModelStore.writeMarker(in: partial, totalBytes: total)
-        if manager.fileExists(atPath: destination.path) {
-            try manager.removeItem(at: destination)
-        }
-        try manager.moveItem(at: partial, to: destination)
+        try ModelStore.install(partial, at: destination, totalBytes: total)
         Log.info("downloaded \(model.id.rawValue) (\(total) bytes)")
     }
 
@@ -262,21 +183,15 @@ private struct HubDownload {
     }
 
     private func plan(_ source: HubSource) async throws -> [PlannedFile] {
-        var entries: [HubEntry] = []
-        var next: URL? = try listingURL(source)
-        while let url = next {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            let http = response as? HTTPURLResponse
-            guard let http, (200..<300).contains(http.statusCode) else {
-                throw EngineError("Hugging Face listing failed (HTTP \(http?.statusCode ?? 0)) for \(source.repo)")
-            }
-            entries += try JSONDecoder().decode([HubEntry].self, from: data)
-            next = nextPage(http)
-        }
+        let entries = try await HubListing.entries(
+            from: try listingURL(source), repo: source.repo, policy: RetryPolicy(),
+            fetch: { url in try await URLSession.shared.data(from: url) })
 
         let files = entries.compactMap { entry -> PlannedFile? in
             guard entry.type == "file", let local = source.localPath(forRepoPath: entry.path) else { return nil }
-            return PlannedFile(repo: source.repo, remotePath: entry.path, localPath: local, size: entry.byteCount)
+            return PlannedFile(
+                repo: source.repo, revision: source.revision, remotePath: entry.path, localPath: local,
+                size: entry.byteCount)
         }
         for required in source.entries {
             let present = files.contains { $0.localPath == required || $0.localPath.hasPrefix(required + "/") }
@@ -289,28 +204,66 @@ private struct HubDownload {
 
     private func listingURL(_ source: HubSource) throws -> URL {
         let folder = source.subdirectory.isEmpty ? "" : "/" + source.subdirectory
-        let text = "https://huggingface.co/api/models/\(source.repo)/tree/main\(folder)?recursive=true"
+        let text = "https://huggingface.co/api/models/\(source.repo)/tree/\(source.revision)\(folder)?recursive=true"
         guard let url = URL(string: text) else { throw EngineError("invalid listing URL \(text)") }
         return url
     }
 
-    private func resolveURL(repo: String, path: String) throws -> URL {
+    private func resolveURL(repo: String, revision: String, path: String) throws -> URL {
         let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
-        let text = "https://huggingface.co/\(repo)/resolve/main/\(encoded)"
+        let text = "https://huggingface.co/\(repo)/resolve/\(revision)/\(encoded)"
         guard let url = URL(string: text) else { throw EngineError("invalid download URL \(text)") }
         return url
     }
+}
 
-    /// The listing API pages large repositories with `Link: <url>; rel="next"`.
-    private func nextPage(_ response: HTTPURLResponse) -> URL? {
-        guard let link = response.value(forHTTPHeaderField: "Link") else { return nil }
-        for part in link.split(separator: ",") where part.contains("rel=\"next\"") {
-            guard let open = part.firstIndex(of: "<"), let close = part.firstIndex(of: ">"), open < close else {
-                continue
+// MARK: - Archive transfer
+
+/// One pinned tar from the publisher's host. The tar is kept inside the partial directory until
+/// it is unpacked, so an interrupted download keeps it for the retry and deleting the model
+/// removes it.
+private struct ArchiveDownload {
+    let model: HubModel
+    let archive: ArchiveSource
+    let destination: URL
+    let partial: URL
+    let progress: ProgressSink
+
+    func run() async throws {
+        guard let url = URL(string: archive.url) else { throw EngineError("invalid download URL \(archive.url)") }
+        let manager = FileManager.default
+        try manager.createDirectory(at: partial, withIntermediateDirectories: true)
+        let tar = partial.appendingPathComponent(".download.tar")
+        let counter = ByteCounter(total: archive.bytes, progress: progress)
+        let kept = (try? manager.attributesOfItem(atPath: tar.path))?[.size] as? NSNumber
+        if kept?.int64Value != archive.bytes {
+            try Task.checkCancellation()
+            let transfer = FileTransfer(counter: counter)
+            let session = URLSession(configuration: .default, delegate: transfer, delegateQueue: nil)
+            defer { session.finishTasksAndInvalidate() }
+            let what = "the \(model.id.rawValue) archive"
+            try await RetryPolicy().run {
+                try await transfer.fetch(url, to: tar, using: session, what: what)
+                try HubReply.verifySize(of: tar, bytes: archive.bytes, what: what)
             }
-            return URL(string: String(part[part.index(after: open)..<close]))
         }
-        return nil
+        counter.finishFile(archive.bytes)
+
+        await progress.report(1, "Unpacking", force: true)
+        do {
+            try ModelArchive.verify(tar, sha256: archive.sha256)
+        } catch {
+            // A corrupt or changed archive is never kept for a retry.
+            try? manager.removeItem(at: tar)
+            throw EngineError("\(model.id.rawValue) download is not the published file: \(error)")
+        }
+        try ModelArchive.extract(tar, into: partial)
+        try manager.removeItem(at: tar)
+        for entry in archive.entries where !manager.fileExists(atPath: partial.appendingPathComponent(entry).path) {
+            throw EngineError("\(archive.url) no longer contains \(entry); update Simple Voice")
+        }
+        try ModelStore.install(partial, at: destination, totalBytes: archive.bytes)
+        Log.info("downloaded \(model.id.rawValue) (\(archive.bytes) bytes)")
     }
 }
 
@@ -368,19 +321,30 @@ private final class FileTransfer: NSObject, URLSessionDownloadDelegate, @uncheck
     private var continuation: CheckedContinuation<Void, any Error>?
     private var destination: URL?
     private var failure: (any Error)?
+    private var current: URLSessionDownloadTask?
+    private var what = "file"
 
     init(counter: ByteCounter) {
         self.counter = counter
     }
 
-    func fetch(_ url: URL, to destination: URL, using session: URLSession) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            lock.withLock {
-                self.continuation = continuation
-                self.destination = destination
-                self.failure = nil
+    /// A cancelled request (`cancel`) stops the transfer; the partial directory stays for a retry.
+    /// `what` names the file in failure messages.
+    func fetch(_ url: URL, to destination: URL, using session: URLSession, what: String) async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let task = session.downloadTask(with: url)
+                lock.withLock {
+                    self.continuation = continuation
+                    self.destination = destination
+                    self.failure = nil
+                    self.current = task
+                    self.what = what
+                }
+                task.resume()
             }
-            session.downloadTask(with: url).resume()
+        } onCancel: {
+            lock.withLock { current }?.cancel()
         }
     }
 
@@ -396,14 +360,14 @@ private final class FileTransfer: NSObject, URLSessionDownloadDelegate, @uncheck
 
     // The temporary file is deleted when this returns, so it is moved synchronously here.
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let target = lock.withLock { destination }
+        let (target, what) = lock.withLock { (destination, self.what) }
         do {
-            let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
-            let name = downloadTask.originalRequest?.url?.lastPathComponent ?? "file"
-            guard (200..<300).contains(status) else {
-                throw EngineError("download of \(name) failed (HTTP \(status))")
+            guard let response = downloadTask.response as? HTTPURLResponse else {
+                throw DownloadFailure("\(what) came back without an HTTP reply", isTransient: true)
             }
-            guard let target else { throw EngineError("download of \(name) has no destination") }
+            // A WAF challenge or error page must never be saved in place of a model file.
+            if let failure = HubReply.failure(for: response, what: what) { throw failure }
+            guard let target else { throw EngineError("download of \(what) has no destination") }
             let manager = FileManager.default
             try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if manager.fileExists(atPath: target.path) {

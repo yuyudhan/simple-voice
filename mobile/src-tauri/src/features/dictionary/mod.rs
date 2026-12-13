@@ -1,7 +1,7 @@
 // FilePath: mobile/src-tauri/src/features/dictionary/mod.rs
 //! Personal dictionary: words that bias recognition and `phrase -> replacement` rules.
 
-use sv_domain::{AppError, AppResult, DictionaryEntry, ImportSummary};
+use sv_domain::{AppError, AppResult, DictionaryEntry, ImportSummary, VocabularyPackInfo};
 use tauri::State;
 
 use crate::state::AppState;
@@ -48,4 +48,20 @@ pub(crate) async fn import_vocabulary(
         .await
         .map_err(|error| AppError::io(format!("{path}: {error}")))?;
     state.db()?.import_vocabulary(&text).await
+}
+
+/// The built-in vocabulary packs the Dictionary page offers beside the personal words.
+#[tauri::command]
+pub(crate) fn list_vocabulary_packs() -> Vec<VocabularyPackInfo> {
+    sv_text::vocabulary_pack_infos()
+}
+
+/// Writes the whole dictionary as a vocabulary file `import_vocabulary` reads back.
+#[tauri::command]
+pub(crate) async fn export_vocabulary(state: State<'_, AppState>, path: String) -> AppResult<()> {
+    let today = chrono::Local::now().date_naive();
+    let text = state.db()?.export_vocabulary(today).await?;
+    tokio::fs::write(&path, text)
+        .await
+        .map_err(|error| AppError::io(format!("{path}: {error}")))
 }

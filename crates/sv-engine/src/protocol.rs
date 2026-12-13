@@ -17,14 +17,17 @@ use sv_domain::{
 
 use crate::client::{EngineClient, ProgressCallback};
 
-const QUICK: Duration = Duration::from_secs(10);
+pub(crate) const QUICK: Duration = Duration::from_secs(10);
 const MODEL_STATUS: Duration = Duration::from_secs(30);
 const DOWNLOAD: Duration = Duration::from_secs(2 * 60 * 60);
 const PRELOAD: Duration = Duration::from_secs(5 * 60);
 const TRANSCRIBE: Duration = Duration::from_secs(120);
+/// Timed transcription is for meetings, which can run for hours.
+const TRANSCRIBE_LONG: Duration = Duration::from_secs(2 * 60 * 60);
+/// Local generation of a long summary on a 4B model takes minutes, including the model load.
+const GENERATE: Duration = Duration::from_secs(15 * 60);
 /// The user may leave the system prompt open for a while before answering it.
 const REQUEST_PERMISSION: Duration = Duration::from_secs(10 * 60);
-const POLISH: Duration = Duration::from_secs(30);
 /// The helper answers `watch_edits` when its watch window closes; this covers the rest.
 const EDIT_WATCH_SLACK: Duration = Duration::from_secs(10);
 
@@ -40,8 +43,23 @@ pub struct PingResult {
 #[serde(rename_all = "camelCase")]
 pub struct ModelStatusResult {
     pub status: ModelStatus,
+    /// Bytes on disk when ready; the download size when not downloaded and the catalog pins it.
     pub size_bytes: Option<u64>,
     pub reason: Option<String>,
+    /// Whether `stream_start` accepts the model (true incremental recognition).
+    #[serde(default)]
+    pub streaming: bool,
+    /// Prompt plus answer token budget of a text model.
+    #[serde(default)]
+    pub context_tokens: Option<u32>,
+    #[serde(default)]
+    pub license: Option<String>,
+    /// Provenance: the repository (and upstream model) the files come from.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Pinned repository commit, when the catalog pins one.
+    #[serde(default)]
+    pub revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -52,6 +70,21 @@ pub struct EngineTranscript {
     /// Absent for models that report nothing (Parakeet Flash, Apple Speech).
     #[serde(default)]
     pub quality: TranscriptQuality,
+    /// Timed segments, present when the request asked for `timestamps`.
+    #[serde(default)]
+    pub segments: Vec<TimedSegment>,
+    /// Dictionary terms Parakeet's booster wrote in from the audio (`vocabulary` requests).
+    #[serde(default)]
+    pub dictionary_fixes: u32,
+}
+
+/// A stretch of transcript and its place in the audio, in milliseconds from the start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimedSegment {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
 }
 
 /// How a `transcribe` call should recognise the recording.
@@ -61,8 +94,28 @@ pub struct TranscribeOptions<'a> {
     pub language: Option<&'a str>,
     /// Allowed ISO 639-1 languages; Whisper models detect among these. Empty = any.
     pub languages: &'a [String],
-    /// Whisper conditioning prompt (the personal-dictionary prompt); empty = none.
+    /// Whisper conditioning prompt (`sv_text::whisper_prompt`); empty = none.
     pub prompt: &'a str,
+    /// Personal dictionary names Parakeet TDT rescores its transcript against, once the
+    /// `parakeet-vocabulary` model is downloaded (`Vocabulary::boost_terms`); empty = none.
+    pub vocabulary: &'a [String],
+    /// Return timed `segments` (meetings); also allows hours of audio instead of a dictation.
+    pub timestamps: bool,
+}
+
+/// A text-generation request (summaries, transcript chat, translation).
+#[derive(Debug, Clone, Copy)]
+pub struct GenerateRequest<'a> {
+    /// `apple-intelligence` or a downloaded local model (`qwen3-4b-instruct`).
+    pub model: &'a str,
+    pub system: &'a str,
+    /// `(user, assistant)` example pairs.
+    pub shots: &'a [(String, String)],
+    pub user: &'a str,
+    /// Answer budget; the helper defaults to 1024.
+    pub max_tokens: Option<u32>,
+    /// The helper defaults to 0.2; 0 is deterministic.
+    pub temperature: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -70,6 +123,10 @@ pub struct TranscribeOptions<'a> {
 pub struct FrontmostApp {
     pub name: Option<String>,
     pub bundle_id: Option<String>,
+    /// The focused window (Linux under X11 or Sway), for `paste` to focus again. The macOS
+    /// helper leaves it out: Cmd+V there lands in the app that was frontmost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,11 +181,6 @@ struct DownloadResult {
 }
 
 #[derive(Debug, Deserialize)]
-struct MutedResult {
-    previous: bool,
-}
-
-#[derive(Debug, Deserialize)]
 struct FnKeyWatch {
     active: bool,
 }
@@ -138,8 +190,22 @@ struct LoginItem {
     status: LoginItemStatus,
 }
 
+fn shot_values(shots: &[(String, String)]) -> Value {
+    Value::Array(
+        shots
+            .iter()
+            .map(|(example_user, example_assistant)| {
+                params([
+                    ("user", text(example_user)),
+                    ("assistant", text(example_assistant)),
+                ])
+            })
+            .collect(),
+    )
+}
+
 /// Builds a flat parameter object, leaving out absent optional values.
-fn params<const N: usize>(pairs: [(&str, Option<Value>); N]) -> Value {
+pub(crate) fn params<const N: usize>(pairs: [(&str, Option<Value>); N]) -> Value {
     let map: Map<String, Value> = pairs
         .into_iter()
         .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value)))
@@ -147,11 +213,11 @@ fn params<const N: usize>(pairs: [(&str, Option<Value>); N]) -> Value {
     Value::Object(map)
 }
 
-fn text(value: &str) -> Option<Value> {
+pub(crate) fn text(value: &str) -> Option<Value> {
     Some(Value::from(value))
 }
 
-fn optional_text(value: Option<&str>) -> Option<Value> {
+pub(crate) fn optional_text(value: Option<&str>) -> Option<Value> {
     value.map(Value::from)
 }
 
@@ -184,7 +250,7 @@ impl EngineClient {
             ("language", optional_text(language)),
         ]);
         let result: DownloadResult = self
-            .request_with_progress("download_model", params, on_progress, DOWNLOAD)
+            .request_cancellable("download_model", params, Some(on_progress), DOWNLOAD)
             .await?;
         match result.status {
             ModelStatus::Ready => Ok(()),
@@ -208,8 +274,8 @@ impl EngineClient {
             .await
     }
 
-    /// `wav_path` must be 16 kHz mono PCM16. Empty `languages` and `prompt` are left out of the
-    /// request; models other than Whisper ignore both.
+    /// `wav_path` must be 16 kHz mono PCM16. Empty `languages`, `prompt` and `vocabulary` are
+    /// left out of the request; Whisper reads the first two, Parakeet TDT the last.
     pub async fn transcribe(
         &self,
         model: &str,
@@ -222,24 +288,32 @@ impl EngineClient {
                 wav_path.display()
             ))
         })?;
-        let languages = (!options.languages.is_empty()).then(|| {
-            Value::Array(
-                options
-                    .languages
-                    .iter()
-                    .map(|code| Value::from(code.as_str()))
-                    .collect(),
-            )
-        });
         let prompt = (!options.prompt.is_empty()).then(|| Value::from(options.prompt));
         let params = params([
             ("model", text(model)),
             ("wavPath", text(path)),
             ("language", optional_text(options.language)),
-            ("languages", languages),
+            ("languages", Self::strings(options.languages)),
             ("prompt", prompt),
+            ("vocabulary", Self::strings(options.vocabulary)),
+            (
+                "timestamps",
+                options.timestamps.then_some(Value::from(true)),
+            ),
         ]);
-        self.request("transcribe", params, TRANSCRIBE).await
+        let timeout = if options.timestamps {
+            TRANSCRIBE_LONG
+        } else {
+            TRANSCRIBE
+        };
+        self.request_cancellable("transcribe", params, None, timeout)
+            .await
+    }
+
+    /// A JSON array of `values`, or `None` (left out of the request) when there are none.
+    fn strings(values: &[String]) -> Option<Value> {
+        (!values.is_empty())
+            .then(|| Value::Array(values.iter().map(|v| Value::from(v.as_str())).collect()))
     }
 
     pub async fn permissions(&self) -> AppResult<Permissions> {
@@ -263,9 +337,11 @@ impl EngineClient {
         self.request("frontmost_app", Value::Null, QUICK).await
     }
 
-    /// Posts Cmd+V to the focused app.
-    pub async fn paste(&self) -> AppResult<()> {
-        self.command("paste", Value::Null, QUICK)
+    /// Posts Cmd+V to the focused app; on Linux first focuses `window` (from `frontmost_app` at
+    /// the start of the dictation) again, and fails without pasting when it cannot.
+    pub async fn paste(&self, window: Option<&str>) -> AppResult<()> {
+        let params = params([("window", optional_text(window))]);
+        self.command("paste", params, QUICK)
             .await
             .map_err(|error| needs_accessibility(error, "paste"))
     }
@@ -305,13 +381,6 @@ impl EngineClient {
         .map_err(|error| needs_accessibility(error, "watch for corrections"))
     }
 
-    /// Mutes or restores system output; returns whether output was muted before the call.
-    pub async fn set_output_muted(&self, muted: bool) -> AppResult<bool> {
-        let params = params([("muted", Some(Value::from(muted)))]);
-        let result: MutedResult = self.request("set_output_muted", params, QUICK).await?;
-        Ok(result.previous)
-    }
-
     /// Starts or stops the Fn key events. Returns whether the key is being watched now; while
     /// Accessibility access is missing the helper keeps retrying and reports `false`.
     pub async fn watch_fn_key(&self, enabled: bool) -> AppResult<bool> {
@@ -333,29 +402,45 @@ impl EngineClient {
         Ok(result.status)
     }
 
-    /// Runs the post-processing prompt on Apple Intelligence. `shots` are `(user, assistant)`
-    /// example pairs.
-    pub async fn polish(
+    /// Readies `model` for a `generate` that starts with `system` and `shots` (`(user,
+    /// assistant)` example pairs): the local model loads and reads them into its cache; Apple
+    /// Intelligence builds and prewarms the session that request answers on.
+    pub async fn prepare_generate(
         &self,
+        model: &str,
         system: &str,
         shots: &[(String, String)],
-        user: &str,
-    ) -> AppResult<PolishReply> {
-        let shots: Vec<Value> = shots
-            .iter()
-            .map(|(example_user, example_assistant)| {
-                params([
-                    ("user", text(example_user)),
-                    ("assistant", text(example_assistant)),
-                ])
-            })
-            .collect();
+    ) -> AppResult<()> {
         let params = params([
+            ("model", text(model)),
             ("system", text(system)),
-            ("shots", Some(Value::Array(shots))),
-            ("user", text(user)),
+            ("shots", Some(shot_values(shots))),
         ]);
-        self.request("polish", params, POLISH).await
+        self.command("prepare_generate", params, PRELOAD).await
+    }
+
+    /// Summaries, transcript chat and translation on a local text model. Progress reports the
+    /// share of the answer budget used; dropping the future cancels the generation.
+    pub async fn generate(
+        &self,
+        request: &GenerateRequest<'_>,
+        on_progress: ProgressCallback,
+    ) -> AppResult<PolishReply> {
+        let params = params([
+            ("model", text(request.model)),
+            ("system", text(request.system)),
+            ("shots", Some(shot_values(request.shots))),
+            ("user", text(request.user)),
+            ("maxTokens", request.max_tokens.map(Value::from)),
+            (
+                "temperature",
+                request
+                    .temperature
+                    .map(|value| Value::from(f64::from(value))),
+            ),
+        ]);
+        self.request_cancellable("generate", params, Some(on_progress), GENERATE)
+            .await
     }
 
     /// Tells the overlay pill what to show and how long a finished dictation stays before the
@@ -388,7 +473,12 @@ impl EngineClient {
     }
 
     /// A command whose result carries nothing (`{}`).
-    async fn command(&self, cmd: &str, params: Value, timeout: Duration) -> AppResult<()> {
+    pub(crate) async fn command(
+        &self,
+        cmd: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> AppResult<()> {
         self.request::<IgnoredAny>(cmd, params, timeout).await?;
         Ok(())
     }
@@ -414,8 +504,10 @@ mod tests {
     impl Transport for Scripted {
         fn send_line(&self, line: String) -> AppResult<()> {
             let request: Value = serde_json::from_str(&line).unwrap();
-            let id = request["id"].as_u64().unwrap();
+            let id = request["id"].as_u64();
             self.seen.lock().push(request);
+            // Notifications carry no id and get no reply.
+            let Some(id) = id else { return Ok(()) };
             let client = self.client.clone();
             let reply = self.reply.replace("$ID", &id.to_string());
             tokio::spawn(async move { client.on_stdout_line(&reply) });
@@ -452,14 +544,55 @@ mod tests {
                 text: "hello".to_owned(),
                 language: Some("en".to_owned()),
                 quality: TranscriptQuality::default(),
+                segments: Vec::new(),
+                dictionary_fixes: 0,
             }
         );
         let request = transport.seen.lock()[0].clone();
         assert_eq!(request["cmd"], "transcribe");
         assert_eq!(request["wavPath"], "/tmp/a.wav");
-        for omitted in ["language", "languages", "prompt"] {
+        for omitted in [
+            "language",
+            "languages",
+            "prompt",
+            "vocabulary",
+            "timestamps",
+        ] {
             assert!(request.get(omitted).is_none(), "{omitted}");
         }
+    }
+
+    #[tokio::test]
+    async fn timed_transcription_asks_for_and_reads_segments() {
+        let (client, transport) = scripted(
+            r#"{"id":$ID,"ok":true,"result":{"text":"Hi there. Bye.","language":"en",
+                "segments":[{"startMs":0,"endMs":900,"text":"Hi there."},
+                            {"startMs":2400,"endMs":2800,"text":"Bye."}]}}"#,
+        );
+        let options = TranscribeOptions {
+            timestamps: true,
+            ..TranscribeOptions::default()
+        };
+        let reply = client
+            .transcribe("parakeet-tdt-v3", Path::new("/tmp/m.wav"), options)
+            .await
+            .unwrap();
+        assert_eq!(
+            reply.segments,
+            vec![
+                TimedSegment {
+                    start_ms: 0,
+                    end_ms: 900,
+                    text: "Hi there.".to_owned()
+                },
+                TimedSegment {
+                    start_ms: 2400,
+                    end_ms: 2800,
+                    text: "Bye.".to_owned()
+                },
+            ]
+        );
+        assert_eq!(transport.seen.lock()[0]["timestamps"], true);
     }
 
     #[tokio::test]
@@ -473,6 +606,8 @@ mod tests {
             language: None,
             languages: &languages,
             prompt: "Kubernetes, Anjali",
+            vocabulary: &[],
+            timestamps: false,
         };
         let reply = client
             .transcribe("whisper-hinglish", Path::new("/tmp/a.wav"), options)
@@ -494,15 +629,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn transcribe_sends_the_dictionary_to_parakeet_and_reads_its_fixes() {
+        let (client, transport) = scripted(
+            r#"{"id":$ID,"ok":true,"result":{"text":"Ask Ajjwar","language":"en",
+                "dictionaryFixes":1}}"#,
+        );
+        let vocabulary = vec!["Ajjwar".to_owned(), "Hitanshu".to_owned()];
+        let options = TranscribeOptions {
+            vocabulary: &vocabulary,
+            ..TranscribeOptions::default()
+        };
+        let reply = client
+            .transcribe("parakeet-tdt-v3", Path::new("/tmp/a.wav"), options)
+            .await
+            .unwrap();
+        assert_eq!(reply.dictionary_fixes, 1);
+        let request = transport.seen.lock()[0].clone();
+        assert_eq!(
+            request["vocabulary"],
+            serde_json::json!(["Ajjwar", "Hitanshu"])
+        );
+    }
+
+    #[tokio::test]
     async fn permissions_map_to_domain_statuses() {
         let (client, _transport) = scripted(
             r#"{"id":$ID,"ok":true,"result":{"microphone":"granted",
-                "accessibility":"denied","speech":"not_determined"}}"#,
+                "accessibility":"denied","speech":"not_determined","systemAudio":"granted"}}"#,
         );
         let permissions = client.permissions().await.unwrap();
         assert_eq!(permissions.microphone, PermissionStatus::Granted);
         assert_eq!(permissions.accessibility, PermissionStatus::Denied);
         assert_eq!(permissions.speech, PermissionStatus::NotDetermined);
+        assert_eq!(permissions.system_audio, PermissionStatus::Granted);
     }
 
     #[tokio::test]
@@ -524,7 +683,20 @@ mod tests {
     async fn paste_without_accessibility_is_a_permission_error() {
         let (client, _transport) =
             scripted(r#"{"id":$ID,"ok":false,"error":"accessibility permission missing"}"#);
-        assert!(matches!(client.paste().await, Err(AppError::Permission(_))));
+        assert!(matches!(
+            client.paste(None).await,
+            Err(AppError::Permission(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn paste_names_the_window_to_focus_again() {
+        let (client, transport) = scripted(r#"{"id":$ID,"ok":true,"result":{}}"#);
+        client.paste(Some("62914564")).await.unwrap();
+        client.paste(None).await.unwrap();
+        let seen = transport.seen.lock().clone();
+        assert_eq!(seen[0]["window"], "62914564");
+        assert!(seen[1].get("window").is_none());
     }
 
     #[tokio::test]
@@ -548,31 +720,68 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn empty_results_and_muting() {
+    async fn empty_results() {
         let (client, _transport) = scripted(r#"{"id":$ID,"ok":true,"result":{}}"#);
         client.delete_model("parakeet-tdt-v2").await.unwrap();
         client.open_settings(PermissionKind::Speech).await.unwrap();
-        let (client, transport) = scripted(r#"{"id":$ID,"ok":true,"result":{"previous":true}}"#);
-        assert!(client.set_output_muted(true).await.unwrap());
-        assert_eq!(transport.seen.lock()[0]["muted"], true);
     }
 
     #[tokio::test]
-    async fn polish_sends_shots_as_objects() {
-        let (client, transport) =
-            scripted(r#"{"id":$ID,"ok":true,"result":{"text":"Hi.","finished":true}}"#);
+    async fn prepare_generate_sends_shots_as_objects() {
+        let (client, transport) = scripted(r#"{"id":$ID,"ok":true,"result":{}}"#);
         let shots = vec![("hey".to_owned(), "Hey.".to_owned())];
-        let reply = client.polish("be formal", &shots, "hi").await.unwrap();
-        assert_eq!(
-            reply,
-            PolishReply {
-                text: "Hi.".to_owned(),
-                finished: true
-            }
-        );
+        client
+            .prepare_generate("apple-intelligence", "be formal", &shots)
+            .await
+            .unwrap();
         let request = transport.seen.lock()[0].clone();
+        assert_eq!(request["cmd"], "prepare_generate");
         assert_eq!(request["shots"][0]["assistant"], "Hey.");
         assert_eq!(request["system"], "be formal");
+        assert_eq!(request["model"], "apple-intelligence");
+    }
+
+    #[tokio::test]
+    async fn generate_names_the_local_model() {
+        let (client, transport) =
+            scripted(r#"{"id":$ID,"ok":true,"result":{"text":"Résumé","finished":false}}"#);
+        let request = GenerateRequest {
+            model: "qwen3-4b-instruct",
+            system: "Summarize the meeting.",
+            shots: &[],
+            user: "[00:01] S1: hello",
+            max_tokens: Some(400),
+            temperature: Some(0.0),
+        };
+        let reply = client
+            .generate(&request, Box::new(|_, _| {}))
+            .await
+            .unwrap();
+        assert!(!reply.finished);
+        let seen = transport.seen.lock().clone();
+        assert_eq!(seen[0]["model"], "qwen3-4b-instruct");
+        assert_eq!(seen[0]["cmd"], "generate");
+        assert_eq!(seen[0]["maxTokens"], 400);
+        assert_eq!(seen[0]["temperature"], 0.0);
+        assert_eq!(seen[0]["shots"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn model_status_reads_catalog_fields() {
+        let (client, _transport) = scripted(
+            r#"{"id":$ID,"ok":true,"result":{"status":"not_downloaded","sizeBytes":2497281120,
+                "streaming":false,"contextTokens":8192,"license":"Apache-2.0",
+                "source":"https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF",
+                "revision":"a06e946bb6b655725eafa393f4a9745d460374c9"}}"#,
+        );
+        let status = client
+            .model_status("qwen3-4b-instruct", None)
+            .await
+            .unwrap();
+        assert_eq!(status.size_bytes, Some(2_497_281_120));
+        assert_eq!(status.context_tokens, Some(8192));
+        assert_eq!(status.license.as_deref(), Some("Apache-2.0"));
+        assert!(!status.streaming);
     }
 
     #[tokio::test]

@@ -22,11 +22,26 @@ func embedInfoPlist(_ name: String, _ configuration: BuildConfiguration) -> Link
     )
 }
 
+// llama.cpp is only published as a dynamic framework. The app bundle carries it in
+// Contents/Frameworks (tauri.conf.json `bundle.macOS.frameworks`) and the helper sits in
+// Contents/MacOS; `tauri dev` runs the helper from target/debug, so debug builds also look in
+// src-tauri/binaries, where engine/build.sh puts the framework.
+func runtimeSearchPath(_ path: String, _ configuration: BuildConfiguration? = nil) -> LinkerSetting {
+    .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", path], configuration.map { .when(configuration: $0) })
+}
+
+let devFrameworks = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+    .appendingPathComponent("src-tauri/binaries")
+    .path
+
 let package = Package(
     name: "SimpleVoiceEngine",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "simple-voice-engine", targets: ["SimpleVoiceEngine"])
+        .executable(name: "simple-voice-engine", targets: ["SimpleVoiceEngine"]),
+        .executable(name: "engine-core-checks", targets: ["EngineCoreChecks"]),
     ],
     dependencies: [
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.4"),
@@ -38,6 +53,8 @@ let package = Package(
             dependencies: [
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
+                "EngineCore",
+                "llama",
             ],
             path: "Sources/SimpleVoiceEngine",
             swiftSettings: [
@@ -51,7 +68,33 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"]),
                 embedInfoPlist("Info.plist", .release),
                 embedInfoPlist("Info.dev.plist", .debug),
+                runtimeSearchPath("@executable_path/../Frameworks"),
+                runtimeSearchPath(devFrameworks, .debug),
             ]
-        )
+        ),
+        // The helper's pure decisions (the booster's spelling gate, the local model's prompt reuse),
+        // apart from Apple frameworks and models so `just test` checks them in seconds.
+        .target(
+            name: "EngineCore",
+            path: "Sources/EngineCore",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        // A plain executable, not a test bundle: it runs the same with the Command Line Tools alone
+        // (no XCTest, and swift-testing does not load there) as with Xcode.
+        .executableTarget(
+            name: "EngineCoreChecks",
+            dependencies: ["EngineCore"],
+            path: "Tests/EngineCoreChecks",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        // llama.cpp b11575 (MIT), the official Apple XCFramework release asset. b11576 ("graph: pad
+        // the KV dimension of the no-cache attention to 256", #30416) breaks T5 encoders, which the
+        // MADLAD translator needs: its output turns into repeated fragments. Do not move past it
+        // without re-running the translation smoke.
+        .binaryTarget(
+            name: "llama",
+            url: "https://github.com/ggml-org/llama.cpp/releases/download/b11575/llama-b11575-xcframework.zip",
+            checksum: "9234c47e6b1f29fb8a3b6466647bff5d82a6113a41dc5dcfc47643d7da62c4ea"
+        ),
     ]
 )

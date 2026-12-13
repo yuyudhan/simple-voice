@@ -1,5 +1,7 @@
 // FilePath: crates/sv-storage/src/paths.rs
-//! Filesystem layout under `~/.simplevoice/` (`~/.simplevoice-dev/` for debug builds).
+//! Filesystem layout under `~/.simplevoice/` (`~/.simplevoice-dev/` for debug builds) on macOS,
+//! and under the XDG data directory on Linux: `$XDG_DATA_HOME/simplevoice/` (by default
+//! `~/.local/share/simplevoice/`; `simplevoice-dev/` for debug builds).
 //!
 //! The public functions resolve the real data directory. The `*_in` variants take the data
 //! directory explicitly so tests (and `Db::open_at`) never touch the user's home.
@@ -14,21 +16,32 @@ use sv_domain::{AppError, AppResult};
 pub(crate) const DATABASE_FILE: &str = "simple-voice.db";
 // Debug builds (`just dev`) get their own directory so a migration that has not shipped yet never
 // upgrades the installed release's database past what that release can open.
+#[cfg(not(target_os = "linux"))]
 const DATA_DIR_NAME: &str = if cfg!(debug_assertions) {
     ".simplevoice-dev"
 } else {
     ".simplevoice"
 };
+#[cfg(target_os = "linux")]
+const DATA_DIR_NAME: &str = if cfg!(debug_assertions) {
+    "simplevoice-dev"
+} else {
+    "simplevoice"
+};
 pub(crate) const LOCATION_FILE: &str = "location";
 const MODELS_DIR: &str = "models";
 const AUDIO_DIR: &str = "audio";
+const MEETINGS_DIR: &str = "meetings";
 const BACKUPS_DIR: &str = "backups";
 
-/// `~/.simplevoice` (`~/.simplevoice-dev` in debug builds), created with mode 0700.
+/// The data directory (see the module docs), created with mode 0700.
 pub fn data_dir() -> AppResult<PathBuf> {
-    let home = dirs::home_dir()
-        .ok_or_else(|| AppError::Io("Could not find your home directory".to_owned()))?;
-    let dir = home.join(DATA_DIR_NAME);
+    #[cfg(not(target_os = "linux"))]
+    let base = dirs::home_dir();
+    #[cfg(target_os = "linux")]
+    let base = dirs::data_dir();
+    let base = base.ok_or_else(|| AppError::Io("Could not find your home directory".to_owned()))?;
+    let dir = base.join(DATA_DIR_NAME);
     ensure_private_dir(&dir)?;
     Ok(dir)
 }
@@ -41,6 +54,11 @@ pub fn models_dir() -> AppResult<PathBuf> {
 /// `data_dir/audio`, WAVs of failed dictations kept for retry.
 pub fn audio_dir() -> AppResult<PathBuf> {
     private_subdir(&data_dir()?, AUDIO_DIR)
+}
+
+/// `data_dir/meetings`, one owner-only folder of WAV files per meeting recording.
+pub fn meetings_dir() -> AppResult<PathBuf> {
+    private_subdir(&data_dir()?, MEETINGS_DIR)
 }
 
 /// `data_dir/backups`, database copies taken before migrations.
@@ -155,5 +173,12 @@ mod tests {
         let backups = backups_dir_in(data.path()).unwrap();
         let mode = fs::metadata(&backups).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700);
+    }
+
+    #[test]
+    fn debug_builds_never_open_the_installed_apps_data_directory() {
+        // `just dev` and the tests are debug builds; the installed app is a release build.
+        let dev = DATA_DIR_NAME.ends_with("-dev");
+        assert_eq!(dev, cfg!(debug_assertions), "{DATA_DIR_NAME}");
     }
 }

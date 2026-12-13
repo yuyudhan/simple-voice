@@ -1,7 +1,7 @@
 {
     "$schema": "https://schema.tauri.app/config/2",
     "productName": "Simple Voice",
-    "version": "0.0.9",
+    "version": "0.5.3",
     "identifier": "dev.yuyudhan.simplevoice",
     "build": {
         "beforeDevCommand": "bun run engine:build && bun run dev",
@@ -34,6 +34,7 @@
         ],
         "macOS": {
             "minimumSystemVersion": "14.0",
+            "frameworks": ["binaries/llama.framework"],
             "entitlements": "Entitlements.plist",
             "hardenedRuntime": true
         }

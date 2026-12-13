@@ -4,24 +4,28 @@
 //! pipeline task so a new dictation can start while the previous one is still transcribing.
 
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sv_audio::{Cue, Recorder, Recording};
-use sv_domain::{AppError, DictationPhase, DictationState, PermissionStatus, Settings};
+use sv_audio::{CaptureHooks, Cue, Recorder, Recording};
+use sv_domain::{AppError, DictationPhase, DictationState, Issue, Platform, Settings, StyleSource};
 use sv_engine::FrontmostApp;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 
+use super::capture_hooks::{fix_level, level_emitter, problem_reporter};
+use super::context::{self, ContextTask};
 use super::edit::{capture_selection, edit_state, SelectionTask};
 use super::learning;
+use super::live::{self, LiveSession};
 use super::pipeline::{self, SessionInput};
+use super::speculative;
 use super::{publish, publish_message, publish_phase, Control};
-use crate::features::permissions;
-use crate::platform::overlay;
+use crate::features::{health, llm, permissions};
+use crate::platform::output_mute::{self, Muting};
 use crate::platform::shortcuts::{self, Binding};
-use crate::state::{lock, now_ms, AppState};
+use crate::platform::windows;
+use crate::state::{now_ms, AppState};
 
 /// Longest the start may wait on the engine for the frontmost app and permissions.
 const START_PROBE_TIMEOUT: Duration = Duration::from_millis(150);
@@ -29,16 +33,9 @@ const START_PROBE_TIMEOUT: Duration = Duration::from_millis(150);
 const HOLD_THRESHOLD: Duration = Duration::from_millis(350);
 /// Shorter recordings are accidental taps.
 const MIN_RECORDING_MS: i64 = 300;
-/// Peak amplitude below which a recording is treated as silence (about -40 dBFS).
+/// Peak amplitude below which a recording is treated as silence (about -40 dBFS), judged after
+/// quiet speech was raised, so speech at a low input volume is never taken for silence.
 const SILENCE_PEAK: i32 = 330;
-/// Lets the start cue finish before system output is muted.
-const MUTE_DELAY: Duration = Duration::from_millis(250);
-/// ~30 Hz level updates.
-const LEVEL_INTERVAL: Duration = Duration::from_millis(33);
-
-pub(crate) const MICROPHONE_DENIED: &str =
-    "Simple Voice needs microphone access. Grant it in System Settings → Privacy & Security → \
-     Microphone.";
 
 struct Active {
     id: u64,
@@ -46,11 +43,17 @@ struct Active {
     settings: Settings,
     started_at_ms: i64,
     frontmost: Option<FrontmostApp>,
-    /// Output mute state before this session muted it; `None` while not (yet) muted.
-    mute_previous: Arc<Mutex<Option<bool>>>,
+    /// Mutes system output while recording, when the setting is on.
+    muting: Option<Muting<output_mute::Backend>>,
     watchdog: JoinHandle<()>,
     /// Set for an edit: the selection read started when the edit shortcut went down.
     selection: Option<SelectionTask>,
+    /// Where `settings.style` (resolved for the frontmost app at the start) came from.
+    style_source: StyleSource,
+    /// Spelling hints from the focused field, when context is on.
+    context: Option<ContextTask>,
+    /// The live transcription stream, when the voice model streams.
+    live: Option<LiveSession>,
 }
 
 struct Coordinator {
@@ -86,6 +89,12 @@ impl Coordinator {
             Control::Watchdog(id) => {
                 if self.active.as_ref().is_some_and(|active| active.id == id) {
                     tracing::info!(session = id, "maximum recording length reached");
+                    self.stop().await;
+                }
+            }
+            Control::CaptureEnded(id) => {
+                if self.active.as_ref().is_some_and(|active| active.id == id) {
+                    tracing::info!(session = id, "capture ended by itself");
                     self.stop().await;
                 }
             }
@@ -165,13 +174,14 @@ impl Coordinator {
         if self.active.is_some() {
             return;
         }
+        let pressed = Instant::now();
         let app = self.app.clone();
         // Read before anything else, while the selection is surely still in place.
         let selection = edit.then(|| capture_selection(&app));
         let state = app.state::<AppState>();
         let id = state.dictation.next_session();
 
-        let settings = match state.db() {
+        let mut settings = match state.db() {
             Ok(db) => match db.settings().await {
                 Ok(settings) => settings,
                 Err(error) => return self.fail_start(id, None, &error.to_string()),
@@ -180,6 +190,8 @@ impl Coordinator {
         };
         // Before anything this recording pastes can reach the watched field.
         learning::prepare(&app, &settings);
+        // The formatting model loads while the user speaks instead of after the recording.
+        llm::warm_up(&app, &settings);
 
         let (frontmost, permissions) = tokio::join!(
             tokio::time::timeout(START_PROBE_TIMEOUT, state.engine.frontmost_app()),
@@ -187,45 +199,93 @@ impl Coordinator {
         );
         if let Ok(Ok(permissions)) = permissions {
             permissions::observe(&app, permissions);
-            if matches!(
-                permissions.microphone,
-                PermissionStatus::Denied | PermissionStatus::Restricted
-            ) {
-                return self.fail_start(id, Some(&settings), MICROPHONE_DENIED);
-            }
+            state
+                .health
+                .update(|facts| facts.permissions = Some(permissions));
+        }
+        // A dictation that cannot work is refused now, with the reason and its fix, instead of
+        // recording into nothing: no microphone, microphone access off, no voice model, engine
+        // down.
+        if let Some(issue) = health::blocking_issue(&app).await {
+            return self.refuse(id, &settings, &issue);
         }
         let frontmost = frontmost.ok().and_then(Result::ok);
+        // The style is decided for the app in front at the start and kept for this recording.
+        let (style, style_source) = settings.style_for(
+            frontmost
+                .as_ref()
+                .and_then(|front| front.bundle_id.as_deref()),
+            frontmost.as_ref().and_then(|front| front.name.as_deref()),
+        );
+        settings.style = style;
+        // An edit's instruction is neither streamed nor primed with the field it edits.
+        let mut context = if edit {
+            None
+        } else {
+            context::capture(&app, &settings, frontmost.as_ref())
+        };
+        let (live, sink) = if settings.live_transcript && !edit {
+            // A recording that formats while it records hands its context read to the worker.
+            let speculation = speculative::start(&app, id, &settings, &mut context);
+            let (live, sink) = live::start(&app, id, &settings, speculation);
+            (Some(live), Some(sink))
+        } else {
+            (None, None)
+        };
 
+        // Mutes in the background once the start cue played, so the microphone never waits.
+        let muting = settings
+            .mute_while_recording
+            .then(|| Muting::start(output_mute::backend(&app), output_mute::marker_path()));
         let recorder = {
             let microphone = settings.microphone.clone();
-            let on_level = level_emitter(app.clone());
+            let hooks = CaptureHooks {
+                on_level: level_emitter(app.clone()),
+                on_chunk: sink,
+                on_problem: Some(problem_reporter(app.clone(), id)),
+            };
             tauri::async_runtime::spawn_blocking(move || {
-                Recorder::start(microphone.as_deref(), on_level)
+                Recorder::start(microphone.as_deref(), hooks, true)
             })
             .await
         };
         let recorder = match recorder {
             Ok(Ok(recorder)) => recorder,
-            Ok(Err(error)) => {
-                let message = format!("Could not start the microphone: {error}");
-                return self.fail_start(id, Some(&settings), &message);
+            Ok(Err(problem)) => {
+                abandon(&app, live, context).await;
+                if let Some(muting) = muting {
+                    muting.end().await;
+                }
+                health::capture_problem(&state, &problem);
+                return self.refuse(id, &settings, &problem.issue(Platform::current()));
             }
             Err(error) => {
+                abandon(&app, live, context).await;
+                if let Some(muting) = muting {
+                    muting.end().await;
+                }
                 let message = format!("Could not start the microphone: {error}");
                 return self.fail_start(id, Some(&settings), &message);
             }
         };
+        // It opened: whatever kept the last one from opening is over.
+        health::capture_finished(&state, None);
+        tracing::info!(
+            session = id,
+            device = recorder.device(),
+            elapsed_ms = pressed.elapsed().as_millis(),
+            "microphone open"
+        );
 
         state.play(&settings, Cue::Start);
+        if let Some(muting) = &muting {
+            muting.cue_played();
+        }
         let started_at_ms = now_ms();
         state
             .dictation
             .recording_session
             .store(id, Ordering::SeqCst);
-        let mute_previous = Arc::new(Mutex::new(None));
-        if settings.mute_while_dictating {
-            spawn_mute(app.clone(), id, Arc::clone(&mute_previous));
-        }
 
         let mut recording = if edit {
             edit_state(DictationPhase::Recording, id)
@@ -255,9 +315,12 @@ impl Coordinator {
             settings,
             started_at_ms,
             frontmost,
-            mute_previous,
+            muting,
             watchdog,
             selection,
+            style_source,
+            context,
+            live,
         });
     }
 
@@ -269,7 +332,16 @@ impl Coordinator {
         publish_message(&self.app, id, DictationPhase::Error, message);
     }
 
-    /// Ends the recording span shared by stop and cancel: watchdog, Esc, mute, recorder.
+    /// Refuses a dictation for `issue`: the overlay shows it, and on Linux, which has no
+    /// overlay, the window opens on its banner, so the reason is never invisible.
+    fn refuse(&self, id: u64, settings: &Settings, issue: &Issue) {
+        self.fail_start(id, Some(settings), &issue.sentence());
+        if Platform::current() == Platform::Linux {
+            windows::show_main(&self.app);
+        }
+    }
+
+    /// Ends the recording span shared by stop and cancel: watchdog, Esc, recorder, muting.
     async fn finish_recording(&mut self) -> Option<Ended> {
         let Active {
             id,
@@ -277,29 +349,30 @@ impl Coordinator {
             settings,
             started_at_ms,
             frontmost,
-            mute_previous,
+            muting,
             watchdog,
             selection,
+            style_source,
+            context,
+            live,
         } = self.active.take()?;
         self.hold_started = false;
         self.pressed_at = None;
         watchdog.abort();
-        let state = self.app.state::<AppState>();
-        // Cleared under the slot lock so a mute landing concurrently sees the session is over
-        // and restores output itself (see `spawn_mute`).
-        let previous_mute = {
-            let mut slot = lock(&mute_previous);
-            state.dictation.recording_session.store(0, Ordering::SeqCst);
-            slot.take()
-        };
+        self.app
+            .state::<AppState>()
+            .dictation
+            .recording_session
+            .store(0, Ordering::SeqCst);
         shortcuts::set_escape(&self.app, false);
         let recording = tauri::async_runtime::spawn_blocking(move || recorder.stop())
             .await
             .map_err(AppError::audio)
             .and_then(|result| result);
-        // Unmute before the stop cue so the cue is audible.
-        if let Some(previous) = previous_mute {
-            restore_mute(&self.app, previous).await;
+        // After the microphone stopped, so the unmuted sound is not recorded, and before the stop
+        // cue, so the cue is audible.
+        if let Some(muting) = muting {
+            muting.end().await;
         }
         Some(Ended {
             id,
@@ -308,6 +381,9 @@ impl Coordinator {
             frontmost,
             recording,
             selection,
+            style_source,
+            context,
+            live,
         })
     }
 
@@ -318,24 +394,40 @@ impl Coordinator {
         let stopped_at = Instant::now();
         let state = self.app.state::<AppState>();
         state.play(&ended.settings, Cue::Stop);
-        let recording = match ended.recording {
+        let mut recording = match ended.recording {
             Ok(recording) => recording,
             Err(error) => {
+                abandon(&self.app, ended.live, ended.context).await;
                 state.play(&ended.settings, Cue::Error);
                 let message = format!("Recording failed: {error}");
                 return publish_message(&self.app, ended.id, DictationPhase::Error, message);
             }
         };
-        if recording.duration_ms < MIN_RECORDING_MS {
-            return publish_message(&self.app, ended.id, DictationPhase::Cancelled, "Too short");
+        health::capture_finished(&state, recording.problem.as_ref());
+        // What the microphone did wrong explains a short or silent recording better than "Too
+        // short"; a recording cut off by an unplugged microphone is still transcribed below.
+        let problem = recording
+            .problem
+            .as_ref()
+            .map(|problem| problem.issue(Platform::current()).sentence());
+        let unusable = if recording.duration_ms < MIN_RECORDING_MS {
+            Some("Too short")
+        } else {
+            fix_level(&state, ended.id, &mut recording);
+            is_silent(&recording.samples).then_some("No speech detected")
+        };
+        if let Some(reason) = unusable {
+            abandon(&self.app, ended.live, ended.context).await;
+            return match problem {
+                Some(message) => {
+                    state.play(&ended.settings, Cue::Error);
+                    publish_message(&self.app, ended.id, DictationPhase::Error, message);
+                }
+                None => publish_message(&self.app, ended.id, DictationPhase::Cancelled, reason),
+            };
         }
-        if is_silent(&recording.samples) {
-            return publish_message(
-                &self.app,
-                ended.id,
-                DictationPhase::Cancelled,
-                "No speech detected",
-            );
+        if let Some(message) = problem {
+            tracing::warn!(session = ended.id, %message, "transcribing what was recorded");
         }
         let input = SessionInput {
             id: ended.id,
@@ -345,6 +437,9 @@ impl Coordinator {
             stopped_at,
             frontmost: ended.frontmost,
             selection: ended.selection,
+            style_source: ended.style_source,
+            context: ended.context,
+            live: ended.live,
         };
         tauri::async_runtime::spawn(pipeline::run_session(self.app.clone(), input));
     }
@@ -356,6 +451,7 @@ impl Coordinator {
         if let Err(error) = ended.recording {
             tracing::debug!(%error, "recorder error while cancelling");
         }
+        abandon(&self.app, ended.live, ended.context).await;
         publish_phase(&self.app, ended.id, DictationPhase::Cancelled);
     }
 }
@@ -367,63 +463,23 @@ struct Ended {
     frontmost: Option<FrontmostApp>,
     recording: Result<Recording, AppError>,
     selection: Option<SelectionTask>,
+    style_source: StyleSource,
+    context: Option<ContextTask>,
+    live: Option<LiveSession>,
+}
+
+/// Ends the live stream and the context read of a recording that will not be transcribed.
+async fn abandon(app: &AppHandle, live: Option<LiveSession>, context: Option<ContextTask>) {
+    if let Some(context) = context {
+        context.abort();
+    }
+    if let Some(live) = live {
+        live.end(app).await;
+    }
 }
 
 fn is_silent(samples: &[i16]) -> bool {
     samples
         .iter()
         .all(|sample| i32::from(*sample).abs() < SILENCE_PEAK)
-}
-
-/// Forwards the recorder's level to the pill at most ~30 times a second.
-fn level_emitter(app: AppHandle) -> Box<dyn Fn(f32) + Send + 'static> {
-    let last = Mutex::new(None::<Instant>);
-    Box::new(move |level: f32| {
-        {
-            let mut last = lock(&last);
-            if last.is_some_and(|at| at.elapsed() < LEVEL_INTERVAL) {
-                return;
-            }
-            *last = Some(Instant::now());
-        }
-        overlay::level(&app, level.clamp(0.0, 1.0));
-    })
-}
-
-/// Mutes system output shortly after the start cue. If the session ended while the request was
-/// in flight, the previous state is restored here because the stop path already looked.
-fn spawn_mute(app: AppHandle, id: u64, slot: Arc<Mutex<Option<bool>>>) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(MUTE_DELAY).await;
-        let state = app.state::<AppState>();
-        if state.dictation.recording_session.load(Ordering::SeqCst) != id {
-            return;
-        }
-        let previous = match state.engine.set_output_muted(true).await {
-            Ok(previous) => previous,
-            Err(error) => {
-                tracing::warn!(%error, "could not mute output");
-                return;
-            }
-        };
-        {
-            let mut slot = lock(&slot);
-            if state.dictation.recording_session.load(Ordering::SeqCst) == id {
-                *slot = Some(previous);
-                return;
-            }
-        }
-        restore_mute(&app, previous).await;
-    });
-}
-
-async fn restore_mute(app: &AppHandle, previous: bool) {
-    if let Err(error) = app
-        .state::<AppState>()
-        .engine
-        .set_output_muted(previous)
-        .await
-    {
-        tracing::warn!(%error, "could not restore output mute");
-    }
 }

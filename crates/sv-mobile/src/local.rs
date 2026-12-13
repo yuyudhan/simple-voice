@@ -34,8 +34,10 @@ pub async fn dictate_local(db: &Db, heard: LocalTranscript, recording: Recording
             }
         }
     };
-    let vocabulary = vocabulary(db).await;
-    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style);
+    let vocabulary = vocabulary(db, &settings).await;
+    let (style, style_source) =
+        settings.style_for(recording.app_id.as_deref(), recording.app_name.as_deref());
+    let formatted = sv_text::format(&heard.text, &vocabulary, style);
     let row = NewHistory {
         created_at: chrono::Utc::now().timestamp_millis(),
         status: HistoryStatus::Pasted,
@@ -46,7 +48,8 @@ pub async fn dictate_local(db: &Db, heard: LocalTranscript, recording: Recording
         model: APPLE_SPEECH.to_owned(),
         format_model: None,
         language: heard.language,
-        style: settings.style,
+        style,
+        style_source: Some(style_source),
         audio_ms: recording.duration_ms,
         latency_ms: heard.transcribe_ms,
         transcribe_ms: Some(heard.transcribe_ms),

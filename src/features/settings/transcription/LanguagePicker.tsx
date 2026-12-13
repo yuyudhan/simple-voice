@@ -12,7 +12,10 @@ import { Select, Spinner } from "../../../ui";
 import "../common.css";
 import "./languages.css";
 
-const FALLBACK_HINT = "Speech in any other language is transcribed as the fallback language.";
+// Users read "fallback" as the engine Groq falls back to, so the hint says it is a language.
+const FALLBACK_HINT =
+    "Speech in any other language is transcribed as the fallback language. This picks a " +
+    "language, not which engine transcribes.";
 
 /** Name plus, when the script is what tells it apart from a sibling, the script muted. */
 function LanguageLabel({ language }: { language: LanguageInfo }) {

@@ -1,24 +1,28 @@
 // FilePath: src-tauri/src/features/dictation/transcription.rs
-//! Speech to text for dictations, their retries and edit instructions: Groq Whisper or the
-//! engine helper's local models (or Smart Select choosing among them), the personal dictionary
-//! that primes them, and the session WAV files the local models read.
+//! Speech to text for dictations, their retries and edit instructions: the engine helper's
+//! on-device models (or Smart Select choosing among them), or Groq Whisper when the user chose
+//! it, with the on-device choice as its fallback; the personal dictionary that primes them; and
+//! the session WAV files the helper reads.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use sv_domain::languages::model_languages;
-use sv_domain::models::{GROQ_WHISPER, SMART_SELECT, WHISPER_HINGLISH, WHISPER_TURBO};
-use sv_domain::{AppError, AppResult, RetryReason, Settings, TranscriptQuality};
-use sv_engine::TranscribeOptions;
+use sv_domain::models::{
+    boosts_dictionary, GROQ_WHISPER, SMART_SELECT, WHISPER_HINGLISH, WHISPER_TURBO,
+};
+use sv_domain::{
+    AppError, AppResult, RetryReason, Settings, TranscriptQuality, TranscriptionProvider,
+};
+use sv_engine::{EngineTranscript, TranscribeOptions};
 use sv_text::Vocabulary;
 
 use super::elapsed_ms;
 use crate::features::history::remove_audio;
-use crate::features::models::smart_select::{self, ReadyRoute};
+use crate::features::models::smart_select;
 use crate::features::models::{engine_language, is_ready};
+use crate::features::{groq, health};
 use crate::state::{now_ms, AppState};
-
-const NO_GROQ_KEY: &str = "Add your Groq API key in Settings → Transcription";
 
 pub(super) struct Heard {
     pub(super) text: String,
@@ -30,6 +34,8 @@ pub(super) struct Heard {
     /// The model Smart Select tried first when it ran a second one; `None` otherwise.
     pub(super) first_model: Option<String>,
     pub(super) retry_reason: Option<RetryReason>,
+    /// Dictionary names the model's booster wrote in from the audio (Parakeet TDT).
+    pub(super) dictionary_fixes: u32,
 }
 
 /// A transcription that produced no text: why, and which models it tried (for history).
@@ -44,7 +50,11 @@ pub(super) struct Unheard {
 impl Unheard {
     /// Failed before any model ran.
     fn untried(settings: &Settings, error: AppError) -> Self {
-        Self::from_model(&settings.transcription_model, error)
+        let model = match settings.transcription_provider {
+            TranscriptionProvider::Groq => GROQ_WHISPER,
+            TranscriptionProvider::Local => settings.transcription_model.as_str(),
+        };
+        Self::from_model(model, error)
     }
 
     fn from_model(model: &str, error: AppError) -> Self {
@@ -57,8 +67,8 @@ impl Unheard {
     }
 }
 
-/// The audio a transcription reads: always the WAV bytes, plus a file when one already exists
-/// (local models read files; retries read the kept file).
+/// The audio a transcription reads: always the WAV bytes, plus the file the helper reads once
+/// it is written (retries read the kept file).
 pub(super) struct Audio {
     pub(super) wav: Vec<u8>,
     pub(super) path: Option<PathBuf>,
@@ -70,6 +80,7 @@ struct Run {
     language: Option<String>,
     quality: TranscriptQuality,
     ms: i64,
+    dictionary_fixes: u32,
 }
 
 impl Run {
@@ -81,11 +92,12 @@ impl Run {
             model: model.to_owned(),
             first_model: first_model.map(str::to_owned),
             retry_reason: reason,
+            dictionary_fixes: self.dictionary_fixes,
         }
     }
 }
 
-pub(super) async fn vocabulary(state: &AppState) -> Vocabulary {
+pub(super) async fn vocabulary(state: &AppState, settings: &Settings) -> Vocabulary {
     let entries = match state.db() {
         Ok(db) => db.dictionary().await.unwrap_or_else(|error| {
             tracing::warn!(%error, "could not read the dictionary");
@@ -93,11 +105,11 @@ pub(super) async fn vocabulary(state: &AppState) -> Vocabulary {
         }),
         Err(_) => Vec::new(),
     };
-    Vocabulary::from_entries(&entries)
+    Vocabulary::new(&entries, &settings.vocabulary_packs)
 }
 
-/// Local models read a file, so a fresh recording is written to its own per-session WAV
-/// (overlapping sessions never share one) whenever a local model might run.
+/// The helper reads a file, so a fresh recording is written to its own per-session WAV
+/// (overlapping sessions never share one).
 pub(super) async fn transcribe_fresh(
     state: &AppState,
     settings: &Settings,
@@ -105,12 +117,10 @@ pub(super) async fn transcribe_fresh(
     id: u64,
     audio: &mut Audio,
 ) -> Result<Heard, Unheard> {
-    if settings.transcription_model != GROQ_WHISPER {
-        let path = write_session_wav(&audio.wav, id)
-            .await
-            .map_err(|error| Unheard::untried(settings, error))?;
-        audio.path = Some(path);
-    }
+    let path = write_session_wav(&audio.wav, id)
+        .await
+        .map_err(|error| Unheard::untried(settings, error))?;
+    audio.path = Some(path);
     transcribe(state, settings, vocabulary, audio).await
 }
 
@@ -120,6 +130,9 @@ pub(super) async fn transcribe(
     vocabulary: &Vocabulary,
     audio: &Audio,
 ) -> Result<Heard, Unheard> {
+    if settings.transcription_provider == TranscriptionProvider::Groq {
+        return groq_transcribe(state, settings, vocabulary, audio).await;
+    }
     let model = settings.transcription_model.as_str();
     if model == SMART_SELECT {
         return smart_transcribe(state, settings, vocabulary, audio).await;
@@ -137,19 +150,112 @@ pub(super) async fn transcribe(
     }
 }
 
-/// Runs the first ready model of the route, then at most one retry when it errored or was
-/// unsure (see [`settle`] for which result wins).
+/// Groq Whisper first. An error or timeout falls back to the on-device choice (Smart Select's
+/// first ready model, or the chosen model when it is ready); a result Smart Select's gate doubts
+/// (low confidence, or the wrong script for Hindi or Hinglish) is redone on the Mac the same way
+/// a Smart Select first result would be. History records both models and why.
+async fn groq_transcribe(
+    state: &AppState,
+    settings: &Settings,
+    vocabulary: &Vocabulary,
+    audio: &Audio,
+) -> Result<Heard, Unheard> {
+    let first_result = run_groq(state, settings, vocabulary, audio).await;
+    health::provider_outcome(state, first_result.as_ref().err());
+    let reason = match &first_result {
+        Ok(result) => smart_select::gate(
+            &result.text,
+            &result.quality,
+            &settings.languages,
+            settings.smart_retry,
+        ),
+        Err(_) => Some(RetryReason::Failed),
+    };
+    let second = match (reason, &first_result) {
+        (Some(RetryReason::MixedScript | RetryReason::WrongScript), Ok(result)) => {
+            let candidates =
+                smart_select::script_retry(&result.text, &settings.languages, GROQ_WHISPER);
+            first_ready(state, settings, &candidates).await
+        }
+        (Some(_), _) => local_fallback(state, settings).await,
+        (None, _) => None,
+    };
+    let Some((reason, second)) = reason.zip(second) else {
+        log_choice(GROQ_WHISPER, &first_result, None, None);
+        return match first_result {
+            Ok(result) => Ok(result.heard(GROQ_WHISPER, None, None)),
+            Err(error) => Err(Unheard::from_model(GROQ_WHISPER, error)),
+        };
+    };
+    let second_result = run(state, settings, vocabulary, audio, second).await;
+    log_choice(
+        GROQ_WHISPER,
+        &first_result,
+        Some(reason),
+        Some((second, &second_result)),
+    );
+    settle(GROQ_WHISPER, first_result, reason, second, second_result)
+}
+
+/// The on-device model Groq falls back to: what the local settings would run now.
+async fn local_fallback(state: &AppState, settings: &Settings) -> Option<&'static str> {
+    let model = settings.transcription_model.as_str();
+    if model == SMART_SELECT {
+        return ready_route(state, settings)
+            .await
+            .ok()
+            .map(|route| route.first);
+    }
+    let local = sv_domain::models::LOCAL_TRANSCRIPTION_MODELS
+        .iter()
+        .copied()
+        .find(|&id| id == model)?;
+    first_ready(state, settings, &[local]).await
+}
+
+async fn run_groq(
+    state: &AppState,
+    settings: &Settings,
+    vocabulary: &Vocabulary,
+    audio: &Audio,
+) -> AppResult<Run> {
+    let started = Instant::now();
+    let key = groq::key(state)
+        .await?
+        .ok_or_else(|| AppError::invalid(groq::NO_KEY))?;
+    let whisper = sv_cloud::GroqWhisper {
+        key: &key,
+        model: &settings.groq_whisper_model,
+    };
+    let transcript = sv_cloud::groq_transcribe(
+        &state.http,
+        &whisper,
+        audio.wav.clone(),
+        &sv_text::whisper_prompt(&settings.languages, vocabulary),
+        &model_languages(&settings.languages),
+        &settings.fallback_language,
+    )
+    .await?;
+    Ok(Run {
+        text: transcript.text,
+        language: transcript.language,
+        quality: transcript.quality,
+        ms: elapsed_ms(started),
+        // Groq Whisper takes the dictionary in its prompt; there is no audio-backed booster.
+        dictionary_fixes: 0,
+    })
+}
+
+/// Runs the first ready model of the route, then at most one retry: on the route's next model
+/// when the first errored or was unsure, on another ready model that writes the chosen script
+/// when the result came back in the wrong one (see [`settle`] for which result wins).
 async fn smart_transcribe(
     state: &AppState,
     settings: &Settings,
     vocabulary: &Vocabulary,
     audio: &Audio,
 ) -> Result<Heard, Unheard> {
-    let groq = groq_key(state)
-        .await
-        .map_err(|error| Unheard::untried(settings, error))?
-        .is_some();
-    let route = ready_route(state, settings, groq)
+    let route = ready_route(state, settings)
         .await
         .map_err(|error| Unheard::untried(settings, error))?;
     let first = route.first;
@@ -163,7 +269,15 @@ async fn smart_transcribe(
         ),
         Err(_) => Some(RetryReason::Failed),
     };
-    let retry = reason.zip(route.retry);
+    let second = match (reason, &first_result) {
+        (Some(RetryReason::MixedScript | RetryReason::WrongScript), Ok(result)) => {
+            let candidates = smart_select::script_retry(&result.text, &settings.languages, first);
+            first_ready(state, settings, &candidates).await
+        }
+        (Some(_), _) => route.retry,
+        (None, _) => None,
+    };
+    let retry = reason.zip(second);
     let Some((reason, second)) = retry else {
         log_choice(first, &first_result, None, None);
         return match first_result {
@@ -209,15 +323,31 @@ fn settle(
 }
 
 /// The route for the current languages, narrowed to models that can run right now.
-async fn ready_route(state: &AppState, settings: &Settings, groq: bool) -> AppResult<ReadyRoute> {
-    let route = smart_select::route(&settings.languages, groq);
+pub(super) async fn ready_route(
+    state: &AppState,
+    settings: &Settings,
+) -> AppResult<smart_select::ReadyRoute> {
+    let route = smart_select::route(&settings.languages);
     let mut ready = Vec::with_capacity(route.len());
     for &model in &route {
-        if model == GROQ_WHISPER || is_ready(state, settings, model).await {
+        if is_ready(state, settings, model).await {
             ready.push(model);
         }
     }
-    smart_select::ready_route(&route, |model| ready.contains(&model))
+    smart_select::ready_route(&settings.languages, |model| ready.contains(&model))
+}
+
+async fn first_ready(
+    state: &AppState,
+    settings: &Settings,
+    models: &[&'static str],
+) -> Option<&'static str> {
+    for &model in models {
+        if is_ready(state, settings, model).await {
+            return Some(model);
+        }
+    }
+    None
 }
 
 /// One line per Smart Select dictation: models, their quality numbers and why a retry ran.
@@ -258,57 +388,53 @@ async fn run(
     model: &str,
 ) -> AppResult<Run> {
     let started = Instant::now();
-    // Models know only spoken languages: script variants go as their base.
-    let languages = model_languages(&settings.languages);
-    if model == GROQ_WHISPER {
-        let key = groq_key(state)
-            .await?
-            .ok_or_else(|| AppError::invalid(NO_GROQ_KEY))?;
-        let transcript = sv_cloud::groq_transcribe(
-            &state.http,
-            &key,
-            audio.wav.clone(),
-            &sv_text::whisper_prompt(&settings.languages, vocabulary),
-            &languages,
-            &settings.fallback_language,
-        )
-        .await?;
-        return Ok(Run {
-            text: transcript.text,
-            language: transcript.language,
-            quality: transcript.quality,
-            ms: elapsed_ms(started),
-        });
-    }
     let path = audio
         .path
         .as_deref()
         .ok_or_else(|| AppError::other("Audio file missing"))?;
-    // Whisper detects among the allowed languages and is primed with the dictionary, like
-    // Groq's; the other local models take neither.
+    let transcribed = engine_transcribe(state, settings, vocabulary, path, model).await;
+    health::model_outcome(state, model, transcribed.as_ref().err());
+    let transcript = transcribed?;
+    Ok(Run {
+        text: transcript.text,
+        language: transcript.language,
+        quality: transcript.quality,
+        ms: elapsed_ms(started),
+        dictionary_fixes: transcript.dictionary_fixes,
+    })
+}
+
+/// `path` on `model` through the helper, with the options every dictation pass gives it.
+pub(super) async fn engine_transcribe(
+    state: &AppState,
+    settings: &Settings,
+    vocabulary: &Vocabulary,
+    path: &Path,
+    model: &str,
+) -> AppResult<EngineTranscript> {
+    // Models know only spoken languages: script variants go as their base.
+    let languages = model_languages(&settings.languages);
+    // Whisper detects among the allowed languages and is primed with the dictionary; Parakeet
+    // TDT takes the dictionary's names for its audio-backed booster; the others take neither.
     let whisper = model == WHISPER_TURBO || model == WHISPER_HINGLISH;
     let prompt = if whisper {
         sv_text::whisper_prompt(&settings.languages, vocabulary)
     } else {
         String::new()
     };
+    let boost = if boosts_dictionary(model) {
+        vocabulary.boost_terms()
+    } else {
+        Vec::new()
+    };
     let options = TranscribeOptions {
         language: engine_language(settings, model),
         languages: if whisper { &languages } else { &[] },
         prompt: &prompt,
+        vocabulary: &boost,
+        timestamps: false,
     };
-    let transcript = state.engine.transcribe(model, path, options).await?;
-    Ok(Run {
-        text: transcript.text,
-        language: transcript.language,
-        quality: transcript.quality,
-        ms: elapsed_ms(started),
-    })
-}
-
-pub(super) async fn groq_key(state: &AppState) -> AppResult<Option<String>> {
-    let key = state.db()?.groq_api_key().await?;
-    Ok(key.filter(|key| !key.trim().is_empty()))
+    state.engine.transcribe(model, path, options).await
 }
 
 async fn write_session_wav(wav: &[u8], id: u64) -> AppResult<PathBuf> {
@@ -339,7 +465,7 @@ pub(super) async fn discard_audio(audio: &Audio) {
 
 #[cfg(test)]
 mod tests {
-    use sv_domain::models::{GROQ_WHISPER, PARAKEET_TDT_V2, WHISPER_HINGLISH};
+    use sv_domain::models::{PARAKEET_TDT_V2, PARAKEET_TDT_V3, WHISPER_HINGLISH};
 
     use super::*;
 
@@ -349,6 +475,7 @@ mod tests {
             language: Some("en".to_owned()),
             quality: TranscriptQuality::default(),
             ms: 100,
+            dictionary_fixes: 0,
         })
     }
 
@@ -392,15 +519,15 @@ mod tests {
 
         let offline = RetryReason::Failed;
         let settled = settle(
-            GROQ_WHISPER,
-            failed("offline"),
+            PARAKEET_TDT_V3,
+            failed("model failed to load"),
             offline,
             WHISPER_HINGLISH,
             heard("hi"),
         );
         assert_eq!(
             route_of(&settled),
-            (WHISPER_HINGLISH, Some(GROQ_WHISPER), Some(offline))
+            (WHISPER_HINGLISH, Some(PARAKEET_TDT_V3), Some(offline))
         );
     }
 
@@ -429,8 +556,8 @@ mod tests {
     #[test]
     fn when_both_fail_the_retry_error_is_reported_against_the_last_model() {
         let settled = settle(
-            GROQ_WHISPER,
-            failed("offline"),
+            PARAKEET_TDT_V3,
+            failed("model failed to load"),
             RetryReason::Failed,
             WHISPER_HINGLISH,
             failed("model missing"),
@@ -439,7 +566,7 @@ mod tests {
             route_of(&settled),
             (
                 WHISPER_HINGLISH,
-                Some(GROQ_WHISPER),
+                Some(PARAKEET_TDT_V3),
                 Some(RetryReason::Failed)
             )
         );
@@ -450,12 +577,48 @@ mod tests {
     #[test]
     fn a_silent_retry_after_a_failure_is_no_speech() {
         let settled = settle(
-            GROQ_WHISPER,
-            failed("offline"),
+            PARAKEET_TDT_V3,
+            failed("model failed to load"),
             RetryReason::Failed,
             WHISPER_HINGLISH,
             heard(""),
         );
         assert_eq!(settled.ok().map(|heard| heard.text).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_failed_groq_request_falls_back_to_the_local_model_and_history_says_so() {
+        let settled = settle(
+            GROQ_WHISPER,
+            failed("Groq did not answer within 12 s"),
+            RetryReason::Failed,
+            PARAKEET_TDT_V3,
+            heard("Ajjwar Hitanshu Nishant"),
+        );
+        assert_eq!(
+            route_of(&settled),
+            (
+                PARAKEET_TDT_V3,
+                Some(GROQ_WHISPER),
+                Some(RetryReason::Failed)
+            )
+        );
+        assert_eq!(
+            settled.ok().map(|heard| heard.text).as_deref(),
+            Some("Ajjwar Hitanshu Nishant")
+        );
+    }
+
+    #[test]
+    fn a_dictation_that_never_reached_a_model_names_the_chosen_provider() {
+        let mut settings = Settings {
+            transcription_model: PARAKEET_TDT_V3.to_owned(),
+            ..Settings::default()
+        };
+        let local = Unheard::untried(&settings, AppError::other("disk full"));
+        assert_eq!(local.model, PARAKEET_TDT_V3);
+        settings.transcription_provider = TranscriptionProvider::Groq;
+        let groq = Unheard::untried(&settings, AppError::other("disk full"));
+        assert_eq!(groq.model, GROQ_WHISPER);
     }
 }

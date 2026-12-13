@@ -1,8 +1,9 @@
 // FilePath: crates/sv-text/src/polish.rs
-//! The LLM formatting pass ("polish"): one prompt shared by every backend (Groq, a custom
-//! OpenAI-compatible endpoint, Apple Intelligence), plus the guards that decide whether a reply
-//! may replace the deterministic text. Every rejection is a `Skipped` outcome: the dictation
-//! itself never fails because of this pass.
+//! The LLM formatting pass ("polish"): one prompt shared by every on-device backend (the local
+//! chat model and Apple Intelligence), plus the guards that decide whether a reply may replace
+//! the deterministic text. Every rejection is a `Skipped` outcome: the dictation itself never
+//! fails because of this pass. Snippet markers (`crate::snippets`) count as single words, so a
+//! transcript and reply carrying them pass the same guards before the payloads are restored.
 
 use std::time::Duration;
 
@@ -12,8 +13,67 @@ use crate::language_prompts::{self, writing_line};
 
 /// Below this many words there is nothing for the model to improve.
 const MIN_WORDS: usize = 3;
+/// Up to this many words, one sentence without anything the model rewrites (a correction, a
+/// list, a spelled number) is pasted as the rules wrote it. About half of all dictations are
+/// this short (T238); the model costs 0.5-0.9 s on them and changes nothing.
+const CLEAN_MAX_WORDS: usize = 12;
+/// Words the model acts on: self-corrections, list structure and spelled numbers.
+const MODEL_CUES: &[&str] = &[
+    "actually",
+    "mean",
+    "wait",
+    "scratch",
+    "sorry",
+    "correction",
+    "rather",
+    "instead",
+    "first",
+    "second",
+    "third",
+    "firstly",
+    "secondly",
+    "next",
+    "then",
+    "bullet",
+    "point",
+    "list",
+    "line",
+    "paragraph",
+    "colon",
+    "comma",
+    "period",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "twenty",
+    "thirty",
+    "hundred",
+    "thousand",
+    "million",
+    "percent",
+    "o'clock",
+];
 const TIMEOUT_BASE_MS: u64 = 2_500;
-const TIMEOUT_PER_WORD_MS: u64 = 5;
+/// Apple Intelligence rewrites the whole text, so its time grows with the words: warm, with the
+/// prompt prepared, 88 words took 2.7 s, 183 words 5.5 s and 336 words 9.4 s (T242).
+const TIMEOUT_PER_WORD_MS: u64 = 30;
+/// From this many transcript words a reply must keep [`MIN_KEPT_PERCENT`] of them. Below it a
+/// self-correction or a run of fillers may rightly be most of the text (the correction example
+/// formats 21 words to 11), and T288 saw no loss up to 120 words.
+const LOSS_GUARD_MIN_WORDS: usize = 60;
+/// Share of a long transcript's words the reply must keep. The whole pass changes about 2 % of
+/// the words of 61-250-word dictations, yet on ~360 words Apple Intelligence returned only
+/// 147-198 (41-55 % kept) and lost the rest of the text (T288).
+const MIN_KEPT_PERCENT: usize = 60;
 
 // Chat models are tuned to answer the last user turn. Without a task framing that says the
 // transcript is someone else's speech, qwen3 answered dictated questions ("who is the prime
@@ -130,7 +190,7 @@ uh we should tell the team you know";
 /// to chat models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PolishTarget {
-    /// Groq or any OpenAI-compatible endpoint.
+    /// A local chat model run by the engine.
     Chat,
     /// Apple Intelligence.
     OnDevice,
@@ -141,6 +201,9 @@ const CLOSE_TAG: &str = "</transcript>";
 /// Follows the transcript in every user turn: models weight the last words they read most, and
 /// without it the last thing they read is the dictated question itself.
 const REMINDER: &str = "Return the transcript above, formatted. Do not reply to it.";
+/// Introduces the dictionary and pack terms, last in the system prompt.
+const PREFERRED_SPELLINGS: &str = "\n- Preferred spellings, used only where the speaker said \
+that term; a word that fits the sentence as heard stays as heard: ";
 
 /// One user turn, for every target: the transcript between tags, then [`REMINDER`].
 fn frame(transcript: &str) -> String {
@@ -197,7 +260,9 @@ pub fn polish_prompt(
         system.push_str(&line);
     }
     if !terms.is_empty() {
-        system.push_str("\n- Preferred spellings: ");
+        // The terms bias spelling, not meaning: a dictionary name that sounds like an ordinary
+        // word must not replace that word where the speaker meant the word.
+        system.push_str(PREFERRED_SPELLINGS);
         system.push_str(&terms.join(", "));
     }
     PolishPrompt {
@@ -212,7 +277,7 @@ pub fn polish_prompt(
     }
 }
 
-/// How long the pass may take before the deterministic text is pasted: 2.5 s + 5 ms per word.
+/// How long the pass may take before the deterministic text is pasted: 2.5 s + 30 ms per word.
 pub fn polish_timeout(text: &str) -> Duration {
     let words = u64::try_from(word_count(text)).unwrap_or(u64::MAX);
     let millis = TIMEOUT_BASE_MS.saturating_add(words.saturating_mul(TIMEOUT_PER_WORD_MS));
@@ -220,7 +285,27 @@ pub fn polish_timeout(text: &str) -> Duration {
 }
 
 pub fn should_skip_polish(text: &str) -> Option<PolishOutcome> {
-    (word_count(text) < MIN_WORDS).then(|| PolishOutcome::Skipped("too short".to_owned()))
+    let words = word_count(text);
+    if words < MIN_WORDS {
+        return Some(PolishOutcome::Skipped("too short".to_owned()));
+    }
+    (words <= CLEAN_MAX_WORDS && is_clean_sentence(text))
+        .then(|| PolishOutcome::Skipped("already clean".to_owned()))
+}
+
+/// One sentence, a capital first and closing punctuation last, on one line, without a word
+/// the model would act on.
+fn is_clean_sentence(text: &str) -> bool {
+    let text = text.trim();
+    let starts_upper = text.chars().next().is_some_and(char::is_uppercase);
+    let body = text.trim_end_matches(['.', '?', '!']);
+    let one_sentence = body.len() < text.len()
+        && !body.contains(['.', '?', '!', ';', '\n'])
+        && !body.contains(", and ");
+    let cue = body
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .any(|word| MODEL_CUES.contains(&word.to_lowercase().as_str()));
+    starts_upper && one_sentence && !cue
 }
 
 /// Decides whether a model reply may replace the transcript. `finished` is false when the model
@@ -239,6 +324,13 @@ pub fn accept_polish(input: &str, output: &str, finished: bool) -> PolishOutcome
     let output_words = word_count(output);
     if output_words.saturating_mul(2) > input_words.saturating_mul(3).saturating_add(20) {
         return PolishOutcome::Skipped("output grew beyond the transcript".to_owned());
+    }
+    if input_words >= LOSS_GUARD_MIN_WORDS
+        && output_words.saturating_mul(100) < input_words.saturating_mul(MIN_KEPT_PERCENT)
+    {
+        return PolishOutcome::Skipped(format!(
+            "the reply kept {output_words} of {input_words} words"
+        ));
     }
     PolishOutcome::Polished(output.to_owned())
 }
@@ -326,7 +418,7 @@ mod tests {
             let with = polish_prompt("a b c", &terms, style, PolishTarget::Chat, &languages);
             assert!(with
                 .system
-                .ends_with("\n- Preferred spellings: ArgoCD, Tauri"));
+                .ends_with(&format!("{PREFERRED_SPELLINGS}ArgoCD, Tauri")));
             let without = polish_prompt("a b c", &[], style, PolishTarget::Chat, &languages);
             assert!(!without.system.contains("Preferred spellings"));
         }
@@ -401,14 +493,26 @@ mod tests {
     }
 
     #[test]
-    fn timeout_grows_five_ms_per_word() {
+    fn timeout_grows_thirty_ms_per_word() {
         assert_eq!(polish_timeout(""), Duration::from_millis(2_500));
         assert_eq!(
             polish_timeout("one two three four"),
-            Duration::from_millis(2_520)
+            Duration::from_millis(2_620)
         );
         let long = "word ".repeat(200);
-        assert_eq!(polish_timeout(&long), Duration::from_millis(3_500));
+        assert_eq!(polish_timeout(&long), Duration::from_millis(8_500));
+    }
+
+    #[test]
+    fn long_dictations_get_longer_than_apple_intelligence_took_to_format_them() {
+        // Slowest of three warm runs per length, prompt prepared (T242 round 2).
+        for (words, slowest_ms) in [(88, 2_711), (153, 4_217), (183, 5_476), (336, 9_418)] {
+            let text = "word ".repeat(words);
+            assert!(
+                polish_timeout(&text) > Duration::from_millis(slowest_ms),
+                "{words} words"
+            );
+        }
     }
 
     #[test]
@@ -418,6 +522,29 @@ mod tests {
             Some(PolishOutcome::Skipped("too short".into()))
         );
         assert_eq!(should_skip_polish("hello there friend"), None);
+    }
+
+    #[test]
+    fn a_short_clean_sentence_skips_the_model_and_anything_it_would_rewrite_does_not() {
+        let clean = Some(PolishOutcome::Skipped("already clean".into()));
+        assert_eq!(
+            should_skip_polish("Ask Ajjwar to review the pull request."),
+            clean
+        );
+        assert_eq!(should_skip_polish("Can you send Swati the invoice?"), clean);
+        for text in [
+            // a correction, a list, spelled numbers, two sentences, no closing punctuation
+            "Send it to Priya, actually to Kalvi.",
+            "First the backend, then the UI.",
+            "Move the standup to ten tomorrow.",
+            "Deploy it. Then tell the team.",
+            "Deploy it on staging",
+            "deploy it on staging.",
+            "We moved the events from ClickHouse into the lakehouse yesterday after the long \
+             migration finished.",
+        ] {
+            assert_eq!(should_skip_polish(text), None, "{text}");
+        }
     }
 
     #[test]
@@ -451,6 +578,50 @@ mod tests {
         );
     }
 
+    /// T288: on ~360-word dictations Apple Intelligence returned 147-198 words.
+    #[test]
+    fn a_long_reply_that_drops_most_of_the_words_is_rejected() {
+        let input = "word ".repeat(360);
+        let reply = "Word ".repeat(198);
+        assert_eq!(
+            accept_polish(&input, &reply, true),
+            PolishOutcome::Skipped("the reply kept 198 of 360 words".into())
+        );
+    }
+
+    #[test]
+    fn a_long_reply_keeping_most_of_the_words_is_accepted() {
+        // Fillers and false starts removed: 72 of 120 words is the least still accepted.
+        let input = "word ".repeat(120);
+        for kept in [72, 100, 118] {
+            let reply = "Word ".repeat(kept);
+            assert_eq!(
+                accept_polish(&input, &reply, true),
+                PolishOutcome::Polished(reply.trim().to_owned()),
+                "{kept}"
+            );
+        }
+        assert_eq!(
+            accept_polish(&input, &"Word ".repeat(71), true),
+            PolishOutcome::Skipped("the reply kept 71 of 120 words".into())
+        );
+    }
+
+    #[test]
+    fn a_short_dictation_may_lose_most_of_its_words() {
+        // The self-correction example: 21 words formatted to 11.
+        let reply = "The deploy is on Wednesday, and we should tell the team.";
+        assert_eq!(
+            accept_polish(CORRECTION_SHOT, reply, true),
+            PolishOutcome::Polished(reply.to_owned())
+        );
+        let input = "word ".repeat(59);
+        assert_eq!(
+            accept_polish(&input, "Word word.", true),
+            PolishOutcome::Polished("Word word.".to_owned())
+        );
+    }
+
     #[test]
     fn accepted_replies_are_trimmed() {
         assert_eq!(
@@ -468,6 +639,36 @@ mod tests {
         assert_eq!(
             accept_polish("a b c", "<transcript>\n</transcript>", true),
             PolishOutcome::Skipped("empty response".into())
+        );
+    }
+
+    #[test]
+    fn snippet_markers_pass_the_guards_and_restore_long_payloads() {
+        let payload = "line of the saved snippet text\n".repeat(10);
+        let snippets = [sv_domain::Snippet {
+            id: 1,
+            trigger: "my signature".to_owned(),
+            text: payload.clone(),
+            created_at: 0,
+            updated_at: 0,
+        }];
+        let protected = crate::snippets::protect("um so thanks again my signature", &snippets);
+        let reply = "So thanks again.\n[[S1]]";
+        let PolishOutcome::Polished(polished) = accept_polish(protected.text(), reply, true) else {
+            panic!("a reply keeping the marker must be accepted");
+        };
+        assert_eq!(
+            protected.restore(&polished),
+            Some(format!("So thanks again.\n{payload}"))
+        );
+        // Measured against the expanded payload instead, the same reply would count as growth.
+        assert_eq!(
+            accept_polish(
+                protected.text(),
+                &format!("So thanks again.\n{payload}"),
+                true
+            ),
+            PolishOutcome::Skipped("output grew beyond the transcript".into())
         );
     }
 }

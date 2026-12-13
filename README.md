@@ -10,6 +10,14 @@
     Speak anywhere on your Mac. Clean, well-formatted text lands in whatever you are typing into.
 </p>
 
+```sh
+curl -fsSL https://yuyudhan.github.io/simple-voice/install | sh
+```
+
+<p align="center">
+    Installs or updates Simple Voice for your user, checked against the release's SHA-256 and code signature. Apple Silicon Mac with macOS 14+, or Debian/Ubuntu on x86-64. <a href="#install">Other ways to install</a>
+</p>
+
 <p align="center">
     <a href="https://github.com/yuyudhan/simple-voice/releases/latest"><img src="https://img.shields.io/github/v/release/yuyudhan/simple-voice?label=release" alt="Latest release"></a>
     <a href="https://github.com/yuyudhan/simple-voice/actions/workflows/ci.yml"><img src="https://github.com/yuyudhan/simple-voice/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -21,25 +29,25 @@
     <a href="#install">Install</a> · <a href="docs/features.md">Features</a> · <a href="docs/getting-started.md">Getting started</a> · <a href="docs/privacy.md">Privacy</a>
 </p>
 
-![Holding fn while saying "um so hi ankur, the launch is on friday, no wait, thursday", then the cleaned-up email pasted into Mail](docs/images/demo.gif)
+![Holding fn while saying a short greeting that changes its mind ("the launch is on friday, no wait, thursday"), then the cleaned-up email pasted into Mail](docs/images/demo.gif)
 
 ## Install
 
-Requires an Apple Silicon Mac with macOS 14 (Sonoma) or later.
+Requires an Apple Silicon Mac with macOS 14 (Sonoma) or later, or Debian/Ubuntu Linux on x86-64 (see [Simple Voice on Linux](docs/linux.md)).
 
 ```sh
-curl -fsSL https://github.com/yuyudhan/simple-voice/releases/latest/download/install.sh | bash
+curl -fsSL https://yuyudhan.github.io/simple-voice/install | sh
 ```
 
-The script checks the download against the release's SHA-256 checksum and the app's code signature before it replaces `~/Applications/Simple Voice.app`; no administrator password is needed. To install a specific release, use `... | bash -s -- --version X.Y.Z`.
+That address serves the `install.sh` of the latest release byte for byte; the same script is at `https://github.com/yuyudhan/simple-voice/releases/latest/download/install.sh` (`curl -fsSL <that URL> | sh` works the same, and so does the older `| bash`). It downloads into a temporary folder it removes when it ends, checks the download against the release's SHA-256 checksum and the app's code signature before it replaces `~/Applications/Simple Voice.app`, and needs no administrator password. To install a specific release, use `... | sh -s -- --version X.Y.Z`.
 
 Then open **Simple Voice** from Spotlight or `~/Applications` and grant the permissions it asks for: Microphone and Accessibility, plus Speech Recognition if you use Apple Speech. See [Getting started](docs/getting-started.md).
 
 | Task                          | How                                                                   |
 | ----------------------------- | --------------------------------------------------------------------- |
 | Upgrade                       | Click **Install update** in the app, or run the install command again |
-| Uninstall                     | `... \| bash -s -- --uninstall`                                       |
-| Uninstall and delete all data | `... \| bash -s -- --uninstall --purge`                               |
+| Uninstall                     | `... \| sh -s -- --uninstall`                                         |
+| Uninstall and delete all data | `... \| sh -s -- --uninstall --purge`                                 |
 
 Uninstalling quits the app, removes it and resets its permissions; your history, dictionary and settings stay in `~/.simplevoice` for a later reinstall. `--purge` deletes them too, including a database you moved in Settings → Privacy & data (the folder itself and any other files in it stay).
 
@@ -48,7 +56,9 @@ Releases are signed with the project's own certificate, so macOS keeps Simple Vo
 ## Why Simple Voice
 
 - **Works everywhere.** Mail, chat, your editor, a terminal: the text is pasted where your cursor is.
-- **Cloud or on-device, your pick.** Smart Select picks the model from the languages you speak. Groq in the cloud, or Parakeet, Whisper (Hindi and Hinglish too), Apple Speech and Apple Intelligence on your Mac. Any OpenAI-compatible endpoint, like a local Ollama or LM Studio, works too.
+- **Local by default, Groq optional.** Smart Select picks the model from the languages you speak: Parakeet, Whisper (Hindi and Hinglish too) or Apple Speech, with Apple Intelligence or a downloaded Qwen3 4B model for clean-up. No cloud, no account, works offline. If you want Groq's hosted Whisper or chat models, add your own Groq API key and turn them on; Settings says plainly what is sent, and the on-device models take over whenever Groq fails.
+- **Personal touches.** A style per app, snippets you trigger by voice, optional spelling hints from the text around your cursor and your code editor, and a live transcript while you speak.
+- **Meetings.** Record a meeting (and optionally what your Mac plays), get a timestamped transcript split by speaker, a summary with action items, answers grounded in the transcript, and translations, all on-device.
 - **Reads like you wrote it.** Fillers and false starts are dropped, lists get laid out, and your dictionary spells names and jargon your way.
 - **Yours alone.** No account, no telemetry. History, dictionary and insights stay on your Mac.
 
@@ -66,13 +76,14 @@ To change text you already wrote, select it in any app, press **Option+/**, say 
 
 ![Selecting a note, pressing Option+/ and saying "make this more formal", then the note rewritten in place](docs/images/edit-by-voice.gif)
 
-|                | Cloud                                   | On-device                                                                                            |
-| -------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Speech to text | Groq Whisper (100+ languages)           | Parakeet TDT v3 (25 European languages), Parakeet TDT v2 and Flash Dictation (English), Hinglish Whisper (Hindi, Hinglish), Whisper Turbo (99 languages), Apple Speech |
-| Clean up       | Groq, or any OpenAI-compatible endpoint | Apple Intelligence, or a local Ollama or LM Studio                                                   |
-| You need       | A Groq API key                          | A one-time model download (250 MB to 3.1 GB); Apple Speech and Apple Intelligence need macOS 26      |
+|                | On-device (default)                                                                                                                                                    | Groq (optional, your own key)                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Speech to text | Parakeet TDT v3 (25 European languages), Parakeet TDT v2 and Flash Dictation (English), Hinglish Whisper (Hindi, Hinglish), Whisper Turbo (99 languages), Apple Speech | Whisper Large v3 Turbo or Whisper Large v3                                         |
+| Clean up       | Apple Intelligence, or Qwen3 4B Instruct (llama.cpp, any Apple Silicon Mac)                                                                                            | Any Groq chat model (default `qwen/qwen3.8-27b`)                                   |
+| Meetings       | Your voice model with timestamps, a 22 MB speaker diarization model, and your clean-up model                                                                           | Summaries and chat only; recordings, transcription and translation stay on the Mac |
+| You need       | A one-time model download (22 MB to 3.1 GB); Apple Speech and Apple Intelligence need macOS 26                                                                         | A Groq API key, kept by Simple Voice on your Mac                                         |
 
-Mix and match: any speech engine works with any clean-up provider, and clean-up can be turned off. If clean-up fails, the plain transcript is pasted, so nothing is lost.
+Mix and match: any speech engine works with any clean-up model, and clean-up can be turned off. If clean-up fails, the plain transcript is pasted, so nothing is lost. If Groq fails or is slow, your on-device choice does the job instead.
 
 ## A look inside
 
@@ -81,14 +92,16 @@ Mix and match: any speech engine works with any clean-up provider, and clean-up 
 - **History.** Every dictation with the time, the app it went to and the text. Search, copy, retry.
 - **Insights.** Speaking speed, words, streaks and where you dictate.
 - **Dictionary.** Names, jargon and `heard -> written` rules.
-- **Style.** Formal or Casual, applied everywhere.
-- **Transcription.** Pick a cloud or on-device voice model.
+- **Style.** Formal or Casual, overall, per kind of app, or per app.
+- **Snippets.** Spoken triggers for text you use often.
+- **Meetings.** Recordings, speakers, summaries, questions and translations.
+- **Transcription.** Pick an on-device voice model, or opt into Groq Whisper.
 
 ## Your data stays yours
 
 ![No account, no telemetry, and everything stored in ~/.simplevoice on your Mac](docs/images/privacy.gif)
 
-Everything lives in `~/.simplevoice` on your Mac: settings, history, dictionary, insights and downloaded models. There is no account and no telemetry. Only what the providers you pick need leaves your Mac: the recording goes to Groq if you use Groq Whisper, and the transcript goes to your clean-up provider, each with your dictionary words as a hint. With an on-device setup, your words never leave your Mac. Read more in [Privacy and your data](docs/privacy.md).
+Everything lives in `~/.simplevoice` on your Mac: settings, history, dictionary, snippets, meetings, insights and downloaded models. There is no account and no telemetry. By default nothing you say or write leaves your Mac; the only network use is a model download you start and the daily update check. If you turn on Groq, the recordings or text of the parts you chose go to Groq under your own API key, which Simple Voice keeps in `~/.simplevoice`, readable only by you. Read more in [Privacy and your data](docs/privacy.md).
 
 ## Build from source
 
@@ -99,8 +112,10 @@ git clone https://github.com/yuyudhan/simple-voice.git
 cd simple-voice
 just setup     # install dependencies and git hooks
 just dev       # run the app
-just build     # build the release .app
+just build     # build the release .app (a .deb on Linux)
 ```
+
+On Debian/Ubuntu the same commands work without Xcode; the [development guide](docs/internal/development.md#linux-debianubuntu-x86-64) lists the packages to install.
 
 The [development guide](docs/internal/development.md) covers the prerequisites, quality gates and the Swift engine helper.
 

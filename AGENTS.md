@@ -2,10 +2,12 @@
 
 # Simple Voice - Contributor Guide
 
-Tauri 2 dictation app for macOS on Apple Silicon, installed with a curl install script from GitHub releases. Rust workspace
-(`src-tauri/`, `crates/*`), React/TypeScript UI (`src/`), Swift engine helper (`engine/`) for
-everything that needs Apple frameworks. `mobile/` is the iPhone and Android app (Tauri 2 mobile,
-reusing `src/` pages and the crates) with its own `justfile`.
+Tauri 2 dictation app for macOS on Apple Silicon, and Debian/Ubuntu Linux on x86-64, installed with a curl install script from GitHub releases. Rust workspace
+(`src-tauri/`, `crates/*`, `engine-linux/`), React/TypeScript UI (`src/`), Swift engine helper (`engine/`) for
+everything that needs Apple frameworks; on Linux the Rust helper in `engine-linux/` speaks the same protocol
+(`docs/linux.md`, `docs/internal/engine.md#linux`). Gate platform code with `cfg(target_os)`.
+`mobile/` is the iPhone and Android app (Tauri 2 mobile, reusing `src/` pages and the crates) with its
+own `justfile`.
 
 ## Read first
 
@@ -48,9 +50,9 @@ no `unsafe` block, function or impl.
 ## Organisation
 
 - Crates split horizontally by responsibility (`sv-domain`, `sv-storage`, `sv-text`,
-  `sv-cloud`, `sv-audio`, `sv-engine`, the app); dependencies point strictly down.
+  `sv-audio`, `sv-engine`, the app); dependencies point strictly down.
 - Inside a crate and in the UI, split vertically by feature (`features/<feature>/`).
-- Shared types live in `sv-domain`; the UI's view of the contract is `src/lib/api.ts`.
+- Shared types live in `sv-domain`; the UI's view of the contract is `src/lib/api/`.
 - Comments explain why, not what.
 
 ## Commands

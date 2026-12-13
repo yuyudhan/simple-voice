@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use sv_domain::settings::FN_KEY_ACCELERATOR;
 use sv_domain::{AppError, AppResult, Settings};
-use sv_engine::{EngineEvent, FnKeyAction};
+use sv_engine::FnKeyAction;
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_global_shortcut::{
@@ -169,6 +169,7 @@ fn register_all(app: &AppHandle, shortcuts: &[Shortcut]) -> Result<(), usize> {
             tracing::warn!(%error, shortcut = ?shortcut, "shortcut registration failed");
             return Err(index);
         }
+        tracing::info!(shortcut = %shortcut, "shortcut registered");
     }
     Ok(())
 }
@@ -235,6 +236,13 @@ pub(crate) fn register(app: &AppHandle, accelerators: Accelerators<'_>) -> AppRe
                 tracing::warn!(index, "could not restore the previous shortcuts");
             }
         }
+        // Only when nothing works: a change refused in Settings keeps the previous shortcuts,
+        // and Settings shows that error itself.
+        if previous.is_empty() {
+            app.state::<AppState>()
+                .health
+                .update(|facts| facts.shortcut_taken = Some(accelerator.trim().to_owned()));
+        }
         return Err(unavailable(accelerator));
     }
 
@@ -243,6 +251,9 @@ pub(crate) fn register(app: &AppHandle, accelerators: Accelerators<'_>) -> AppRe
     registered.edit = edit_shortcut;
     // Saving a new shortcut ends the capture that suspended them.
     registered.suspended = false;
+    app.state::<AppState>()
+        .health
+        .update(|facts| facts.shortcut_taken = None);
     *lock(&registry.lookup) = Lookup {
         hold: Some(hold_trigger),
         toggle: Some(toggle_trigger),
@@ -275,8 +286,7 @@ pub(crate) fn sync_fn_key(app: &AppHandle) {
 /// Turns the helper's Fn key events into the same controls a key combination produces. A toggle
 /// on Fn fires on release, so Fn used as a modifier (Fn+Arrow) never toggles; the helper reports
 /// that case as `Chord`, which discards a recording the press already started.
-pub(crate) fn on_engine_event(app: &AppHandle, event: EngineEvent) {
-    let EngineEvent::FnKey { action } = event;
+pub(crate) fn on_fn_key(app: &AppHandle, action: FnKeyAction) {
     let lookup = *lock(&app.state::<ShortcutRegistry>().lookup);
     if lookup.suspended {
         return;

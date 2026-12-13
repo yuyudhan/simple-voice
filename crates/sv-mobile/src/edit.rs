@@ -10,8 +10,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use serde::Serialize;
-use sv_cloud::ChatEndpoint;
-use sv_domain::models::GROQ_WHISPER;
+use sv_cloud::GroqChat;
+use sv_domain::models::{groq_llm_id, GROQ_WHISPER};
 use sv_domain::{HistoryStatus, NewHistory, Settings};
 use sv_storage::Db;
 use sv_text::EDIT_MAX_CHARS;
@@ -81,6 +81,8 @@ pub async fn edit(db: &Db, http: &reqwest::Client, request: EditRequest) -> Edit
         || chrono::Utc::now().timestamp_millis(),
         |entry| entry.created_at,
     );
+    let (style, style_source) =
+        settings.style_for(recording.app_id.as_deref(), recording.app_name.as_deref());
     let mut row = NewHistory {
         created_at,
         status: HistoryStatus::Failed,
@@ -91,7 +93,8 @@ pub async fn edit(db: &Db, http: &reqwest::Client, request: EditRequest) -> Edit
         model: GROQ_WHISPER.to_owned(),
         format_model: None,
         language: None,
-        style: settings.style,
+        style,
+        style_source: Some(style_source),
         audio_ms: recording.duration_ms,
         latency_ms: 0,
         transcribe_ms: None,
@@ -106,7 +109,7 @@ pub async fn edit(db: &Db, http: &reqwest::Client, request: EditRequest) -> Edit
         retry_reason: None,
     };
 
-    let vocabulary = vocabulary(db).await;
+    let vocabulary = vocabulary(db, &settings).await;
     let heard = match read_wav(&wav_path).await {
         Ok(wav) => transcribe(db, http, &settings, &vocabulary, wav).await,
         Err(error) => Err(error),
@@ -122,7 +125,7 @@ pub async fn edit(db: &Db, http: &reqwest::Client, request: EditRequest) -> Edit
             return conclude(db, row, outcome, retry_of, &wav_path, started).await;
         }
     };
-    let instruction = sv_text::format(&heard.text, &vocabulary, settings.style);
+    let instruction = sv_text::format(&heard.text, &vocabulary, style);
     row.raw_text = heard.text;
     row.language = heard.language;
     row.transcribe_ms = Some(heard.ms);
@@ -168,20 +171,18 @@ async fn rewrite(
         Err(error) => return Err(error.to_string()),
     };
     let prompt = sv_text::edit_prompt(selection, instruction, terms, &settings.languages);
-    let endpoint = ChatEndpoint {
-        url: sv_cloud::GROQ_CHAT_URL.to_owned(),
-        key: Some(&key),
+    let chat = GroqChat {
+        key: &key,
         model: &settings.groq_formatting_model,
-        groq_no_reasoning: true,
     };
     let started = Instant::now();
     let limit = sv_text::edit_timeout(selection);
     let max_tokens = sv_text::edit_max_tokens(selection);
-    let reply = sv_cloud::chat_completion(http, &endpoint, &prompt, max_tokens, limit).await?;
+    let reply = sv_cloud::chat_completion(http, &chat, &prompt, max_tokens, limit).await?;
     let text = sv_text::accept_edit(selection, &reply.text, reply.finished)?;
     Ok(Rewrite {
         text,
-        model: settings.groq_formatting_model.clone(),
+        model: groq_llm_id(&settings.groq_formatting_model),
         ms: elapsed_ms(started),
     })
 }
@@ -305,7 +306,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_edit_keeps_its_audio_for_the_keyboard_but_not_for_history() {
         let (dir, db) = open().await;
-        if db.groq_api_key().await.unwrap().is_some() {
+        if groq_key(&db).await.unwrap().is_some() {
             // GROQ_API_KEY in the environment would reach the network.
             return;
         }
@@ -392,6 +393,7 @@ mod tests {
             format_model: None,
             language: Some("en".to_owned()),
             style: sv_domain::Style::default(),
+            style_source: None,
             audio_ms: 1_000,
             latency_ms: 0,
             transcribe_ms: Some(300),

@@ -16,19 +16,20 @@ export const SETTINGS_PAGES: readonly SettingsPageInfo[] = [
     {
         id: "dictation",
         label: "Dictation",
-        description: "How a recording starts, what it records and how the text arrives.",
+        description:
+            "How a recording starts, what it records and may read, and how the text arrives.",
         icon: <Mic />,
     },
     {
         id: "transcription",
         label: "Transcription",
-        description: "The voice model that turns speech into text, and its languages.",
+        description: "Where dictation runs, the on-device voice model, and its languages.",
         icon: <AudioWaveform />,
     },
     {
         id: "formatting",
         label: "Formatting",
-        description: "The AI that cleans up your text, and what it may learn.",
+        description: "The on-device model that cleans up your text, and what it may learn.",
         icon: <WandSparkles />,
     },
     {

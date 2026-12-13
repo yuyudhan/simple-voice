@@ -5,23 +5,23 @@
 
 # Format everything in place: Rust, TOML, TypeScript/CSS, and Swift when swift-format exists.
 [group('quality')]
-fmt:
+fmt: deps-present
     #!/usr/bin/env bash
     set -euo pipefail
     cargo fmt --all
     taplo fmt
     bun run format
     if command -v swift-format >/dev/null 2>&1; then
-        swift-format format --in-place --recursive --parallel engine/Package.swift engine/Sources
+        swift-format format --in-place --recursive --parallel engine/Package.swift engine/Sources engine/Tests
     elif swift format --version >/dev/null 2>&1; then
-        swift format format --in-place --recursive --parallel engine/Package.swift engine/Sources
+        swift format format --in-place --recursive --parallel engine/Package.swift engine/Sources engine/Tests
     else
         echo "fmt: swift-format not found - engine/ left as is"
     fi
 
 # Check formatting without writing anything.
 [group('quality')]
-fmt-check:
+fmt-check: deps-present
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/lib/status.sh
@@ -33,9 +33,9 @@ fmt-check:
     bun run format:check
     sv_step 4 4 "swift-format lint"
     if command -v swift-format >/dev/null 2>&1; then
-        swift-format lint --strict --recursive --parallel engine/Package.swift engine/Sources
+        swift-format lint --strict --recursive --parallel engine/Package.swift engine/Sources engine/Tests
     elif swift format --version >/dev/null 2>&1; then
-        swift format lint --strict --recursive --parallel engine/Package.swift engine/Sources
+        swift format lint --strict --recursive --parallel engine/Package.swift engine/Sources engine/Tests
     else
         echo "fmt-check: swift-format not found - engine/ not checked"
     fi
@@ -43,7 +43,7 @@ fmt-check:
 
 # Lint everything: clippy with warnings as errors, eslint, tsc, typos, shellcheck.
 [group('quality')]
-lint: engine-present
+lint: deps-present engine-present
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/lib/status.sh
@@ -60,21 +60,36 @@ lint: engine-present
     git ls-files -z -- '*.sh' '.githooks/*' | xargs -0 shellcheck -x
     sv_ok "lint ($(sv_duration "$start"))"
 
-# Run the Rust test suite (nextest when installed) and compile the Swift engine helper.
+# Run the Rust test suite (nextest when installed), the UI tests, the Linux installer's dependency
+# check, compile the engine helper and run its checks: on macOS the Swift helper's EngineCore
+# checks, on Linux the Rust helper answering over its real protocol.
 [group('quality')]
-test: engine-present
+test: deps-present engine-present
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/lib/status.sh
     start=$(date +%s)
-    sv_step 1 2 "rust tests"
+    sv_step 1 5 "rust tests"
     if cargo nextest --version >/dev/null 2>&1; then
         SQLX_OFFLINE=true cargo nextest run --workspace --no-tests=pass
     else
         SQLX_OFFLINE=true cargo test --workspace
     fi
-    sv_step 2 2 "swift build (engine)"
-    swift build --package-path engine
+    sv_step 2 5 "ui tests (bun test)"
+    bun test src
+    sv_step 3 5 "install-linux.sh dependency check"
+    scripts/install-linux-check.sh
+    if [ "$(uname -s)" = "Linux" ]; then
+        sv_step 4 5 "cargo build (Linux engine)"
+        SQLX_OFFLINE=true cargo build -p simple-voice-engine-linux --bin simple-voice-engine
+        sv_step 5 5 "engine checks (protocol: ping, model status)"
+        engine-linux/check.sh target/debug/simple-voice-engine
+    else
+        sv_step 4 5 "swift build (engine)"
+        swift build --package-path engine
+        sv_step 5 5 "engine checks (booster spelling gate, prompt reuse)"
+        swift run --package-path engine engine-core-checks
+    fi
     sv_ok "test ($(sv_duration "$start"))"
 
 # Run every hygiene guard via scripts/guard/run-all.sh, or one by name (e.g. just guard no-todo).

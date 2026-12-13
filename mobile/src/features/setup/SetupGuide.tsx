@@ -6,7 +6,8 @@
 import { useCallback, useState } from "react";
 import { useSettings } from "../../../../src/app/SettingsContext";
 import { StepFooter } from "../../../../src/features/onboarding/StepFooter";
-import { GroqKeyField } from "../../../../src/features/settings/models/GroqKeyField";
+import { GroqKeyField } from "../../../../src/features/settings/groq/GroqKeyField";
+import { useGroqKey, type GroqKeyState } from "../../../../src/features/settings/groq/useGroqKey";
 import { Badge, BrandMark, Button } from "../../../../src/ui";
 import "../../../../src/features/onboarding/Onboarding.css";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
@@ -36,9 +37,10 @@ interface StepProps {
     step: SetupStep;
     busy: boolean;
     run: (action: () => Promise<unknown>) => void;
+    groq: GroqKeyState;
 }
 
-function StepBody({ step, busy, run }: StepProps) {
+function StepBody({ step, busy, run, groq }: StepProps) {
     const { icon: Icon, action } = step;
     return (
         <>
@@ -72,7 +74,7 @@ function StepBody({ step, busy, run }: StepProps) {
                 </div>
                 {step.id === "groqKey" && (
                     <div className="sv-onb__panel-foot">
-                        <GroqKeyField />
+                        <GroqKeyField groq={groq} />
                     </div>
                 )}
                 {!step.done && action?.disabled && (
@@ -94,7 +96,8 @@ export function SetupGuide({
     onRequest: (next: KeyboardRequest | null) => void;
     onClose: () => void;
 }) {
-    const { settings, update } = useSettings();
+    const { update } = useSettings();
+    const groq = useGroqKey();
     const [screen, setScreen] = useState<Screen>("welcome");
     const [saving, setSaving] = useState(false);
     // A keyboard request arriving now jumps to its step; the hook runs the request itself.
@@ -103,7 +106,7 @@ export function SetupGuide({
     }, []);
     const { setup, busy, run } = useKeyboardSetup(request, onRequest, showStep);
 
-    const steps = setupSteps(setup, settings.groqApiKeyPresent);
+    const steps = setupSteps(setup, groq.saved === true);
     const screens: Screen[] = ["welcome", ...steps.map((step) => step.id)];
     // A step can drop out of the list while the phone's answer is pending; start over then.
     const index = Math.max(0, screens.indexOf(screen));
@@ -152,7 +155,7 @@ export function SetupGuide({
             <main className="sv-onb__stage" key={screens[index]}>
                 {step ? (
                     <>
-                        <StepBody step={step} busy={busy} run={run} />
+                        <StepBody step={step} busy={busy} run={run} groq={groq} />
                         <StepFooter
                             onBack={() => {
                                 go(-1);

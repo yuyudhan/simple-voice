@@ -8,6 +8,8 @@ use sv_domain::models::{model_name, APPLE_SPEECH, GROQ_WHISPER};
 use sv_storage::Db;
 use sv_text::EDIT_MAX_CHARS;
 
+use crate::pipeline::groq_key;
+
 pub(crate) const NO_GROQ_KEY: &str = "Add your Groq key in the Simple Voice app";
 const OFFLINE: &str = "No internet · can't dictate";
 const UNREADABLE: &str = "Simple Voice can't read its settings";
@@ -50,12 +52,7 @@ pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
             };
         }
     };
-    let has_key = db
-        .groq_api_key()
-        .await
-        .ok()
-        .flatten()
-        .is_some_and(|key| !key.trim().is_empty());
+    let has_key = groq_key(db).await.ok().flatten().is_some();
     let (line, ready) = if !has_key {
         (NO_GROQ_KEY.to_owned(), false)
     } else if reach.online {
@@ -84,18 +81,13 @@ mod tests {
     async fn a_missing_key_blocks_dictation_before_the_connection_does() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
-        if db.groq_api_key().await.unwrap().is_some() {
-            // GROQ_API_KEY in the environment supplies a key; this case cannot be set up.
-            return;
-        }
+        assert_eq!(groq_key(&db).await.unwrap(), None);
 
         let offline = keyboard_status(&db, reach(false, true)).await;
         assert_eq!(offline.line, NO_GROQ_KEY);
         assert!(!offline.ready);
 
-        db.set_groq_api_key(Some("test-key".to_owned()))
-            .await
-            .unwrap();
+        save_key(&db).await;
         let offline = keyboard_status(&db, reach(false, false)).await;
         assert_eq!(offline.line, OFFLINE);
         assert!(!offline.ready);
@@ -110,9 +102,7 @@ mod tests {
     async fn offline_apple_speech_follows_its_setting() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
-        db.set_groq_api_key(Some("test-key".to_owned()))
-            .await
-            .unwrap();
+        save_key(&db).await;
 
         let on = keyboard_status(&db, reach(false, true)).await;
         assert_eq!(on.line, "Apple Speech · offline");
@@ -133,5 +123,12 @@ mod tests {
             online,
             on_device_speech,
         }
+    }
+
+    async fn save_key(db: &Db) {
+        db.secret(sv_storage::secrets::GROQ_API_KEY)
+            .await
+            .write("test-key")
+            .unwrap();
     }
 }

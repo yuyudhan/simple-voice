@@ -1,7 +1,7 @@
 // FilePath: src/features/history/HistoryRow.tsx
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Copy, PenLine, RotateCcw, Sparkles, Trash2 } from "lucide-react";
-import type { HistoryEntry, RetryReason } from "../../lib/api";
+import type { HistoryEntry, RetryReason, StyleSource } from "../../lib/api";
 import { useSettings } from "../../app/SettingsContext";
 import { CATEGORY_META } from "../../lib/categories";
 import { formatSeconds, formatTime } from "../../lib/format";
@@ -49,6 +49,13 @@ const RETRY_LABEL: Record<RetryReason, string> = {
     failed: "failed",
     low_confidence: "low confidence",
     mixed_script: "mixed script",
+    wrong_script: "wrong script",
+};
+
+const STYLE_SOURCE: Record<StyleSource, string> = {
+    app: "this app's own style",
+    category: "the style for its kind of app",
+    global: "the global style",
 };
 
 function ModelsUsed({ entry }: { entry: HistoryEntry }) {
@@ -70,7 +77,12 @@ function ModelsUsed({ entry }: { entry: HistoryEntry }) {
     );
     const only = variants.length === 1 ? variants[0] : undefined;
     const mixed = only ? `wrote ${only.name} partly in another script` : "mixed two scripts";
-    const why = entry.retryReason === "mixed_script" ? mixed : reason;
+    const why =
+        entry.retryReason === "mixed_script"
+            ? mixed
+            : entry.retryReason === "wrong_script"
+              ? "wrote in a script you did not choose"
+              : reason;
     // The first model's name equals the final one when the retry did not help and its result
     // was kept, so there is no route to draw.
     const kept = first === model;
@@ -154,6 +166,18 @@ export function HistoryRow({ entry, retrying, onCopy, onRetry, onDelete }: Histo
                     {entry.editedText !== null && (
                         <Badge tone="neutral" title={`You changed it to: ${entry.editedText}`}>
                             Corrected
+                        </Badge>
+                    )}
+                    {!edit && (
+                        <Badge
+                            tone="neutral"
+                            title={
+                                entry.styleSource === null
+                                    ? "Style used for this dictation"
+                                    : `Chosen by ${STYLE_SOURCE[entry.styleSource]}`
+                            }
+                        >
+                            {entry.style === "formal" ? "Formal" : "Casual"}
                         </Badge>
                     )}
                     <ModelsUsed entry={entry} />

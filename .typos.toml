@@ -18,8 +18,25 @@ extend-exclude = [
     "dist/",
     "engine/.build/",
     "engine/Package.resolved",
+    # Generated from SCOWL (see its header); British and archaic spellings are words there.
+    "crates/sv-text/src/sound_alike/common_words.txt",
 ]
 
 [default.extend-words]
 # Microphone brand used in device-selection tests.
 Shure = "Shure"
+# Built-in vocabulary pack terms (crates/sv-text/src/packs/): Chief Marketing Officer and the
+# design app, both spelled as their owners write them.
+CMO = "CMO"
+Canva = "Canva"
+# Romanised Hindi in the eval corpus (scripts/eval/say-corpus.tsv): "tak" (until), "chalenge"
+# (will go).
+tak = "tak"
+chalenge = "chalenge"
+# The heard side of a pack rule (crates/sv-text/src/packs/backend.rs): how Parakeet spells a
+# spoken "Postgres".
+postgress = "postgress"
+# Apple Neural Engine (scripts/models/indic-flex/): Core ML's accelerator and the Hugging Face tag
+# the published Indic model card carries.
+ANE = "ANE"
+ane = "ane"

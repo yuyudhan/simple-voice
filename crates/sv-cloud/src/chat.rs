@@ -1,7 +1,6 @@
 // FilePath: crates/sv-cloud/src/chat.rs
-//! One chat completion over any OpenAI-compatible `/chat/completions` endpoint: Groq by
-//! default, or a user-configured one (Ollama, LM Studio, a hosted service). The formatting pass
-//! and edit mode share it; each applies its own checks to the reply.
+//! One Groq chat completion (`/openai/v1/chat/completions`). The formatting pass, edit mode,
+//! learning and the meeting assistant share it; each applies its own checks to the reply.
 
 use std::fmt;
 use std::time::Duration;
@@ -9,39 +8,22 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use sv_text::PolishPrompt;
 
-pub const GROQ_CHAT_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_CHAT_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
 
-const COMPLETIONS_PATH: &str = "/chat/completions";
-
-pub struct ChatEndpoint<'a> {
-    /// Full `/chat/completions` URL; build custom ones with [`chat_url`].
-    pub url: String,
-    /// Bearer token; local servers usually need none.
-    pub key: Option<&'a str>,
+/// Which Groq chat model answers, with the user's key.
+pub struct GroqChat<'a> {
+    pub key: &'a str,
+    /// A Groq model id such as `qwen/qwen3.8-27b`.
     pub model: &'a str,
-    /// Sends `reasoning_effort: "none"`, which Groq understands and other servers may reject.
-    pub groq_no_reasoning: bool,
 }
 
 // The key never reaches logs.
-impl fmt::Debug for ChatEndpoint<'_> {
+impl fmt::Debug for GroqChat<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ChatEndpoint")
-            .field("url", &self.url)
-            .field("key", &self.key.map(|_| "<redacted>"))
+        f.debug_struct("GroqChat")
+            .field("key", &"<redacted>")
             .field("model", &self.model)
-            .field("groq_no_reasoning", &self.groq_no_reasoning)
             .finish()
-    }
-}
-
-/// Completions URL for a user-entered base URL such as `http://localhost:11434/v1`.
-pub fn chat_url(base_url: &str) -> String {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.ends_with(COMPLETIONS_PATH) {
-        base.to_owned()
-    } else {
-        format!("{base}{COMPLETIONS_PATH}")
     }
 }
 
@@ -57,21 +39,16 @@ pub struct ChatReply {
 /// transport, returned an HTTP error or an unreadable body.
 pub async fn chat_completion(
     client: &reqwest::Client,
-    endpoint: &ChatEndpoint<'_>,
+    chat: &GroqChat<'_>,
     prompt: &PolishPrompt,
     max_tokens: u32,
     limit: Duration,
 ) -> Result<ChatReply, String> {
-    let body = chat_body(
-        endpoint.model,
-        prompt,
-        max_tokens,
-        endpoint.groq_no_reasoning,
-    );
-    let mut request = client.post(&endpoint.url).json(&body);
-    if let Some(key) = endpoint.key.map(str::trim).filter(|key| !key.is_empty()) {
-        request = request.bearer_auth(key);
-    }
+    let body = chat_body(chat.model, prompt, max_tokens);
+    let request = client
+        .post(GROQ_CHAT_URL)
+        .bearer_auth(chat.key.trim())
+        .json(&body);
     let call = async {
         let response = request.send().await?;
         let status = response.status().as_u16();
@@ -80,22 +57,23 @@ pub async fn chat_completion(
     };
 
     let reply = match tokio::time::timeout(limit, call).await {
-        Err(_) => Err(format!("timed out after {:.1}s", limit.as_secs_f64())),
-        Ok(Err(error)) => Err(format!("request failed: {error}")),
+        Err(_) => Err(format!("Groq timed out after {:.1}s", limit.as_secs_f64())),
+        Ok(Err(error)) => Err(format!("Groq request failed: {error}")),
         Ok(Ok((status, bytes))) => interpret_response(status, &bytes),
     };
     if let Err(reason) = &reply {
-        tracing::info!(url = %endpoint.url, model = endpoint.model, %reason, "chat call failed");
+        tracing::info!(model = chat.model, %reason, "groq chat call failed");
     }
     reply
 }
 
-fn chat_body(
-    model: &str,
-    prompt: &PolishPrompt,
-    max_tokens: u32,
-    groq_no_reasoning: bool,
-) -> Value {
+/// Qwen models on Groq think before answering unless told not to; formatting and meeting
+/// answers must come back fast and plain. Other Groq models reject the field.
+fn disables_reasoning(model: &str) -> bool {
+    model.starts_with("qwen/")
+}
+
+fn chat_body(model: &str, prompt: &PolishPrompt, max_tokens: u32) -> Value {
     let mut messages = Vec::with_capacity(prompt.shots.len() * 2 + 2);
     messages.push(json!({ "role": "system", "content": prompt.system }));
     for (user, assistant) in &prompt.shots {
@@ -110,7 +88,7 @@ fn chat_body(
         "max_tokens": max_tokens,
         "messages": messages,
     });
-    if groq_no_reasoning {
+    if disables_reasoning(model) {
         if let Some(fields) = body.as_object_mut() {
             fields.insert("reasoning_effort".to_owned(), Value::from("none"));
         }
@@ -144,22 +122,6 @@ mod tests {
     use sv_domain::Style;
 
     #[test]
-    fn chat_url_appends_the_completions_path_once() {
-        assert_eq!(
-            chat_url("http://localhost:11434/v1/"),
-            "http://localhost:11434/v1/chat/completions"
-        );
-        assert_eq!(
-            chat_url(" https://api.example.com/v1 "),
-            "https://api.example.com/v1/chat/completions"
-        );
-        assert_eq!(
-            chat_url("https://x.dev/v1/chat/completions/"),
-            "https://x.dev/v1/chat/completions"
-        );
-    }
-
-    #[test]
     fn body_has_system_then_shot_pairs_then_the_transcript() {
         let prompt = sv_text::polish_prompt(
             "um so the thing works",
@@ -168,8 +130,8 @@ mod tests {
             sv_text::PolishTarget::Chat,
             &["en".to_owned(), "hi-Latn".to_owned()],
         );
-        let body = chat_body("qwen/qwen3.8-27b", &prompt, 2048, false);
-        assert_eq!(body["model"], "qwen/qwen3.8-27b");
+        let body = chat_body("llama-3.3-70b-versatile", &prompt, 2048);
+        assert_eq!(body["model"], "llama-3.3-70b-versatile");
         assert_eq!(body["temperature"], 0);
         assert_eq!(body["max_tokens"], 2048);
         assert!(body.get("reasoning_effort").is_none());
@@ -190,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn body_disables_reasoning_only_for_groq() {
+    fn body_disables_reasoning_only_for_qwen() {
         let prompt = sv_text::polish_prompt(
             "one two three",
             &[],
@@ -198,7 +160,7 @@ mod tests {
             sv_text::PolishTarget::Chat,
             &["en".to_owned()],
         );
-        let body = chat_body("m", &prompt, 2048, true);
+        let body = chat_body("qwen/qwen3.8-27b", &prompt, 2048);
         assert_eq!(body["reasoning_effort"], "none");
     }
 

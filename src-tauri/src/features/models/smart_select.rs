@@ -1,13 +1,15 @@
 // FilePath: src-tauri/src/features/models/smart_select.rs
-//! Smart Select: which voice model runs a dictation, and when a second model double-checks it.
-//! The user's languages pick one local model; a saved Groq key puts Groq Whisper in front of
-//! it. Only ready models run, at most one retry follows, and it runs when the first model
-//! errored or its result falls below that model's confidence floor. Routing reads the language
-//! registry and each catalog model's coverage, so nothing here names a language. Nothing here
-//! does I/O, so the whole policy is unit-tested.
+//! Smart Select: which on-device voice model runs a dictation, and when a second one
+//! double-checks it. The user's languages rank the local models by how many of them each writes
+//! as chosen; the best ready one runs. At most one retry follows: on the next ready model that
+//! writes every selected language the first one does, when the first model errored or its result
+//! fell below that model's confidence floor; or on another ready model that writes the chosen
+//! script, when the result was not written in it. Routing reads the language registry and each
+//! catalog model's coverage, so nothing here names a language. Nothing here does I/O, so the
+//! whole policy is unit-tested.
 
 use sv_domain::languages::{language, Language, Script};
-use sv_domain::models::{model_name, GROQ_WHISPER, WHISPER_TURBO};
+use sv_domain::models::{model_name, WHISPER_TURBO};
 use sv_domain::text_stats::word_count;
 use sv_domain::{AppError, AppResult, RetryReason, SmartSelectPlan, TranscriptQuality};
 
@@ -32,72 +34,88 @@ fn selected(languages: &[String]) -> Vec<&'static Language> {
     languages.iter().filter_map(|tag| language(tag)).collect()
 }
 
-/// The candidate covering the most selected languages; ties go to the more accurate model,
-/// then the smaller download.
-fn local_entry(selected: &[&Language]) -> Option<(&'static CatalogEntry, Coverage)> {
+/// Every candidate that writes at least one selected language, best first: most selected
+/// languages covered, then the more accurate model, then the smaller download.
+fn ranked(selected: &[&Language]) -> Vec<(&'static CatalogEntry, Coverage)> {
     let covered = |coverage: Coverage| {
         selected
             .iter()
             .filter(|language| coverage.covers(language))
             .count()
     };
-    CATALOG
+    let mut candidates: Vec<(&'static CatalogEntry, Coverage)> = CATALOG
         .iter()
         .filter_map(|entry| entry.covers.map(|coverage| (entry, coverage)))
-        .max_by(|(a, a_covers), (b, b_covers)| {
-            covered(*a_covers)
-                .cmp(&covered(*b_covers))
-                .then(a.accuracy.cmp(&b.accuracy))
-                .then(size(b).cmp(&size(a)))
-        })
+        .filter(|(_, coverage)| covered(*coverage) > 0)
+        .collect();
+    candidates.sort_by(|(a, a_covers), (b, b_covers)| {
+        covered(*b_covers)
+            .cmp(&covered(*a_covers))
+            .then(b.accuracy.cmp(&a.accuracy))
+            .then(size(a).cmp(&size(b)))
+    });
+    candidates
+}
+
+/// The candidate covering the most selected languages.
+fn local_entry(selected: &[&Language]) -> Option<(&'static CatalogEntry, Coverage)> {
+    ranked(selected).into_iter().next()
 }
 
 fn size(entry: &CatalogEntry) -> u32 {
     entry.size_mb.unwrap_or(u32::MAX)
 }
 
-/// The one local model for the languages; also the model worth keeping in memory.
+/// The best local model for the languages; also the model worth keeping in memory.
 pub(crate) fn local_model(languages: &[String]) -> &'static str {
-    // The catalog always has candidates; Whisper Turbo, the widest of them, stands in so an
-    // empty candidate list still names a model.
+    // The catalog always has candidates; Whisper Turbo, the widest of them, stands in so a
+    // selection no model covers still names a model.
     local_entry(&selected(languages)).map_or(WHISPER_TURBO, |(entry, _)| entry.id)
 }
 
-/// The models in the order they are tried: Groq Whisper first when a key is saved, then the
-/// local model.
-pub(crate) fn route(languages: &[String], groq: bool) -> Vec<&'static str> {
-    let local = local_model(languages);
-    if groq {
-        vec![GROQ_WHISPER, local]
-    } else {
-        vec![local]
-    }
+/// The models worth trying for the languages, best first.
+pub(crate) fn route(languages: &[String]) -> Vec<&'static str> {
+    ranked(&selected(languages))
+        .into_iter()
+        .map(|(entry, _)| entry.id)
+        .collect()
 }
 
-/// A route narrowed to the models that are ready right now.
+/// The models a dictation runs right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ReadyRoute {
     pub(crate) first: &'static str,
-    /// The model that double-checks the first one, if another is ready.
+    /// The model that double-checks the first one, if a ready one writes every selected
+    /// language the first one writes.
     pub(crate) retry: Option<&'static str>,
 }
 
+/// The best ready model, and the next ready one that covers at least the selected languages
+/// the first covers (a retry must never write a chosen language worse).
 pub(crate) fn ready_route(
-    route: &[&'static str],
+    languages: &[String],
     is_ready: impl Fn(&str) -> bool,
 ) -> AppResult<ReadyRoute> {
-    let mut ready = route.iter().copied().filter(|model| is_ready(model));
-    let first = ready
+    let selected = selected(languages);
+    let mut ready = ranked(&selected)
+        .into_iter()
+        .filter(|(entry, _)| is_ready(entry.id));
+    let (first, first_covers) = ready
         .next()
         .ok_or_else(|| AppError::invalid(NO_READY_MODEL))?;
+    let retry = ready.find(|(_, coverage)| {
+        selected
+            .iter()
+            .all(|language| !first_covers.covers(language) || coverage.covers(language))
+    });
     Ok(ReadyRoute {
-        first,
-        retry: ready.next(),
+        first: first.id,
+        retry: retry.map(|(entry, _)| entry.id),
     })
 }
 
-/// Whether a successful first result should be double-checked by the local model. The first
-/// model of a two-model route is always Groq Whisper, so only Whisper's numbers are read.
+/// Whether a successful first result should be double-checked by another model. Only Whisper
+/// reports the confidence numbers read here; every result's script is checked.
 pub(crate) fn gate(
     text: &str,
     quality: &TranscriptQuality,
@@ -120,31 +138,107 @@ pub(crate) fn gate(
             return Some(RetryReason::LowConfidence);
         }
     }
-    // Groq writes a romanised variant half in the base language's own script with full
-    // confidence ("कल का stand up"); the local model writes it the chosen way. Text in one
-    // script passes: it is either the base language or the variant.
-    let mixed = selected(languages).iter().any(|variant| {
-        variant.is_variant()
-            && has_letters(text, variant.native)
-            && has_letters(text, variant.script)
-    });
-    mixed.then_some(RetryReason::MixedScript)
+    script_violation(text, &selected(languages)).map(|(reason, _)| reason)
+}
+
+/// Why `text` is not written the way the selected languages are, and the languages it got
+/// wrong. English words in Roman script inside Hindi text are how Hindi is written, so Roman
+/// letters only count against Hindi when the text has no Devanagari at all.
+fn script_violation<'a>(
+    text: &str,
+    selected: &[&'a Language],
+) -> Option<(RetryReason, Vec<&'a Language>)> {
+    // Whisper can write a romanised variant half in the base language's own script with full
+    // confidence ("कल का stand up"). Text in one script is either the base language or the
+    // variant, which the checks below tell apart.
+    let mixed: Vec<&Language> = selected
+        .iter()
+        .copied()
+        .filter(|variant| {
+            variant.is_variant()
+                && has_letters(text, variant.native)
+                && has_letters(text, variant.script)
+        })
+        .collect();
+    if !mixed.is_empty() {
+        return Some((RetryReason::MixedScript, mixed));
+    }
+    // A variant's native script, which no selected language is written in (Hinglish chosen,
+    // Devanagari heard back).
+    let written = |script: Script| selected.iter().any(|language| language.script == script);
+    let native: Vec<&Language> = selected
+        .iter()
+        .copied()
+        .filter(|variant| {
+            variant.is_variant() && !written(variant.native) && has_letters(text, variant.native)
+        })
+        .collect();
+    if !native.is_empty() {
+        return Some((RetryReason::WrongScript, native));
+    }
+    // Letters, none of them in a selected script (Hindi chosen, all Roman script heard back).
+    let mut letters = text.chars().filter(|c| c.is_alphabetic()).peekable();
+    let foreign = !selected.is_empty()
+        && letters.peek().is_some()
+        && letters.all(|c| !selected.iter().any(|language| language.script.contains(c)));
+    foreign.then(|| (RetryReason::WrongScript, selected.to_vec()))
 }
 
 fn has_letters(text: &str, script: Script) -> bool {
     text.chars().any(|c| script.contains(c))
 }
 
-/// What Smart Select runs for `languages`, for its card in Settings → Transcription.
-pub(crate) fn plan(languages: &[String], groq: bool) -> SmartSelectPlan {
+/// The models that could redo a result [`gate`] found in the wrong script, best first: models
+/// other than `first` that write at least one language the result got wrong, those writing more
+/// of them first, then more of the selected languages, then the more accurate model and the
+/// smaller download. Unlike [`ReadyRoute::retry`] such a model may write another selected
+/// language worse: the first result already missed the chosen script. The caller runs the first
+/// one that is ready.
+pub(crate) fn script_retry(text: &str, languages: &[String], first: &str) -> Vec<&'static str> {
     let selected = selected(languages);
-    let local = local_entry(&selected);
+    let Some((_, wrong)) = script_violation(text, &selected) else {
+        return Vec::new();
+    };
+    let count = |coverage: Coverage, of: &[&Language]| {
+        of.iter()
+            .filter(|language| coverage.covers(language))
+            .count()
+    };
+    let mut candidates: Vec<(&'static CatalogEntry, Coverage)> = CATALOG
+        .iter()
+        .filter(|entry| entry.id != first)
+        .filter_map(|entry| entry.covers.map(|coverage| (entry, coverage)))
+        .filter(|(_, coverage)| count(*coverage, &wrong) > 0)
+        .collect();
+    candidates.sort_by(|(a, a_covers), (b, b_covers)| {
+        count(*b_covers, &wrong)
+            .cmp(&count(*a_covers, &wrong))
+            .then(count(*b_covers, &selected).cmp(&count(*a_covers, &selected)))
+            .then(b.accuracy.cmp(&a.accuracy))
+            .then(size(a).cmp(&size(b)))
+    });
+    candidates.into_iter().map(|(entry, _)| entry.id).collect()
+}
+
+/// What Smart Select runs for `languages` given what `is_ready`, for its card in Settings →
+/// Transcription: the model a dictation would run now (the same choice as [`ready_route`]),
+/// the best model for the languages to recommend downloading, and what the running model
+/// can't write as chosen.
+pub(crate) fn plan(languages: &[String], is_ready: impl Fn(&str) -> bool) -> SmartSelectPlan {
+    let selected = selected(languages);
+    let ranked = ranked(&selected);
+    let recommended = ranked.first().copied();
+    let running = ranked.iter().copied().find(|(entry, _)| is_ready(entry.id));
+    let shown = running.or(recommended);
     SmartSelectPlan {
-        groq,
-        local: local
+        local: shown
             .map_or(WHISPER_TURBO, |(entry, _)| entry.id)
             .to_owned(),
-        notice: local.and_then(|(entry, coverage)| notice(&selected, entry, coverage)),
+        recommended: recommended
+            .map_or(WHISPER_TURBO, |(entry, _)| entry.id)
+            .to_owned(),
+        ready: running.is_some(),
+        notice: shown.and_then(|(entry, coverage)| notice(&selected, entry, coverage)),
     }
 }
 
@@ -163,7 +257,7 @@ fn notice(selected: &[&Language], entry: &CatalogEntry, coverage: Coverage) -> O
         });
         match sibling {
             Some(sibling) => sentences.push(format!(
-                "Offline, {} is written in {}. Remove {} to get {} offline.",
+                "{} is written in {}. Remove {} to get {}.",
                 missing.name,
                 sibling.script.user_name(),
                 sibling.name,
@@ -174,7 +268,7 @@ fn notice(selected: &[&Language], entry: &CatalogEntry, coverage: Coverage) -> O
     }
     if !unwritten.is_empty() {
         sentences.push(format!(
-            "{} can't transcribe {} offline.",
+            "{} can't transcribe {}.",
             model_name(entry.id).unwrap_or(entry.id),
             join_names(&unwritten)
         ));
@@ -193,7 +287,7 @@ fn join_names(names: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use sv_domain::models::{PARAKEET_TDT_V2, PARAKEET_TDT_V3, WHISPER_HINGLISH};
+    use sv_domain::models::{INDIC_HINGLISH, PARAKEET_TDT_V2, PARAKEET_TDT_V3, WHISPER_HINGLISH};
 
     use super::*;
 
@@ -225,9 +319,9 @@ mod tests {
             (&["et", "sl"], PARAKEET_TDT_V3),
             (&["en", "hi"], WHISPER_TURBO),
             (&["hi"], WHISPER_TURBO),
-            (&["en", "hi-Latn"], WHISPER_HINGLISH),
-            (&["hi-Latn"], WHISPER_HINGLISH),
-            (DEFAULT_SET, WHISPER_HINGLISH),
+            (&["en", "hi-Latn"], INDIC_HINGLISH),
+            (&["hi-Latn"], INDIC_HINGLISH),
+            (DEFAULT_SET, INDIC_HINGLISH),
             (&["ja"], WHISPER_TURBO),
             (&["en", "ja"], WHISPER_TURBO),
             (&["en", "hi", "hi-Latn", "ja"], WHISPER_TURBO),
@@ -238,50 +332,69 @@ mod tests {
     }
 
     #[test]
-    fn groq_runs_in_front_of_the_local_model() {
-        assert_eq!(route(&langs(DEFAULT_SET), false), [WHISPER_HINGLISH]);
+    fn route_ranks_every_model_writing_a_selected_language() {
         assert_eq!(
-            route(&langs(DEFAULT_SET), true),
-            [GROQ_WHISPER, WHISPER_HINGLISH]
+            route(&langs(DEFAULT_SET)),
+            [
+                INDIC_HINGLISH,
+                WHISPER_HINGLISH,
+                WHISPER_TURBO,
+                PARAKEET_TDT_V2,
+                PARAKEET_TDT_V3
+            ]
         );
         assert_eq!(
-            route(&langs(&["fr", "de"]), true),
-            [GROQ_WHISPER, PARAKEET_TDT_V3]
+            route(&langs(&["fr", "de"])),
+            [PARAKEET_TDT_V3, WHISPER_TURBO]
+        );
+        // Nothing writes Hinglish but the Hinglish models; Indic first, the smaller download.
+        assert_eq!(
+            route(&langs(&["hi-Latn"])),
+            [INDIC_HINGLISH, WHISPER_HINGLISH]
         );
     }
 
     #[test]
-    fn only_ready_models_run() {
-        let with_groq = route(&langs(DEFAULT_SET), true);
+    fn only_ready_models_run_and_a_retry_never_covers_less() {
+        let defaults = langs(DEFAULT_SET);
+        // Indic first, Hinglish Whisper (same languages) its retry; Turbo would write Hinglish
+        // in Devanagari, so it is no retry for it.
         assert_eq!(
-            ready_route(&with_groq, |_| true).unwrap(),
+            ready_route(&defaults, |_| true).unwrap(),
             ReadyRoute {
-                first: GROQ_WHISPER,
+                first: INDIC_HINGLISH,
                 retry: Some(WHISPER_HINGLISH)
             }
         );
-        // The local model not downloaded: Groq runs alone.
+        // Only Parakeet downloaded: it still transcribes the English it covers.
         assert_eq!(
-            ready_route(&with_groq, |model| model != WHISPER_HINGLISH).unwrap(),
+            ready_route(&defaults, |model| model == PARAKEET_TDT_V3).unwrap(),
             ReadyRoute {
-                first: GROQ_WHISPER,
+                first: PARAKEET_TDT_V3,
                 retry: None
             }
         );
-        let local = route(&langs(&["en"]), false);
+        let english = langs(&["en"]);
         assert_eq!(
-            ready_route(&local, |_| true).unwrap(),
+            ready_route(&english, |_| true).unwrap(),
             ReadyRoute {
                 first: PARAKEET_TDT_V2,
-                retry: None
+                retry: Some(PARAKEET_TDT_V3)
+            }
+        );
+        let european = langs(&["de", "fr"]);
+        assert_eq!(
+            ready_route(&european, |_| true).unwrap(),
+            ReadyRoute {
+                first: PARAKEET_TDT_V3,
+                retry: Some(WHISPER_TURBO)
             }
         );
     }
 
     #[test]
     fn nothing_ready_is_an_error_naming_where_to_download() {
-        let hindi = route(&langs(&["en", "hi"]), false);
-        let error = ready_route(&hindi, |_| false).unwrap_err();
+        let error = ready_route(&langs(&["en", "hi"]), |_| false).unwrap_err();
         assert_eq!(error, AppError::invalid(NO_READY_MODEL));
         assert!(error.to_string().contains("Settings → Transcription"));
     }
@@ -291,41 +404,59 @@ mod tests {
         let cases: &[(&[&str], &str, Option<&str>)] = &[
             (&["en"], PARAKEET_TDT_V2, None),
             (&["en", "hi"], WHISPER_TURBO, None),
-            (&["en", "hi-Latn"], WHISPER_HINGLISH, None),
+            (&["en", "hi-Latn"], INDIC_HINGLISH, None),
             (
                 DEFAULT_SET,
-                WHISPER_HINGLISH,
-                Some(
-                    "Offline, Hindi is written in Roman script. \
-                     Remove Hinglish to get Devanagari offline.",
-                ),
+                INDIC_HINGLISH,
+                Some("Hindi is written in Roman script. Remove Hinglish to get Devanagari."),
             ),
             (
                 &["en", "hi", "hi-Latn", "ja"],
                 WHISPER_TURBO,
-                Some(
-                    "Offline, Hinglish is written in Devanagari. \
-                     Remove Hindi to get Roman script offline.",
-                ),
+                Some("Hinglish is written in Devanagari. Remove Hindi to get Roman script."),
             ),
             (
                 &["en", "hi-Latn", "ja"],
-                WHISPER_HINGLISH,
-                Some("Hinglish Whisper can't transcribe Japanese offline."),
+                INDIC_HINGLISH,
+                Some("Indic (Hinglish) can't transcribe Japanese."),
             ),
             (
                 &["en", "hi-Latn", "ja", "ko"],
                 WHISPER_TURBO,
-                Some("Whisper Turbo can't transcribe Hinglish offline."),
+                Some("Whisper Turbo can't transcribe Hinglish."),
             ),
         ];
         for (languages, local, notice) in cases {
-            let plan = plan(&langs(languages), true);
-            assert!(plan.groq);
+            let plan = plan(&langs(languages), |_| true);
             assert_eq!(plan.local, *local, "{languages:?}");
+            assert_eq!(plan.recommended, *local, "{languages:?}");
+            assert!(plan.ready);
             assert_eq!(plan.notice.as_deref(), *notice, "{languages:?}");
         }
-        assert!(!plan(&langs(&["en"]), false).groq);
+    }
+
+    #[test]
+    fn plan_shows_the_model_that_runs_now_and_still_recommends_the_best_one() {
+        let defaults = langs(DEFAULT_SET);
+        // The Hinglish models missing, Parakeet v3 and Turbo downloaded: Turbo runs, as the
+        // dictation route would choose, and its own limits are what the notice explains.
+        let qa = |model: &str| model == PARAKEET_TDT_V3 || model == WHISPER_TURBO;
+        let shown = plan(&defaults, qa);
+        assert_eq!(shown.local, WHISPER_TURBO);
+        assert_eq!(
+            Some(shown.local.as_str()),
+            ready_route(&defaults, qa).ok().map(|route| route.first)
+        );
+        assert_eq!(shown.recommended, INDIC_HINGLISH);
+        assert!(shown.ready);
+        assert_eq!(
+            shown.notice.as_deref(),
+            Some("Hinglish is written in Devanagari. Remove Hindi to get Roman script.")
+        );
+        // Nothing downloaded: the recommendation is shown, marked not ready.
+        let none = plan(&defaults, |_| false);
+        assert_eq!(none.local, INDIC_HINGLISH);
+        assert!(!none.ready);
     }
 
     #[test]
@@ -401,6 +532,82 @@ mod tests {
             gated(mixed, &TranscriptQuality::default(), DEFAULT_SET),
             Some(RetryReason::MixedScript)
         );
+    }
+
+    #[test]
+    fn wrong_script_flags_text_outside_the_chosen_script_both_ways() {
+        let confident = whisper(-0.1, 1.1, 0.01);
+        let hindi = "कल की मीटिंग ग्यारह बजे है";
+        let hindi_with_english = "कल की meeting ग्यारह बजे है";
+        let romanised = "kal ki meeting gyarah baje hai";
+        let cases: &[(&str, &[&str], Option<RetryReason>)] = &[
+            // Hinglish chosen: any Devanagari is wrong unless Hindi is chosen too.
+            (hindi, &["hi-Latn"], Some(RetryReason::WrongScript)),
+            (hindi, &["en", "hi-Latn"], Some(RetryReason::WrongScript)),
+            (romanised, &["hi-Latn"], None),
+            // Hindi chosen: Roman-only text is wrong; English words inside Devanagari are not.
+            (romanised, &["hi"], Some(RetryReason::WrongScript)),
+            (hindi_with_english, &["hi"], None),
+            (hindi, &["hi"], None),
+            // With English chosen too, Roman text may be English.
+            (romanised, &["en", "hi"], None),
+            (hindi, DEFAULT_SET, None),
+            // Only English chosen: Devanagari without a Roman letter is in no chosen script.
+            (hindi, &["en"], Some(RetryReason::WrongScript)),
+        ];
+        for (text, languages, expected) in cases {
+            assert_eq!(
+                gated(text, &confident, languages),
+                *expected,
+                "{text} {languages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn script_retries_go_to_another_model_writing_what_was_wrong() {
+        let hindi = "कल की मीटिंग ग्यारह बजे है";
+        let romanised = "kal ki meeting gyarah baje hai";
+        let mixed = "कल का stand up 11 बजे shift कर दो.";
+        let cases: &[(&str, &[&str], &str, &[&str])] = &[
+            (
+                hindi,
+                &["en", "hi-Latn"],
+                WHISPER_TURBO,
+                &[INDIC_HINGLISH, WHISPER_HINGLISH],
+            ),
+            (
+                mixed,
+                DEFAULT_SET,
+                WHISPER_TURBO,
+                &[INDIC_HINGLISH, WHISPER_HINGLISH],
+            ),
+            (romanised, &["hi"], WHISPER_HINGLISH, &[WHISPER_TURBO]),
+            // The first model is never its own retry.
+            (romanised, &["hi"], WHISPER_TURBO, &[]),
+            (mixed, DEFAULT_SET, WHISPER_HINGLISH, &[INDIC_HINGLISH]),
+            // Several candidates: most accurate first, then the smaller download.
+            (
+                hindi,
+                &["en"],
+                WHISPER_TURBO,
+                &[
+                    PARAKEET_TDT_V2,
+                    PARAKEET_TDT_V3,
+                    INDIC_HINGLISH,
+                    WHISPER_HINGLISH,
+                ],
+            ),
+            // Written as chosen: nothing to retry.
+            (romanised, &["hi-Latn"], PARAKEET_TDT_V3, &[]),
+        ];
+        for (text, languages, first, expected) in cases {
+            assert_eq!(
+                script_retry(text, &langs(languages), first),
+                *expected,
+                "{text} {languages:?} {first}"
+            );
+        }
     }
 
     #[test]
