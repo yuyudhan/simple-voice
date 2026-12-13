@@ -6,6 +6,15 @@
     <!-- The keyboard records dictations; the app asks for this on the keyboard's behalf. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Phones and tablets (MB-13): the app and the keyboard lay out for both. -->
+    <supports-screens
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true"
+        android:resizeable="true"
+        android:anyDensity="true" />
+
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
@@ -19,6 +28,7 @@
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
+            android:resizeableActivity="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

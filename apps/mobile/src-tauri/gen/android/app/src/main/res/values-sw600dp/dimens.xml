@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tablets: taller keys for a larger screen, and side margins so the outer keys stay in reach
+     of the thumbs, as on the system keyboards. -->
+<resources>
+    <dimen name="sv_kb_side">24dp</dimen>
+    <dimen name="sv_kb_bottom">8dp</dimen>
+    <dimen name="sv_kb_bar">56dp</dimen>
+    <dimen name="sv_kb_bar_key">52dp</dimen>
+    <dimen name="sv_kb_row">66dp</dimen>
+    <dimen name="sv_kb_row_landscape">58dp</dimen>
+</resources>

@@ -1,9 +1,9 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceKeyboard/KeyboardView.swift
 // The keyboard's content: the top bar over the key rows, or the top bar alone with the compact
-// bar's keys beside it (MB-12). It sits inside the input view iOS gives the controller, pinned
-// to its edges; the controller sizes that view with one height constraint (Apple's documented
-// way). Replacing the input view itself, or letting it size itself, makes iOS re-measure and
-// grow the keyboard on every layout pass.
+// bar's keys beside it (MB-12); iPads get taller keys and side margins (MB-13). It sits inside
+// the input view iOS gives the controller, pinned to its edges; the controller sizes that view
+// with one height constraint (Apple's documented way). Replacing the input view itself, or
+// letting it size itself, makes iOS re-measure and grow the keyboard on every layout pass.
 // It still adopts UIInputViewAudioFeedback, so key clicks play where the system allows them.
 
 import UIKit
@@ -14,9 +14,20 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var barKeys: BarKeysView?
     private(set) var size = KeyboardSize.full
 
+    /// iPads get taller keys and side margins that keep the outer keys in reach of the thumbs.
+    private var isPad: Bool { traitCollection.userInterfaceIdiom == .pad }
+    private var isLandscape: Bool { traitCollection.verticalSizeClass == .compact }
+
     /// Points of the top bar and of each key row; landscape phones get a shorter keyboard.
-    private var barHeight: CGFloat { traitCollection.verticalSizeClass == .compact ? 38 : 44 }
-    private var rowHeight: CGFloat { traitCollection.verticalSizeClass == .compact ? 40 : 52 }
+    private var barHeight: CGFloat {
+        if isPad { return 52 }
+        return isLandscape ? 38 : 44
+    }
+    private var rowHeight: CGFloat {
+        if isPad { return 62 }
+        return isLandscape ? 40 : 52
+    }
+    private var sideMargin: CGFloat { isPad ? 20 : 0 }
     private static let padding: CGFloat = 4
 
     var enableInputClicksWhenVisible: Bool { true }
@@ -55,10 +66,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // Rows keep their fixed height under the top bar even when the system hands the view
         // more room than it asked for (part of it sits behind the system's globe and mic bar),
         // so keys never stretch. The bar keys, when there are any, sit at the bar's trailing end.
+        let width = bounds.width - sideMargin * 2
         let barKeysWidth = barHeight * CGFloat(barKeys?.visibleCount ?? 0)
-        let bar = CGRect(x: 0, y: Self.padding, width: bounds.width - barKeysWidth, height: barHeight)
+        let bar = CGRect(x: sideMargin, y: Self.padding, width: width - barKeysWidth, height: barHeight)
         topBar?.frame = bar
         barKeys?.frame = CGRect(x: bar.maxX, y: bar.minY, width: barKeysWidth, height: barHeight)
-        keys?.frame = CGRect(x: 0, y: bar.maxY, width: bounds.width, height: rowHeight * 4)
+        keys?.frame = CGRect(x: sideMargin, y: bar.maxY, width: width, height: rowHeight * 4)
     }
 }

@@ -194,3 +194,39 @@
 .svm-guide .sv-onb__title--hero {
     font-size: 32px;
 }
+
+/* Tablets (iPad, Android sw600dp, MB-13): one centred reading column instead of lines that run
+   across the whole screen, wider side margins, and rows that keep wide controls beside their
+   text again, as on the desktop. The tab bar keeps its four tabs together in the middle. */
+@media (min-width: 600px) {
+    .svm-shell__content {
+        padding-inline: max(32px, calc((100% - 760px) / 2));
+    }
+
+    .svm-tabs {
+        grid-template-columns: repeat(4, minmax(0, 140px));
+        justify-content: center;
+    }
+
+    .svm-tabs__tab {
+        font-size: 12px;
+    }
+
+    .sv-setting-row__control:has(.sv-select, .sv-segmented) {
+        flex: 0 1 auto;
+    }
+
+    .sv-page-header__text,
+    .sv-page-header__actions {
+        flex: 0 1 auto;
+    }
+
+    .sv-page-header__text {
+        flex-grow: 1;
+    }
+
+    .svm-guide .sv-onb__progress,
+    .svm-guide .sv-onb__stage {
+        width: min(calc(100% - 64px), 560px);
+    }
+}

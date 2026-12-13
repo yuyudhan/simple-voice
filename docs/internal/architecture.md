@@ -1366,6 +1366,12 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   chevron to the full keyboard, beside the status and mic) or `EXPANDED` (the full keyboard
   opened from the bar, with a chevron back in the top bar). Each new field starts compact again.
   A status without the field (an older core or app) keeps the full keyboard.
+- **Tablets** (MB-13). Android key and bar sizes are resources: `res/values/dimens.xml` for
+  phones, `res/values-sw600dp/dimens.xml` for tablets (taller keys, side margins); the manifest
+  declares every screen size and a resizeable activity. The iPhone keyboard uses taller rows and
+  side margins on the iPad idiom, and the app targets iPhone and iPad (`TARGETED_DEVICE_FAMILY
+  = "1,2"`). The app screens switch to one centred column of at most 760 px at widths of 600 px
+  and up (`apps/mobile/src/app/mobile.css`).
 - **iPhone.** A keyboard cannot use the microphone, so the app records for it (MB-7). The first
   mic tap queues `startSession` and opens the app (`simplevoice://session`); the app starts a
   session: the audio engine runs in the background (`UIBackgroundModes: audio`) for

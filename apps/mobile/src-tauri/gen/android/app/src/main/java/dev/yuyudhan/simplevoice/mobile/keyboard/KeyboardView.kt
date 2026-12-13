@@ -68,8 +68,9 @@ internal interface KeyboardListener {
 /**
  * The Simple Voice keyboard's views: a top bar (status or suggestions, and the mic), the key
  * rows, and the key preview floating over both. It draws whatever state [KeyboardService] gives
- * it and reports taps back. Sizes come from `res/values/dimens.xml`. In the compact size
- * (MB-12) the rows go and the top bar carries [KeyLayout.compactBar] beside the mic.
+ * it and reports taps back. Sizes come from `res/values/dimens.xml`, and its `values-sw600dp`
+ * copy gives tablets taller keys and wider margins (MB-13). In the compact size (MB-12) the rows
+ * go and the top bar carries [KeyLayout.compactBar] beside the mic.
  */
 internal class KeyboardView(
     context: Context,
