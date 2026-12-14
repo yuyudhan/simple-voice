@@ -1,6 +1,7 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceKeyboard/KeyboardView.swift
 // The keyboard's content: the top bar over the key rows, or the top bar alone with the compact
-// bar's keys beside it (MB-12); iPads get taller keys and side margins (MB-13). It sits inside
+// bar's cancel and globe keys after its mic (MB-12, MB-14); iPads get taller keys and side
+// margins (MB-13). It sits inside
 // the input view iOS gives the controller, pinned to its edges; the controller sizes that view
 // with one height constraint (Apple's documented way). Replacing the input view itself, or
 // letting it size itself, makes iOS re-measure and grow the keyboard on every layout pass.
@@ -33,9 +34,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 
     /// The height the keyboard asks for, for the controller's height constraint: the compact bar
-    /// (MB-12) is the top bar alone.
+    /// (MB-14) is the top bar alone.
     var preferredHeight: CGFloat {
-        let rows: CGFloat = size == .compact ? 0 : 4
+        let rows: CGFloat = size.showsKeyRows ? 4 : 0
         return Self.padding * 2 + barHeight + rowHeight * rows
     }
 
@@ -52,7 +53,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     func set(size: KeyboardSize) {
         guard size != self.size else { return }
         self.size = size
-        keys?.isHidden = size == .compact
+        keys?.isHidden = !size.showsKeyRows
         barKeys?.set(keys: KeyLayout.barKeys(size))
         setNeedsLayout()
     }

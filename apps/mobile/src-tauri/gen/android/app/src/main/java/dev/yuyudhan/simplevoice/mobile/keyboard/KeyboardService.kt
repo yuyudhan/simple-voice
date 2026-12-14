@@ -18,10 +18,11 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 
 /**
- * The Simple Voice keyboard: a full keyboard for typing and fixes, and a mic in its top bar
- * that records, sends the audio through the Rust core (Groq, formatting, history) and inserts
- * the text at the cursor; with text selected the recording edits the selection instead
- * ([EditMode]). Network calls run on [worker]; the views change on the main thread.
+ * The Simple Voice keyboard. By default it is one short bar (MB-14): the mic records, sends the
+ * audio through the Rust core (Groq, formatting, history) and inserts the text at the cursor, and
+ * cancel throws a recording away. The user can pick the full keyboard for typing and fixes. With
+ * text selected the recording edits the selection instead ([EditMode]). Network calls run on
+ * [worker]; the views change on the main thread.
  */
 class KeyboardService : InputMethodService() {
     private val main = Handler(Looper.getMainLooper())
@@ -39,8 +40,7 @@ class KeyboardService : InputMethodService() {
     /** The space before the cursor came from a suggestion or dictation, not the space bar. */
     private var autoSpace = false
 
-    private var recorder: WavRecorder? = null
-    private var recordingFile: File? = null
+    private val recording = Recording()
     private var recordingStarted = 0L
     private var busy = false
     private var ready = false
@@ -48,16 +48,10 @@ class KeyboardService : InputMethodService() {
     private var maxSeconds = KeyboardStatus.DEFAULT_MAX_SECONDS
     private var editMaxChars = 0
 
-    /** The user's keyboard size setting, kept so the next opening starts at the right size. */
-    private var compactStyle = false
-
-    /** The full keyboard was opened from the compact bar; the next field starts compact again. */
-    private var expanded = false
+    /** The user's keyboard size setting, compact until the core says otherwise. */
+    private var compactStyle = true
     private lateinit var keyboardStatus: KeyboardStatus
     private var retry: Retry? = null
-
-    /** The edit being recorded or sent; null while the mic dictates. */
-    private var edit: EditRequest? = null
 
     /** The selection's length as the field last reported it; above 0 the mic edits. */
     private var selectionLength = 0
@@ -76,9 +70,9 @@ class KeyboardService : InputMethodService() {
 
     private val tick = object : Runnable {
         override fun run() {
-            if (recorder == null) return
+            if (!recording.active) return
             val seconds = (SystemClock.elapsedRealtime() - recordingStarted) / 1000
-            val label = if (edit != null) "Editing" else "Recording"
+            val label = if (recording.editing) "Editing" else "Recording"
             view?.setStatus("%s · %d:%02d".format(label, seconds / 60, seconds % 60), Tone.RECORDING)
             // The watchdog stops and transcribes a recording left running (D-13).
             if (seconds >= maxSeconds) stopAndDictate() else main.postDelayed(this, 1000)
@@ -87,7 +81,7 @@ class KeyboardService : InputMethodService() {
 
     private val meter = object : Runnable {
         override fun run() {
-            val active = recorder ?: return
+            val active = recording.take ?: return
             view?.setLevel(active.level)
             main.postDelayed(this, METER_MS)
         }
@@ -105,7 +99,7 @@ class KeyboardService : InputMethodService() {
     override fun onDestroy() {
         keyboardStatus.stop()
         suggestions.close()
-        recorder?.cancel()
+        recording.cancel()
         worker.shutdown()
         super.onDestroy()
     }
@@ -114,18 +108,14 @@ class KeyboardService : InputMethodService() {
         val keyboard = KeyboardView(this, Palette.of(resources.configuration), listener)
         view = keyboard
         keyboard.setEditing(selectionLength > 0)
-        keyboard.setSize(KeyboardSize.of(compactStyle, expanded))
+        keyboard.setSize(KeyboardSize.of(compactStyle))
         refreshStatus()
         return keyboard
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (!restarting) {
-            layer = Layer.LETTERS
-            expanded = false
-            view?.setSize(KeyboardSize.of(compactStyle, expanded))
-        }
+        if (!restarting) layer = Layer.LETTERS
         lastWasSpace = false
         autoSpace = false
         val start = info?.initialSelStart ?: -1
@@ -141,9 +131,7 @@ class KeyboardService : InputMethodService() {
         // Leaving the field mid-recording abandons the recording, like Esc on the Mac (D-3).
         main.removeCallbacks(tick)
         main.removeCallbacks(meter)
-        if (recorder != null) edit = null
-        recorder?.cancel()
-        recorder = null
+        recording.cancel()
         super.onFinishInputView(finishingInput)
     }
 
@@ -198,10 +186,7 @@ class KeyboardService : InputMethodService() {
             Key.Space -> typeSpace(wasSpace)
             Key.Return -> if (!sendDefaultEditorAction(true)) sendKeyChar('\n')
             Key.NextKeyboard -> switchKeyboard()
-            Key.Expand, Key.Collapse -> {
-                expanded = key == Key.Expand
-                view?.setSize(KeyboardSize.of(compactStyle, expanded))
-            }
+            Key.Cancel -> cancelRecording()
             is Key.SwitchLayer -> {
                 layer = key.layer
                 shift = ShiftState.OFF
@@ -241,7 +226,7 @@ class KeyboardService : InputMethodService() {
 
     private fun handleMic() {
         if (busy) return
-        if (recorder != null) {
+        if (recording.active) {
             stopAndDictate()
             return
         }
@@ -279,11 +264,9 @@ class KeyboardService : InputMethodService() {
             view?.setStatus("The microphone is busy or unavailable", Tone.BLOCKED)
             return
         }
-        recorder = next
-        recordingFile = file
+        recording.start(next, file, selected?.takeIf { editing }?.let { EditRequest(it, file) })
         recordingStarted = SystemClock.elapsedRealtime()
         dropRetry()
-        edit = selected?.takeIf { editing }?.let { EditRequest(it, file) }
         view?.setMic(MicState.RECORDING)
         tick.run()
         meter.run()
@@ -298,7 +281,7 @@ class KeyboardService : InputMethodService() {
     private fun handleStatusTap() {
         val pending = retry
         when {
-            busy || recorder != null -> return
+            busy || recording.active -> return
             pending != null -> retry(pending)
             else -> fix?.let { keyboardStatus.openApp(it) }
         }
@@ -315,28 +298,34 @@ class KeyboardService : InputMethodService() {
     private fun stopAndDictate() {
         main.removeCallbacks(tick)
         main.removeCallbacks(meter)
-        val active = recorder ?: return
-        val file = recordingFile ?: return
-        val pending = edit
-        recorder = null
+        val done = recording.finish() ?: return
+        val pending = done.edit
         busy = true
         view?.setMic(MicState.BUSY)
         view?.setStatus(if (pending != null) "Editing…" else "Transcribing…", Tone.WORKING)
         val appId = currentInputEditorInfo?.packageName
         val appName = appId?.let { label(it) }
         worker.execute {
-            val durationMs = active.stop()
+            val durationMs = done.take.stop()
             val request = pending?.copy(durationMs = durationMs, appName = appName, appId = appId)
             val answer = if (request != null) {
                 EditMode.send(request)
             } else {
-                SvCore.dictate(file.absolutePath, durationMs, appName, appId)
+                SvCore.dictate(done.file.absolutePath, durationMs, appName, appId)
             }
             main.post {
                 busy = false
                 deliver(JSONObject(answer), request)
             }
         }
+    }
+
+    /** The cancel key: stops the recording and deletes it, so nothing is sent or typed. */
+    private fun cancelRecording() {
+        if (!recording.cancel()) return
+        main.removeCallbacks(tick)
+        main.removeCallbacks(meter)
+        notice(CANCELLED, Tone.WORKING)
     }
 
     private fun retry(pending: Retry) {
@@ -363,7 +352,6 @@ class KeyboardService : InputMethodService() {
      * there is none (MB-5: never without a tap).
      */
     private fun deliver(answer: JSONObject, request: EditRequest?) {
-        edit = null
         when (answer.optString("kind")) {
             "text" -> {
                 val text = answer.getString("text")
@@ -441,7 +429,7 @@ class KeyboardService : InputMethodService() {
 
     /** Reads what the top bar should say, then runs [then] with the new state. */
     private fun refreshStatus(then: (() -> Unit)? = null) {
-        if (recorder != null || busy || retry != null) return
+        if (recording.active || busy || retry != null) return
         if (coreError.isNotEmpty()) {
             view?.setStatus(coreError, Tone.BLOCKED)
             view?.setMic(MicState.DISABLED)
@@ -450,13 +438,13 @@ class KeyboardService : InputMethodService() {
         worker.execute {
             val status = keyboardStatus.read()
             main.post {
-                if (recorder != null || busy || retry != null) return@post
+                if (recording.active || busy || retry != null) return@post
                 ready = status.ready
                 fix = status.fix
                 maxSeconds = status.maxSeconds
                 editMaxChars = status.editMaxChars
                 compactStyle = status.compact
-                view?.setSize(KeyboardSize.of(compactStyle, expanded))
+                view?.setSize(KeyboardSize.of(compactStyle))
                 view?.setStatus(status.line, if (ready) Tone.READY else Tone.BLOCKED)
                 view?.setMic(if (ready) MicState.IDLE else MicState.DISABLED)
                 then?.invoke()
@@ -497,6 +485,7 @@ class KeyboardService : InputMethodService() {
         private const val DOUBLE_TAP_MS = 300L
         private const val NOTICE_MS = 2500L
         private const val METER_MS = 80L
+        private const val CANCELLED = "Cancelled"
         private const val COPIED_FIELD_CLOSED = "Copied · the text field closed"
         private const val FIELD_CLOSED = "The text field closed first; the text was copied"
         private val CLOSING_PUNCTUATION = setOf(".", ",", "?", "!", ":", ";")

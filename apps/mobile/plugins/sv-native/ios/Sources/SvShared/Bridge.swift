@@ -23,23 +23,42 @@ public enum Bridge {
     public static let aliveWindow: TimeInterval = 15
 }
 
-/// How much room the keyboard takes (MB-12), as Rust's `KeyboardStyle` serializes it: the full
-/// keyboard, or one compact bar that leaves the screen to the app being typed in.
+/// How much room the keyboard takes (MB-12), as Rust's `KeyboardStyle` serializes it: one short
+/// bar that leaves the screen to the app being typed in (the default, MB-14), or the full keyboard.
 public enum KeyboardStyle: String, Codable, Equatable {
     case full, compact
 }
 
-/// How much room the keyboard takes right now: the full keyboard, the compact bar, or the full
-/// keyboard opened from that bar, which keeps a key back to it (the Android keyboard's
-/// `KeyboardSize`).
-public enum KeyboardSize: Equatable {
-    case full, compact, expanded
+/// One thing in the keyboard's top bar after the status line.
+public enum BarItem: Equatable {
+    /// Tap to dictate, tap again to stop and insert the text.
+    case mic
+    /// Stops the recording and throws it away: nothing is sent or typed.
+    case cancel
+    /// The globe key, shown only where iOS asks for one.
+    case nextKeyboard
+}
 
-    /// `style` is the user's setting (`nil` before the app wrote one); `expanded` whether they
-    /// opened the full keyboard from the compact bar.
-    public static func of(style: KeyboardStyle?, expanded: Bool) -> KeyboardSize {
-        guard style == .compact else { return .full }
-        return expanded ? .expanded : .compact
+/// How much room the keyboard takes right now: the full keyboard or the compact bar (the
+/// Android keyboard's `KeyboardSize`).
+public enum KeyboardSize: Equatable {
+    case full, compact
+
+    /// `style` is the user's setting (`nil` before the app wrote one): compact unless they chose
+    /// the full keyboard.
+    public static func of(style: KeyboardStyle?) -> KeyboardSize {
+        style == .full ? .full : .compact
+    }
+
+    /// The full keyboard types with its key rows; the compact bar has none.
+    public var showsKeyRows: Bool { self == .full }
+
+    /// The top bar after the status line, start to end.
+    public var barItems: [BarItem] {
+        switch self {
+        case .full: return [.mic]
+        case .compact: return [.mic, .cancel, .nextKeyboard]
+        }
     }
 }
 
@@ -52,7 +71,7 @@ public struct SharedStatus: Codable, Equatable {
     public var session: Session?
     public var recording: Recording?
     public var updatedAt: Double
-    /// `nil` in a status written before the setting existed, which keeps the full keyboard.
+    /// `nil` in a status written before the setting existed, which shows the compact bar.
     public var keyboardStyle: KeyboardStyle?
 
     public struct Session: Codable, Equatable {

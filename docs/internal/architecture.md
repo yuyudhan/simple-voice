@@ -1358,14 +1358,17 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   pasted. A failure with an `id` shows "Not sent · tap to retry", which re-sends the kept
   `files/audio/edit-*.wav` with the same selection. A new recording or a blocked mic tap drops a
   waiting retry and its WAV; a new keyboard process deletes every `edit-*.wav` left behind.
-- **Keyboard size** (MB-12, both phones). `Settings::keyboard_style` (`full` | `compact`, default
-  `full`) reaches the keyboards in the status (`KeyboardStatus.keyboard_style`, `keyboardStyle` in
-  JSON; Android reads it through `SvCore.status`, the iPhone from `status.json`, which the app
-  rewrites on every settings change). `KeyboardSize.of(style, expanded)` picks `FULL`, `COMPACT`
-  (the top bar alone, with `KeyLayout.compactBar`/`barKeys`: next keyboard, delete, return and a
-  chevron to the full keyboard, beside the status and mic) or `EXPANDED` (the full keyboard
-  opened from the bar, with a chevron back in the top bar). Each new field starts compact again.
-  A status without the field (an older core or app) keeps the full keyboard.
+- **Keyboard size** (MB-12, MB-14, both phones). `Settings::keyboard_style` (`full` | `compact`,
+  default `compact`) reaches the keyboards in the status (`KeyboardStatus.keyboard_style`,
+  `keyboardStyle` in JSON; Android reads it through `SvCore.status`, the iPhone from
+  `status.json`, which the app rewrites on every settings change). `KeyboardSize.of(style)` picks
+  `FULL` only for `full`; anything else, including a status without the field (an older core or
+  app), is `COMPACT`: the top bar alone, with no key rows. The bar is listed once per platform
+  (Android `KeyLayout.bar`: status, globe, cancel, mic; iPhone `KeyboardSize.barItems` in
+  SvShared: status, mic, cancel, and the globe only where iOS asks for it). Cancel stops the
+  recording and deletes its audio: on Android `Recording.cancel` drops the take before anything
+  reaches the core, on the iPhone the keyboard sends the app a `cancel` request, which discards the
+  recording. Either way nothing is sent or inserted, and the status says "Cancelled".
 - **Tablets** (MB-13). Android key and bar sizes are resources: `res/values/dimens.xml` for
   phones, `res/values-sw600dp/dimens.xml` for tablets (taller keys, side margins); the manifest
   declares every screen size and a resizeable activity. The iPhone keyboard uses taller rows and

@@ -12,11 +12,8 @@ internal sealed class Key {
     data object NextKeyboard : Key()
     data class SwitchLayer(val layer: Layer, val label: String) : Key()
 
-    /** Opens the full keyboard from the compact bar, until the keyboard is next opened. */
-    data object Expand : Key()
-
-    /** Goes back to the compact bar from a full keyboard it opened. */
-    data object Collapse : Key()
+    /** Stops the recording and throws it away: nothing is sent or typed (MB-14). */
+    data object Cancel : Key()
 }
 
 internal enum class Layer { LETTERS, NUMBERS, SYMBOLS }
@@ -25,24 +22,24 @@ internal enum class Layer { LETTERS, NUMBERS, SYMBOLS }
 internal enum class ShiftState { OFF, ONCE, LOCKED }
 
 /**
- * How much room the keyboard takes (MB-12): the full keyboard, the compact bar (the top bar with
- * [KeyLayout.compactBar] beside the mic), or the full keyboard opened from that bar, which keeps a
- * key back to it.
+ * How much room the keyboard takes (MB-12, MB-14): the short compact bar (the status, the
+ * keyboard switch, cancel and the mic) or, when the user picks it, the full keyboard.
  */
 internal enum class KeyboardSize {
     FULL,
     COMPACT,
-    EXPANDED,
     ;
 
     companion object {
-        /** [compact] is the user's setting; [expanded] whether they opened the full keyboard. */
-        fun of(compact: Boolean, expanded: Boolean): KeyboardSize = when {
-            !compact -> FULL
-            expanded -> EXPANDED
-            else -> COMPACT
-        }
+        /** [compact] is the user's setting, compact unless they chose the full keyboard. */
+        fun of(compact: Boolean): KeyboardSize = if (compact) COMPACT else FULL
     }
+}
+
+/** One thing in the top bar after the status line: a key, or the mic. */
+internal sealed interface BarItem {
+    data class Button(val key: Key) : BarItem
+    data object Mic : BarItem
 }
 
 /**
@@ -83,8 +80,20 @@ internal object KeyLayout {
         )
     }
 
-    /** The compact bar's keys, beside the status and before the mic. */
-    fun compactBar(): List<Key> = listOf(Key.NextKeyboard, Key.Backspace, Key.Return, Key.Expand)
+    /** The rows under the top bar: none in the compact bar. */
+    fun rows(size: KeyboardSize, layer: Layer): List<List<Key>> = when (size) {
+        KeyboardSize.FULL -> rows(layer)
+        KeyboardSize.COMPACT -> emptyList()
+    }
+
+    /**
+     * The top bar after the status line, start to end. The compact bar is only the keyboard
+     * switch Android needs, cancel and the mic; the full keyboard types with its rows.
+     */
+    fun bar(size: KeyboardSize): List<BarItem> = when (size) {
+        KeyboardSize.FULL -> listOf(BarItem.Mic)
+        KeyboardSize.COMPACT -> listOf(BarItem.Button(Key.NextKeyboard), BarItem.Button(Key.Cancel), BarItem.Mic)
+    }
 
     private fun bottom(layerKey: Key): List<Key> =
         listOf(layerKey, Key.NextKeyboard, Key.Space, Key.Return)

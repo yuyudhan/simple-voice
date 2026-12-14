@@ -11,7 +11,7 @@ protocol DictationHost: AnyObject {
     var hasFullAccess: Bool { get }
     func showStatus(_ line: String, tone: Tone)
     func showMic(_ state: MicState)
-    /// The keyboard size setting from the app's latest status; `nil` keeps the full keyboard.
+    /// The keyboard size setting from the app's latest status; `nil` shows the compact bar.
     func useKeyboardStyle(_ style: KeyboardStyle?)
     func showLevel(_ level: Float)
     func insertDictation(_ text: String)
@@ -107,6 +107,18 @@ final class DictationController {
         setPhase(.starting)
         timeout = timer(after: Self.startTimeout) { controller in
             if controller.phase == .starting { controller.setPhase(.stalled) }
+        }
+    }
+
+    /// The cancel key: the app stops the recording and discards it, so nothing is sent or typed.
+    /// A recording already stopped is on its way and cannot be called back.
+    func cancelTapped() {
+        switch phase {
+        case .starting, .stalled, .recording:
+            send(.cancel)
+            notice("Cancelled", tone: .working)
+        case .idle, .opening, .working, .notice:
+            break
         }
     }
 

@@ -52,7 +52,7 @@ pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
                 needs_key: false,
                 max_seconds: 0,
                 edit_max_chars: EDIT_MAX_CHARS,
-                keyboard_style: KeyboardStyle::Full,
+                keyboard_style: KeyboardStyle::default(),
             };
         }
     };
@@ -127,18 +127,18 @@ mod tests {
     async fn the_keyboards_read_their_size_from_the_status() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
-        let full = keyboard_status(&db, reach(true, false)).await;
-        assert_eq!(full.keyboard_style, KeyboardStyle::Full);
+        let compact = keyboard_status(&db, reach(true, false)).await;
+        assert_eq!(compact.keyboard_style, KeyboardStyle::Compact);
 
         let patch = sv_domain::SettingsPatch {
-            keyboard_style: Some(KeyboardStyle::Compact),
+            keyboard_style: Some(KeyboardStyle::Full),
             ..Default::default()
         };
         db.update_settings(patch).await.unwrap();
-        let compact = keyboard_status(&db, reach(true, false)).await;
-        assert_eq!(compact.keyboard_style, KeyboardStyle::Compact);
-        let json = serde_json::to_value(&compact).unwrap();
-        assert_eq!(json["keyboardStyle"], "compact");
+        let full = keyboard_status(&db, reach(true, false)).await;
+        assert_eq!(full.keyboard_style, KeyboardStyle::Full);
+        let json = serde_json::to_value(&full).unwrap();
+        assert_eq!(json["keyboardStyle"], "full");
     }
 
     fn reach(online: bool, on_device_speech: bool) -> Reach {

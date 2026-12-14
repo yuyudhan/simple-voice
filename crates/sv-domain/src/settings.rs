@@ -40,14 +40,14 @@ pub enum Theme {
     Dark,
 }
 
-/// How much room the phone keyboards take (MB-12). `Compact` is one bar (mic, next keyboard,
-/// delete, return and a key that opens the full keyboard), leaving the most of the screen to the
-/// app being typed in.
+/// How much room the phone keyboards take (MB-12, MB-14). `Compact`, the default, is one short
+/// bar (the mic, cancel and the system's keyboard switch), leaving the most of the screen to the
+/// app being typed in; `Full` adds the letter keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyboardStyle {
-    #[default]
     Full,
+    #[default]
     Compact,
 }
 
@@ -325,7 +325,7 @@ impl Default for Settings {
             learn_from_edits: false,
             apple_speech_offline: true,
             session_minutes: 15,
-            keyboard_style: KeyboardStyle::Full,
+            keyboard_style: KeyboardStyle::Compact,
             vocabulary_packs: default_vocabulary_packs(),
             database_dir: String::new(),
         }
@@ -456,12 +456,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_phone_keyboard_is_full_unless_the_user_picks_compact() {
-        assert_eq!(Settings::default().keyboard_style, KeyboardStyle::Full);
-        let full = serde_json::to_value(Settings::default()).unwrap();
-        assert_eq!(full["keyboardStyle"], "full");
-        let patch: SettingsPatch = serde_json::from_str(r#"{"keyboardStyle":"compact"}"#).unwrap();
-        assert_eq!(patch.keyboard_style, Some(KeyboardStyle::Compact));
+    fn the_phone_keyboard_is_compact_unless_the_user_picks_full() {
+        assert_eq!(Settings::default().keyboard_style, KeyboardStyle::Compact);
+        let compact = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(compact["keyboardStyle"], "compact");
+        let patch: SettingsPatch = serde_json::from_str(r#"{"keyboardStyle":"full"}"#).unwrap();
+        assert_eq!(patch.keyboard_style, Some(KeyboardStyle::Full));
         let unknown: Result<SettingsPatch, _> = serde_json::from_str(r#"{"keyboardStyle":"tiny"}"#);
         assert!(unknown.is_err());
     }

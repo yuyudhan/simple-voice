@@ -66,11 +66,12 @@ internal interface KeyboardListener {
 }
 
 /**
- * The Simple Voice keyboard's views: a top bar (status or suggestions, and the mic), the key
- * rows, and the key preview floating over both. It draws whatever state [KeyboardService] gives
+ * The Simple Voice keyboard's views: a top bar (status or suggestions, then [KeyLayout.bar]: the
+ * mic, and in the compact size the keyboard switch and cancel before it), the key rows of the full
+ * size, and the key preview floating over both. It draws whatever state [KeyboardService] gives
  * it and reports taps back. Sizes come from `res/values/dimens.xml`, and its `values-sw600dp`
- * copy gives tablets taller keys and wider margins (MB-13). In the compact size (MB-12) the rows
- * go and the top bar carries [KeyLayout.compactBar] beside the mic.
+ * copy gives tablets taller keys and wider margins (MB-13). The compact size (MB-12, MB-14) is
+ * the top bar alone.
  */
 internal class KeyboardView(
     context: Context,
@@ -88,7 +89,7 @@ internal class KeyboardView(
     private val rows = LinearLayout(context)
     private val barKeys = LinearLayout(context)
     private val barKeyViews = mutableListOf<KeyView>()
-    private var size = KeyboardSize.FULL
+    private var size = KeyboardSize.COMPACT
     private val keys = mutableListOf<KeyView>()
     private val icons = mutableMapOf<Int, Drawable?>()
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -119,6 +120,7 @@ internal class KeyboardView(
             insets
         }
         render()
+        renderBar()
     }
 
     fun setLayer(layer: Layer, shift: ShiftState) {
@@ -136,26 +138,13 @@ internal class KeyboardView(
         refresh()
     }
 
-    /** The compact bar, the full keyboard, or the full keyboard with a key back to the bar. */
+    /** The compact bar or the full keyboard. */
     fun setSize(size: KeyboardSize) {
         if (this.size == size) return
         this.size = size
-        rows.visibility = if (size == KeyboardSize.COMPACT) GONE else VISIBLE
-        barKeys.removeAllViews()
-        barKeyViews.clear()
-        val shown = when (size) {
-            KeyboardSize.COMPACT -> KeyLayout.compactBar()
-            KeyboardSize.EXPANDED -> listOf(Key.Collapse)
-            KeyboardSize.FULL -> emptyList()
-        }
-        val side = px(R.dimen.sv_kb_bar_key)
-        for (key in shown) {
-            val view = KeyView(context, this, key)
-            barKeyViews.add(view)
-            barKeys.addView(view, LinearLayout.LayoutParams(side, side))
-        }
-        barKeys.visibility = if (shown.isEmpty()) GONE else VISIBLE
-        refresh()
+        render()
+        renderBar()
+        showBar()
     }
 
     fun setStatus(line: String, tone: Tone) {
@@ -230,9 +219,12 @@ internal class KeyboardView(
 
     override fun hidePreview(anchor: KeyView) = preview.hide(anchor)
 
-    /** One bar beside the mic: suggestions while a word is being typed, the status otherwise. */
+    /**
+     * One bar beside the mic: suggestions while a word is being typed on the full keyboard, the
+     * status otherwise. The compact bar types nothing, so it never offers suggestions.
+     */
     private fun showBar() {
-        val words = suggestions.childCount > 0 && !statusPinned
+        val words = size == KeyboardSize.FULL && suggestions.childCount > 0 && !statusPinned
         suggestions.visibility = if (words) VISIBLE else GONE
         status.visibility = if (words) GONE else VISIBLE
     }
@@ -305,18 +297,37 @@ internal class KeyboardView(
             addView(suggestions, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(4) })
             barKeys.orientation = LinearLayout.HORIZONTAL
             barKeys.gravity = Gravity.CENTER_VERTICAL
-            barKeys.visibility = GONE
-            addView(barKeys, LinearLayout.LayoutParams(WRAP, MATCH).apply { marginEnd = dp(4) })
-            val bar = px(R.dimen.sv_kb_bar)
-            addView(mic, LinearLayout.LayoutParams(bar, bar))
+            addView(barKeys, LinearLayout.LayoutParams(WRAP, MATCH))
         }
+    }
+
+    /** The top bar after the status line, start to end, as [KeyLayout.bar] lists it. */
+    private fun renderBar() {
+        barKeys.removeAllViews()
+        barKeyViews.clear()
+        val side = px(R.dimen.sv_kb_bar_key)
+        val bar = px(R.dimen.sv_kb_bar)
+        for (item in KeyLayout.bar(size)) {
+            when (item) {
+                is BarItem.Button -> {
+                    val view = KeyView(context, this, item.key)
+                    barKeyViews.add(view)
+                    barKeys.addView(view, LinearLayout.LayoutParams(side, side))
+                }
+                BarItem.Mic -> {
+                    val gap = if (barKeys.childCount > 0) dp(MIC_GAP_DP) else 0
+                    barKeys.addView(mic, LinearLayout.LayoutParams(bar, bar).apply { marginStart = gap })
+                }
+            }
+        }
+        refresh()
     }
 
     private fun render() {
         rows.removeAllViews()
         keys.clear()
         val height = px(if (landscape) R.dimen.sv_kb_row_landscape else R.dimen.sv_kb_row)
-        for (row in KeyLayout.rows(layer)) {
+        for (row in KeyLayout.rows(size, layer)) {
             val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             // The middle letter row is half a key in from each side, as on every phone keyboard;
             // its end keys take that space as touch area so a tap there still types.
@@ -349,7 +360,7 @@ internal class KeyboardView(
         Key.Shift, Key.Backspace -> 1.5f
         Key.NextKeyboard -> 1.1f
         is Key.SwitchLayer -> 1.4f
-        Key.Expand, Key.Collapse -> 1f
+        Key.Cancel -> 1f
     }
 
     /**
@@ -368,8 +379,7 @@ internal class KeyboardView(
         }
         Key.Backspace -> iconFace(KeyStyle.FUNCTION, R.drawable.sv_backspace, palette.text)
         Key.NextKeyboard -> iconFace(KeyStyle.FUNCTION, R.drawable.sv_globe, palette.text)
-        Key.Expand -> iconFace(KeyStyle.FUNCTION, R.drawable.sv_expand, palette.text)
-        Key.Collapse -> iconFace(KeyStyle.FUNCTION, R.drawable.sv_collapse, palette.text)
+        Key.Cancel -> iconFace(KeyStyle.FUNCTION, R.drawable.sv_cancel, palette.text)
         Key.Return -> if (returnAction == ReturnAction.NEWLINE) {
             iconFace(KeyStyle.FUNCTION, returnAction.icon, palette.text)
         } else {
@@ -394,8 +404,7 @@ internal class KeyboardView(
         Key.Return -> returnAction.description
         Key.NextKeyboard -> "Next keyboard"
         is Key.SwitchLayer -> key.label
-        Key.Expand -> "Full keyboard"
-        Key.Collapse -> "Compact keyboard"
+        Key.Cancel -> "Cancel recording"
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(
@@ -410,6 +419,7 @@ internal class KeyboardView(
         const val MATCH = LayoutParams.MATCH_PARENT
         const val WRAP = LayoutParams.WRAP_CONTENT
         const val DIVIDER_DP = 20
+        const val MIC_GAP_DP = 4
         const val SUGGESTIONS = 3
         const val LETTER_SP = 22f
         const val SPACE_SP = 14f

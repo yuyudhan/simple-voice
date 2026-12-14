@@ -1,7 +1,8 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceKeyboard/KeyboardViewController.swift
-// The Simple Voice keyboard for iPhone: a full keyboard for typing and fixes, and a mic in its top
-// bar that has the Simple Voice app record and transcribe, then inserts the text at the cursor.
-// The typing rules match the Android keyboard (KeyboardService.kt); the mic flow lives in
+// The Simple Voice keyboard for iPhone. By default it is one short bar (MB-14): a mic that has the
+// Simple Voice app record and transcribe, then inserts the text at the cursor, and a cancel key
+// that throws the recording away. The user can pick the full keyboard for typing and fixes. The
+// typing rules match the Android keyboard (KeyboardService.kt); the mic flow lives in
 // DictationController.
 
 import UIKit
@@ -28,8 +29,6 @@ final class KeyboardViewController: UIInputViewController {
     private var currentWord = ""
     /// The user's keyboard size setting, from the app's status (MB-12).
     private var keyboardStyle: KeyboardStyle?
-    /// The full keyboard was opened from the compact bar; the next field starts compact again.
-    private var expanded = false
 
     private static let doubleTap: TimeInterval = 0.3
     private static let wordLookback = 48
@@ -86,7 +85,6 @@ final class KeyboardViewController: UIInputViewController {
         shift = .off
         lastWasSpace = false
         autoSpace = false
-        expanded = false
         resize()
         refreshField()
         dictation?.appear()
@@ -150,9 +148,10 @@ final class KeyboardViewController: UIInputViewController {
         updateHeight()
     }
 
-    /// Shows the size the setting and the expand key ask for, and asks iOS for its height.
+    /// Shows the size the setting asks for, and asks iOS for its height.
     private func resize() {
-        root?.set(size: KeyboardSize.of(style: keyboardStyle, expanded: expanded))
+        root?.set(size: KeyboardSize.of(style: keyboardStyle))
+        updateSuggestions()
         updateHeight()
     }
 
@@ -201,9 +200,8 @@ final class KeyboardViewController: UIInputViewController {
             proxy.insertText("\n")
         case .nextKeyboard:
             textChanged = false
-        case .expand, .collapse:
-            expanded = key == .expand
-            resize()
+        case .cancel:
+            dictation?.cancelTapped()
             textChanged = false
         case .switchLayer(let next, _):
             layer = next
@@ -273,7 +271,9 @@ final class KeyboardViewController: UIInputViewController {
         let before = String((proxy.documentContextBeforeInput ?? "").suffix(Self.wordLookback))
         currentWord = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
         let midWord = proxy.documentContextAfterInput?.first?.isLetter == true
-        guard currentWord.count >= 2, !midWord else {
+        // The compact bar types nothing, so it never offers suggestions.
+        let typing = root?.size.showsKeyRows == true
+        guard typing, currentWord.count >= 2, !midWord else {
             topBar?.setSuggestions([])
             return
         }

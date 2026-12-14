@@ -11,7 +11,7 @@ import java.io.RandomAccessFile
  * Records the microphone into [file] as a 16 kHz mono PCM16 WAV, the format Groq Whisper and
  * the desktop app use. The caller checks the RECORD_AUDIO permission before [start].
  */
-internal class WavRecorder(private val file: File) {
+internal class WavRecorder(private val file: File) : Take {
     private var thread: Thread? = null
 
     @Volatile
@@ -20,9 +20,8 @@ internal class WavRecorder(private val file: File) {
     @Volatile
     private var samples = 0L
 
-    /** The loudest sample of the last buffer, from 0 to 1, for the keyboard's meter. */
     @Volatile
-    var level = 0f
+    override var level = 0f
         private set
 
     /** Starts capturing; false when the microphone cannot be opened. */
@@ -81,7 +80,7 @@ internal class WavRecorder(private val file: File) {
     }
 
     /** Stops, finishes the file and returns the recording's length in milliseconds. */
-    fun stop(): Long {
+    override fun stop(): Long {
         running = false
         thread?.join()
         thread = null
@@ -89,7 +88,7 @@ internal class WavRecorder(private val file: File) {
     }
 
     /** Stops and deletes the file: the recording is abandoned. */
-    fun cancel() {
+    override fun cancel() {
         stop()
         file.delete()
     }

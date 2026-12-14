@@ -25,7 +25,7 @@ internal data class Status(
     val fix: Fix?,
     val maxSeconds: Int,
     val editMaxChars: Int,
-    /** The user chose the compact bar over the full keyboard (MB-12). */
+    /** The compact bar, unless the user chose the full keyboard (MB-12, MB-14). */
     val compact: Boolean,
 )
 
@@ -84,13 +84,13 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
         const val DEFAULT_MAX_SECONDS = 300
         const val GROQ_KEY_MISSING = "No Groq key · tap here to add it"
         const val MICROPHONE_OFF = "Microphone off · tap here to allow"
-        const val COMPACT_STYLE = "compact"
+        const val FULL_STYLE = "full"
 
         /**
          * Setup gaps come before the connection: the key first, then the microphone, then the
          * core's [line] (online, offline). A setup gap says where to tap, since the mic will not.
-         * [keyboardStyle] is the core's `keyboardStyle`; anything but "compact", such as the empty
-         * answer of an older core, keeps the full keyboard.
+         * [keyboardStyle] is the core's `keyboardStyle`; anything but "full", such as the empty
+         * answer of an older core, shows the compact bar.
          */
         fun decide(
             line: String,
@@ -102,7 +102,7 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
             keyboardStyle: String,
         ): Status {
             val seconds = maxSeconds.takeIf { it > 0 } ?: DEFAULT_MAX_SECONDS
-            val compact = keyboardStyle == COMPACT_STYLE
+            val compact = keyboardStyle != FULL_STYLE
             return when {
                 needsKey -> Status(GROQ_KEY_MISSING, false, Fix.GROQ_KEY, seconds, editMaxChars, compact)
                 !microphone -> Status(MICROPHONE_OFF, false, Fix.MICROPHONE, seconds, editMaxChars, compact)

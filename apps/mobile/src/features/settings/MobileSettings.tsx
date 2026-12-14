@@ -25,8 +25,8 @@ const THEME_OPTIONS: SegmentedOption<Theme>[] = [
 ];
 
 const KEYBOARD_OPTIONS: SegmentedOption<KeyboardStyle>[] = [
-    { value: "full", label: "Full" },
     { value: "compact", label: "Compact" },
+    { value: "full", label: "Full" },
 ];
 
 const SESSION_OPTIONS: SelectOption<string>[] = [5, 10, 15, 30, 60].map((minutes) => ({
@@ -96,7 +96,7 @@ export function MobileSettings({
                 <SettingsGroup title="Keyboard">
                     <SettingRow
                         title="Keyboard size"
-                        description="Compact is one bar with the mic, delete, return and next keyboard, so the app you type in keeps most of the screen. Its arrow opens the full keyboard when you need it."
+                        description="Compact is one short bar: the mic to dictate and a cancel button, so the app you type in keeps most of the screen. Full adds the letter keys."
                     >
                         <Segmented
                             label="Keyboard size"

@@ -2,26 +2,36 @@
 package dev.yuyudhan.simplevoice.mobile.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardSizeTest {
     @Test
-    fun theCompactBarHoldsNextKeyboardDeleteReturnAndTheWayToTheFullKeyboard() {
+    fun theCompactBarHasNoKeyRowsInAnyLayer() {
+        for (layer in Layer.entries) {
+            assertTrue(KeyLayout.rows(KeyboardSize.COMPACT, layer).isEmpty())
+        }
+    }
+
+    @Test
+    fun theCompactBarHoldsOnlyTheKeyboardSwitchCancelAndTheMic() {
         assertEquals(
-            listOf(Key.NextKeyboard, Key.Backspace, Key.Return, Key.Expand),
-            KeyLayout.compactBar(),
+            listOf(BarItem.Button(Key.NextKeyboard), BarItem.Button(Key.Cancel), BarItem.Mic),
+            KeyLayout.bar(KeyboardSize.COMPACT),
         )
     }
 
     @Test
-    fun theFullStyleAlwaysDrawsTheFullKeyboard() {
-        assertEquals(KeyboardSize.FULL, KeyboardSize.of(compact = false, expanded = false))
-        assertEquals(KeyboardSize.FULL, KeyboardSize.of(compact = false, expanded = true))
+    fun theFullKeyboardKeepsItsRowsWithTheMicAloneInTheBar() {
+        for (layer in Layer.entries) {
+            assertEquals(KeyLayout.rows(layer), KeyLayout.rows(KeyboardSize.FULL, layer))
+        }
+        assertEquals(listOf(BarItem.Mic), KeyLayout.bar(KeyboardSize.FULL))
     }
 
     @Test
-    fun theCompactStyleDrawsTheBarUntilTheUserOpensTheFullKeyboard() {
-        assertEquals(KeyboardSize.COMPACT, KeyboardSize.of(compact = true, expanded = false))
-        assertEquals(KeyboardSize.EXPANDED, KeyboardSize.of(compact = true, expanded = true))
+    fun onlyTheFullSettingDrawsTheFullKeyboard() {
+        assertEquals(KeyboardSize.FULL, KeyboardSize.of(compact = false))
+        assertEquals(KeyboardSize.COMPACT, KeyboardSize.of(compact = true))
     }
 }

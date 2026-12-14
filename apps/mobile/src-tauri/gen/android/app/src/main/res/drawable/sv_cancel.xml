@@ -9,5 +9,5 @@
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M6,15l6,-6l6,6" />
+        android:pathData="M7,7l10,10M17,7l-10,10" />
 </vector>

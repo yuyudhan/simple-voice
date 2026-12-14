@@ -51,7 +51,12 @@ class KeyboardStatusTest {
     }
 
     @Test
-    fun anOlderCoreWithoutTheSettingKeepsTheFullKeyboard() {
-        assertEquals(false, decide(ready = true, needsKey = false, microphone = true, keyboardStyle = "").compact)
+    fun anOlderCoreWithoutTheSettingShowsTheCompactBar() {
+        assertEquals(true, decide(ready = true, needsKey = false, microphone = true, keyboardStyle = "").compact)
+    }
+
+    @Test
+    fun onlyTheFullStyleOpensTheFullKeyboard() {
+        assertEquals(false, decide(ready = true, needsKey = false, microphone = true, keyboardStyle = "full").compact)
     }
 }

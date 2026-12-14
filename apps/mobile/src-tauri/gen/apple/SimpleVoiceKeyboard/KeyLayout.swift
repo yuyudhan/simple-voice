@@ -15,22 +15,20 @@ enum Key: Equatable {
     case returnKey
     case nextKeyboard
     case switchLayer(Layer, label: String)
-    /// Opens the full keyboard from the compact bar, until the keyboard is next opened.
-    case expand
-    /// Goes back to the compact bar from a full keyboard it opened.
-    case collapse
+    /// Stops the recording and throws it away: nothing is sent or typed (MB-14).
+    case cancel
 
     var isFunction: Bool {
         switch self {
         case .text, .space: return false
-        case .shift, .backspace, .returnKey, .nextKeyboard, .switchLayer, .expand, .collapse: return true
+        case .shift, .backspace, .returnKey, .nextKeyboard, .switchLayer, .cancel: return true
         }
     }
 
     /// Share of the row's width, in letter-key units.
     var weight: CGFloat {
         switch self {
-        case .text, .expand, .collapse: return 1
+        case .text, .cancel: return 1
         case .space: return 4
         case .returnKey: return 1.8
         case .shift, .backspace: return 1.5
@@ -123,14 +121,15 @@ enum KeyLayout {
         }
     }
 
-    /// The keys beside the top bar for each size (MB-12): the compact bar keeps what a field
-    /// still needs without the letters (the same keys as Android's `KeyLayout.compactBar`), and a
-    /// full keyboard opened from it keeps the way back.
+    /// The keys after the top bar's mic, in `KeyboardSize.barItems` order (MB-14): the compact
+    /// bar's cancel and globe keys; the mic itself belongs to the top bar.
     static func barKeys(_ size: KeyboardSize) -> [Key] {
-        switch size {
-        case .full: return []
-        case .compact: return [.nextKeyboard, .backspace, .returnKey, .expand]
-        case .expanded: return [.collapse]
+        size.barItems.compactMap { item in
+            switch item {
+            case .mic: return nil
+            case .cancel: return .cancel
+            case .nextKeyboard: return .nextKeyboard
+            }
         }
     }
 
