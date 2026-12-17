@@ -17,6 +17,7 @@ pub mod meetings;
 mod packs;
 pub mod polish;
 pub mod preview;
+mod repetition;
 pub mod snippets;
 pub mod sound_alike;
 pub mod speculation;
@@ -37,6 +38,7 @@ pub use polish::{
     PolishTarget,
 };
 pub use preview::{preview, PREVIEW_MAX_CHARS};
+pub use repetition::collapse_repeats;
 pub use vocabulary::{
     whisper_prompt, Rule, Vocabulary, PACK_PROMPT_MAX_TOKENS, PROMPT_MAX_CHARS, PROMPT_MAX_TOKENS,
 };

@@ -21,6 +21,8 @@ final class IndicModels: @unchecked Sendable {
     private let step: MLModel
     private let tokenizer: Tokenizer
     private let prompt: [Int32]
+    /// Pieces that begin a word (SentencePiece's `▁` prefix), where a repetition loop is cut.
+    private let wordStarts: Set<Int32>
 
     /// Loads the models in `directory`; nothing is compiled at run time (the pack ships .mlmodelc).
     init(directory: URL, prompt: [Int32]) throws {
@@ -40,17 +42,28 @@ final class IndicModels: @unchecked Sendable {
         promptModel = try model(Self.decoderName, .decoder, function: "prompt")
         step = try model(Self.decoderName, .decoder, function: "step")
         tokenizer = try Tokenizer(vocabPath: directory.appendingPathComponent(ModelNames.Canary.vocabularyFile))
+        wordStarts = Set(tokenizer.vocabulary.compactMap { $0.value.hasPrefix("\u{2581}") ? Int32($0.key) : nil })
         self.prompt = prompt
     }
 
-    /// Transcript of 16 kHz mono samples; audio over 15 s is decoded in overlapping windows.
+    /// Transcript of 16 kHz mono samples; audio over 15 s is decoded in overlapping windows. A
+    /// window whose decode loops is decoded again in two halves (`IndicDecoding.retryWindows`).
     func transcribe(_ samples: [Float]) throws -> String {
         guard #available(macOS 15, *) else {
             throw EngineError("\(Self.decoderName) needs macOS 15 or later")
         }
         var tokens: [Int32] = []
         for window in IndicDecoding.windows(sampleCount: samples.count) {
-            let windowTokens = try decode(window: samples[window])
+            let decoded = try decode(window: samples[window])
+            var windowTokens = decoded.tokens
+            let halves = decoded.looped ? IndicDecoding.retryWindows(window) : []
+            if !halves.isEmpty {
+                Log.info("\(Self.decoderName) looped in a \(window.count) sample window; decoding its halves")
+                windowTokens = try halves.reduce(into: [Int32]()) { merged, half in
+                    merged = IndicDecoding.mergeTokenStreams(
+                        prefix: merged, suffix: try decode(window: samples[half]).tokens)
+                }
+            }
             tokens = IndicDecoding.mergeTokenStreams(prefix: tokens, suffix: windowTokens)
         }
         return IndicDecoding.cleaned(tokenizer.decode(ids: tokens.map(Int.init)))
@@ -59,7 +72,7 @@ final class IndicModels: @unchecked Sendable {
     /// One window's tokens: the encoder output fills the cross-attention cache, the prompt runs in
     /// one call, then one `step` per token, all on a fresh state.
     @available(macOS 15, *)
-    private func decode(window: ArraySlice<Float>) throws -> [Int32] {
+    private func decode(window: ArraySlice<Float>) throws -> IndicDecoding.Decode {
         let (features, featureLength) = try preprocess(window)
         let (encoded, frames) = try encode(features, featureLength)
         let state = step.makeState()
@@ -67,7 +80,8 @@ final class IndicModels: @unchecked Sendable {
             from: try MLDictionaryFeatureProvider(dictionary: ["encoder": encoded]), using: state)
         let inputs = try StepInputs(validFrames: frames, prompt: prompt)
         let first = try argmax(promptModel.prediction(from: inputs.promptProvider, using: state))
-        return try IndicDecoding.greedy(first: first, promptCount: prompt.count) { token, position in
+        return try IndicDecoding.greedy(first: first, promptCount: prompt.count, startsWord: wordStarts.contains) {
+            token, position in
             inputs.move(token: token, to: position)
             return try argmax(step.prediction(from: inputs.provider, using: state))
         }

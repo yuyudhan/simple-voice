@@ -160,6 +160,11 @@ Local models are stored under the `--models-dir` the app passes (by default
   token (about 5.4 ms on an M4). `EngineCore/IndicDecoding.swift` holds the greedy loop, the
   15 s windows with 3 s overlap and the seam merge, FluidAudio 0.17.4's `CanaryManager` rules,
   so the tokens are those of the published full-sequence decoder (checked on the fixed clips).
+  One departure: greedy decoding has no temperature fallback, so a window can loop on one
+  phrase after a pause until the cache is full and lose its remaining speech. A run of up to 32
+  tokens repeated more than 3 times back to back, spanning at least 16 tokens, stops the decode
+  with the run kept once (cut at a word start), and that window is decoded again as two halves
+  sharing 3 s.
   The load ends with one pass over a second of silence, so the first dictation does not pay Core
   ML's first-prediction setup. A pack downloaded before `DecoderKV` existed lacks it, so it no
   longer counts as downloaded (`ModelFolder.missing`) and is downloaded again.

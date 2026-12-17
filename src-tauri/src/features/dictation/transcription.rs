@@ -84,9 +84,11 @@ struct Run {
 }
 
 impl Run {
+    /// The transcript the rest of the dictation sees. Every model's result leaves the
+    /// transcription stage here, so a phrase the model looped on is kept once from this point on.
     fn heard(self, model: &str, first_model: Option<&str>, reason: Option<RetryReason>) -> Heard {
         Heard {
-            text: self.text,
+            text: sv_text::collapse_repeats(&self.text),
             language: self.language,
             ms: self.ms,
             model: model.to_owned(),
@@ -465,7 +467,7 @@ pub(super) async fn discard_audio(audio: &Audio) {
 
 #[cfg(test)]
 mod tests {
-    use sv_domain::models::{PARAKEET_TDT_V2, PARAKEET_TDT_V3, WHISPER_HINGLISH};
+    use sv_domain::models::{INDIC_HINGLISH, PARAKEET_TDT_V2, PARAKEET_TDT_V3, WHISPER_HINGLISH};
 
     use super::*;
 
@@ -620,5 +622,21 @@ mod tests {
         settings.transcription_provider = TranscriptionProvider::Groq;
         let groq = Unheard::untried(&settings, AppError::other("disk full"));
         assert_eq!(groq.model, GROQ_WHISPER);
+    }
+
+    #[test]
+    fn a_runaway_repeated_phrase_leaves_transcription_once() {
+        // A dictation the Hinglish model looped on (T8183): one phrase 19 times, then the
+        // window seam and the speech after it.
+        let looped = "aaj kal ke baad mein ".repeat(19);
+        let transcript = format!(
+            "Next is question seven eighty five Jaise ki hai {looped}aaj kal kal ke I think it is fine"
+        );
+        let run = heard(&transcript).expect("a transcript");
+        assert_eq!(
+            run.heard(INDIC_HINGLISH, None, None).text,
+            "Next is question seven eighty five Jaise ki hai aaj kal ke baad mein aaj kal kal ke \
+             I think it is fine"
+        );
     }
 }

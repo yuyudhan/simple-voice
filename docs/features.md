@@ -27,6 +27,9 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
   (Devanagari when you chose Hinglish, Roman script when you chose Hindi) is redone once on
   another downloaded model that writes the script you chose. If the model can't write one of
   your languages the way you chose (Hindi and Hinglish together, for example), it tells you.
+- **No runaway repeats.** When a speech model gets stuck repeating a phrase (it can happen
+  after a pause), the phrase is kept once before anything else sees the transcript, whichever
+  model you use. Saying a word a few times on purpose ("no no no") stays as you said it.
 - **Or choose the speech engine yourself** (the default).
     - **Parakeet** on-device models (TDT v3 multilingual, TDT v2 English, and Parakeet Flash),
       downloaded from within the app when you pick them. Parakeet TDT v3 is the default: on
