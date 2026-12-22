@@ -9,6 +9,11 @@ Release notes for each version are also on the
 
 ### Changed
 
+- Numbers you say are written as numerals: "zero point three point nine one five one" comes out as
+  0.3.9151, "twenty five tickets" as 25 tickets, "fifty percent" as 50% and "two lakh fifty
+  thousand" as 2,50,000. It works with every voice model, with or without a formatting model.
+  Small numbers in a sentence ("one of them") stay words. It is on after updating; turn it off in
+  Settings → Formatting → Write numbers as numerals.
 - The Fallback language setting is gone. Only Groq used it, to transcribe again a recording whose
   language it heard as one you don't speak; Groq now does that in the first of your languages
   that is not English (Hindi, for most people). Nothing to do after updating: your languages stay

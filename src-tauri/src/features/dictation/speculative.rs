@@ -337,13 +337,13 @@ impl Worker<'_> {
     /// Formats closed segments on `model`, one at a time, until the recording stops; a segment
     /// in flight then is left for the stop to wait for.
     async fn format_loop(&self, model: &str, stopped: watch::Receiver<()>) {
-        let style = self.settings.style;
+        let (style, numerals) = (self.settings.style, self.settings.numerals);
         while stopped.has_changed().is_ok() {
             if self.yield_to_stream().await {
                 continue;
             }
             let request = lock(self.speculator)
-                .next_request(|text| sv_text::format(text, self.vocabulary, style).text);
+                .next_request(|text| sv_text::format(text, self.vocabulary, style, numerals).text);
             let Some(request) = request else {
                 tokio::time::sleep(POLL).await;
                 continue;

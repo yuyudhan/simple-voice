@@ -94,6 +94,11 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
   personal messages, email, documents, AI prompts, code), and a style for a specific app; an
   app's own style wins over its kind's, which wins over the overall style. The style is chosen
   for the app in front when you start speaking, and History shows the one used.
+- **Numbers as numerals.** "Zero point three point nine one five one" is written 0.3.9151, "one
+  four three five" 1435, "twenty five tickets" 25 tickets, "fifty percent" 50% and "two lakh fifty
+  thousand" 2,50,000, with every voice model and with or without a formatting model. Small numbers
+  in a sentence ("one of them", "one or two things") and anything ambiguous stay words. Turn it
+  off in Settings → Formatting.
 - **Snippets.** Save text you type over and over (an address, a sign-off, a meeting link,
   several lines if you like) under a short spoken trigger such as "my address". Say the trigger
   in a dictation and the saved text is pasted in its place, exactly as saved: matching ignores

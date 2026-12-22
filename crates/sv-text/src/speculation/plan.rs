@@ -277,7 +277,7 @@ mod tests {
         }
         assert!(sentences.len() > 60);
         let vocabulary = Vocabulary::default();
-        let formatted = |text: &str| format(text, &vocabulary, Style::Formal).text;
+        let formatted = |text: &str| format(text, &vocabulary, Style::Formal, true).text;
         let whole = formatted(&sentences.join(" "));
         let segments: Vec<Formatted> = sentences
             .iter()

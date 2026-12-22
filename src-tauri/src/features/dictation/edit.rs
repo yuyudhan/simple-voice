@@ -126,7 +126,7 @@ pub(super) async fn run_edit(app: AppHandle, input: SessionInput, selection: Sel
             return fail(&app, &settings, id, unheard.error.to_string());
         }
     };
-    let instruction = sv_text::format(&heard.text, &vocabulary, settings.style);
+    let instruction = sv_text::format(&heard.text, &vocabulary, settings.style, settings.numerals);
     row.raw_text = heard.text;
     row.model = heard.model;
     row.first_model = heard.first_model;

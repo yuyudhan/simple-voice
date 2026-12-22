@@ -299,6 +299,8 @@ transcript and meetings are the only users of `Recorder::start_with`.
 // order), name(), description(). Settings.vocabularyPacks (default ["everyday", "programming"],
 // which existing installs pick up too) is stored deduplicated in ALL order; [] turns the packs
 // off. VocabularyPackInfo { id, name, description, terms } (camelCase) for the Built-in dialog.
+// Settings.numerals (default true) writes spoken numbers in digits, with or without a formatting
+// model (D-23).
 // Settings.escapeCancels (default false) registers Esc for the length of each recording so it
 // cancels it; off, Esc is never taken from the focused app.
 // Settings.muteWhileRecording (default true; replaced muteWhileDictating, migration 0014) mutes
@@ -498,7 +500,8 @@ pub fn vocabulary_pack_infos() -> Vec<VocabularyPackInfo>;       // every pack's
 // only when that tag is selected, so an English-only user gets neither. Adding a language's
 // prompt content is one table entry.
 pub struct Formatted { pub text: String, pub rule_hits: u32 } // rule_hits: rules + name fixes
-pub fn format(text: &str, vocabulary: &Vocabulary, style: Style) -> Formatted;
+pub fn format(text: &str, vocabulary: &Vocabulary, style: Style, numerals: bool) -> Formatted;
+// numerals (Settings.numerals): spoken/numerals.rs writes the numbers of prose in digits (D-23)
 // sound_alike: after the rules, capitalised runs of 1-3 words that sound like 1-3 dictionary
 // names (phonetic key, ≤ 1 edit per 4 sounds) become those names; lowercase, ordinary English
 // (bundled SCOWL 10-35 list) and already-correct words are never rewritten (D-18).

@@ -194,7 +194,7 @@ pub(crate) async fn run_session(app: AppHandle, mut input: SessionInput) {
         }
     };
 
-    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style);
+    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style, settings.numerals);
     let post_process = will_post_process(&settings, &formatted.text);
     if post_process {
         publish_phase(&app, id, DictationPhase::Formatting);
@@ -364,7 +364,7 @@ pub(crate) async fn retry(app: &AppHandle, id: i64) -> AppResult<HistoryEntry> {
         }
     };
 
-    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style);
+    let formatted = sv_text::format(&heard.text, &vocabulary, settings.style, settings.numerals);
     let polish = finish_text(&state, &settings, &vocabulary, &snippets, &formatted.text).await;
     let final_text = match polish {
         Polish::Polished(text, model, ms) => {
@@ -401,7 +401,7 @@ pub(crate) async fn test_post_processing(app: &AppHandle) -> AppResult<PostProce
     let state = app.state::<AppState>();
     let settings = state.db()?.settings().await?;
     let vocabulary = vocabulary(&state, &settings).await;
-    let formatted = sv_text::format(TEST_SAMPLE, &vocabulary, settings.style);
+    let formatted = sv_text::format(TEST_SAMPLE, &vocabulary, settings.style, settings.numerals);
     let started = Instant::now();
     let (output, model) =
         match finish_text(&state, &settings, &vocabulary, &[], &formatted.text).await {

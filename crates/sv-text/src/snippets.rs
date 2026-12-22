@@ -12,6 +12,7 @@
 use sv_domain::Snippet;
 
 use crate::formatting::Pattern;
+use crate::spoken::with_numerals;
 
 /// Appended to the formatting pass's system prompt when the transcript carries markers. Starts
 /// with the "\n- " that separates the prompt's rules.
@@ -97,8 +98,15 @@ impl Protected {
 pub fn protect(text: &str, snippets: &[Snippet]) -> Protected {
     let patterns: Vec<(Pattern, &str)> = snippets
         .iter()
-        .filter_map(|snippet| {
-            Pattern::compile(&snippet.trigger).map(|pattern| (pattern, snippet.text.as_str()))
+        .flat_map(|snippet| {
+            // The transcript may hold the numbers of a trigger as numerals.
+            let numerals = with_numerals(&snippet.trigger);
+            let numerals = (numerals != snippet.trigger).then_some(numerals);
+            [Some(snippet.trigger.clone()), numerals]
+                .into_iter()
+                .flatten()
+                .filter_map(|trigger| Pattern::compile(&trigger))
+                .map(|pattern| (pattern, snippet.text.as_str()))
         })
         .collect();
     let chars: Vec<char> = text.chars().collect();
@@ -183,6 +191,13 @@ mod tests {
             "send (221B Baker Street), thanks"
         );
         assert_eq!(protect("open the addressbook", &s).hits(), 0);
+    }
+
+    #[test]
+    fn triggers_with_numbers_match_their_numerals() {
+        let s = snippets(&[("block twenty five", "B-25, Lake Road")]);
+        assert_eq!(expand("at Block 25 now", &s), "at B-25, Lake Road now");
+        assert_eq!(expand("at block twenty five", &s), "at B-25, Lake Road");
     }
 
     #[test]

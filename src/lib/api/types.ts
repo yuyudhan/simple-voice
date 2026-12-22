@@ -46,6 +46,8 @@ export interface Settings {
     groqWhisperModel: string;
     /** Global writing style; category and app overrides win over it (app > category > global). */
     style: Style;
+    /** Write spoken numbers in digits ("zero point three" as 0.3), formatting model or not. */
+    numerals: boolean;
     /** Style per app category; a missing category uses the global `style`. */
     categoryStyles: Partial<Record<AppCategory, Style>>;
     /** Style for one app by bundle ID; wins over its category. */

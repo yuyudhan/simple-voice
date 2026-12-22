@@ -2,8 +2,9 @@
 //! Spoken forms the speech model writes out word by word, rewritten as they are typed: email
 //! addresses ("ankit at the rate sienzo dot com" → `ankit@sienzo.com`), key chords ("control
 //! alt delete" → `Ctrl+Alt+Delete`), arithmetic ("two plus two equal to four" → `2 + 2 = 4`),
-//! technical units ("five hundred milliseconds" → `500 ms`) and file names ("package dot json"
-//! → `package.json`).
+//! technical units ("five hundred milliseconds" → `500 ms`), file names ("package dot json" →
+//! `package.json`) and, unless the user turned them off, the numbers of prose ("zero point three"
+//! → `0.3`).
 //!
 //! The pass runs inside the deterministic formatter, after the dictionary rules and names and
 //! before capitalisation, so it works with formatting off and costs microseconds. Each rule
@@ -16,13 +17,14 @@ mod chord;
 mod email;
 mod files;
 mod numbers;
+mod numerals;
 
 use crate::vocabulary::Vocabulary;
 
 pub(crate) use email::is_address;
 
-/// Rewrites every spoken form in `text`.
-pub(crate) fn rewrite(text: &str, vocabulary: &Vocabulary) -> String {
+/// Rewrites every spoken form in `text`; the numbers of prose only with `numerals`.
+pub(crate) fn rewrite(text: &str, vocabulary: &Vocabulary, numerals: bool) -> String {
     let mut text = text.to_owned();
     let edits = email::edits(&text, vocabulary);
     apply(&mut text, edits);
@@ -30,11 +32,20 @@ pub(crate) fn rewrite(text: &str, vocabulary: &Vocabulary) -> String {
     apply(&mut text, edits);
     let edits = files::edits(&text);
     apply(&mut text, edits);
+    // Before sums and units, which read digits as well as words: "two point five gigabytes".
+    if numerals {
+        text = with_numerals(&text);
+    }
     let edits = arithmetic::edits(&text);
     apply(&mut text, edits);
     let edits = numbers::unit_edits(&text);
     apply(&mut text, edits);
     text
+}
+
+/// `text` with the numbers of prose as numerals, whatever its other spoken forms.
+pub(crate) fn with_numerals(text: &str) -> String {
+    splice(text, numerals::edits(text))
 }
 
 fn apply(text: &mut String, edits: Vec<Edit>) {
@@ -134,7 +145,7 @@ mod tests {
     use super::*;
 
     fn spoken(text: &str) -> String {
-        rewrite(text, &Vocabulary::default())
+        rewrite(text, &Vocabulary::default(), true)
     }
 
     #[test]
@@ -172,13 +183,33 @@ mod tests {
         for text in [
             "Let's meet at the office at five.",
             "I have control over all of it.",
-            "We are at the rate of five percent growth.",
             "Option a is better than option b.",
             "Shift the meeting to Monday.",
             "Two people joined, one left.",
             "I'm at home and dot my i's.",
         ] {
             assert_eq!(spoken(text), text, "{text}");
+        }
+    }
+
+    #[test]
+    fn numerals_feed_sums_and_units() {
+        assert_eq!(spoken("two point five gigabytes"), "2.5 GB");
+        assert_eq!(spoken("Twenty five plus two point five."), "25 + 2.5");
+        assert_eq!(
+            spoken("We are at the rate of five percent growth."),
+            "We are at the rate of 5% growth."
+        );
+    }
+
+    #[test]
+    fn numerals_can_be_off() {
+        for text in [
+            "zero point three point nine one five one",
+            "We are at the rate of five percent growth.",
+            "twenty five tickets",
+        ] {
+            assert_eq!(rewrite(text, &Vocabulary::default(), false), text);
         }
     }
 }

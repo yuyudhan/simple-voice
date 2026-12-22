@@ -32,7 +32,7 @@ fn run(mode: &str, path: &str) -> io::Result<()> {
         }
         _ => {
             for line in io::stdin().lock().lines() {
-                let formatted = sv_text::format(&line?, &vocabulary, Style::Formal);
+                let formatted = sv_text::format(&line?, &vocabulary, Style::Formal, true);
                 writeln!(out, "{}", formatted.text)?;
             }
         }

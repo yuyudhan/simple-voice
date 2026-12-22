@@ -83,7 +83,7 @@ impl Setup {
     }
 
     pub(crate) fn format(&self, text: &str) -> String {
-        sv_text::format(text, &self.vocabulary, self.style).text
+        sv_text::format(text, &self.vocabulary, self.style, true).text
     }
 
     /// The segment prompt; with no context it is exactly the whole-text pass's prompt.

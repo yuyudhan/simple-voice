@@ -483,6 +483,7 @@ mod tests {
             "i use simplevoice for a simple voice memo",
             &vocab,
             Style::Formal,
+            true,
         );
         assert_eq!(out.text, "I use SimpleVoice for a simple voice memo");
     }
@@ -496,6 +497,7 @@ mod tests {
             "deploy the node js app from github with powershell",
             &vocab,
             Style::Formal,
+            true,
         );
         assert_eq!(
             out.text,
@@ -527,7 +529,7 @@ mod tests {
         let packs = [VocabularyPack::Programming, VocabularyPack::Web];
         let vocab = Vocabulary::new(&[word("Github"), rule("node js", "Node")], &packs);
         assert!(!vocab.terms.iter().any(|term| term == "GitHub"));
-        let out = format("push node js code to github", &vocab, Style::Formal);
+        let out = format("push node js code to github", &vocab, Style::Formal, true);
         assert_eq!(out.text, "Push Node code to github");
     }
 
@@ -538,6 +540,7 @@ mod tests {
             "see example.net and the spring boot docs",
             &vocab,
             Style::Formal,
+            true,
         );
         assert_eq!(out.text, "See example.net and the spring boot docs");
     }
