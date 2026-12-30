@@ -145,8 +145,8 @@ Local models are stored under the `--models-dir` the app passes (by default
   not be used. Cargo fetches the whole repository, about 2 GB because it holds every model, on the
   first build. `engine/build.sh` hides every symbol of the library but `tinyasr_*` and `tinylid_*`:
   FluidAudio's prebuilt NemoTextProcessing carries its own Rust runtime, and Swift's native build
-  system (Xcode 26) fails to link two. A pack hears exactly one language per recording: a pinned `language` is used as is,
-  else the bundled `tinylid` picks among `languages`; when no pack knows any of them the request
+  system (Xcode 26) fails to link two. A pack hears exactly one language per recording: a pinned
+  `language` is used as is, else the bundled `tinylid` picks among `languages`; when no pack knows any of them the request
   fails and names the ones that work. `vocabulary` biases its decoder directly. It can return
   nothing for clear speech that begins with the recording, so an empty result is decoded again
   behind 0.3 s and then 0.5 s of silence. Both packs loaded take about 270 MB, up to 510 MB while
