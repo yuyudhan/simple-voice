@@ -31,7 +31,7 @@ if [ "$identity" = "-" ]; then
     exit 1
 fi
 # Without -v: the self-signed certificate is untrusted, which codesign accepts.
-if ! security find-identity -p codesigning | grep -Fq "\"${identity}\""; then
+if ! grep -Fq "\"${identity}\"" < <(security find-identity -p codesigning); then
     echo "build: no \"${identity}\" signing identity in the keychain;" \
         "run scripts/release/signing-identity.sh create or restore" >&2
     exit 1

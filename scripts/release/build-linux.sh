@@ -82,7 +82,7 @@ desktop=$(find "${check}/usr/share/applications" -name '*.desktop' -print -quit)
     exit 1
 }
 cp "$desktop" "${tree}/share/applications/simple-voice.desktop"
-cp -r "${check}/usr/share/icons/hicolor" "${tree}/share/icons/"
+cp -R "${check}/usr/share/icons/hicolor" "${tree}/share/icons/"
 tar -czf "${assets}/${tarball}" -C "${check}/tarball" --owner=0 --group=0 simple-voice
 (cd "$assets" && sha256sum "$tarball" >"${tarball}.sha256")
 echo "build-linux: ${assets}/${tarball} ($(cut -d' ' -f1 "${assets}/${tarball}.sha256"))"
