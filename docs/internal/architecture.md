@@ -252,10 +252,10 @@ exports need `#[no_mangle]`; it still contains no `unsafe` block, function or im
 
 | Crate                | Path                 | Depends on             | Owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------- | -------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `simple-voice` (app) | `src-tauri/`         | all below              | Tauri wiring. `src/features/<feature>/` vertical slices (`dictation/` with `coordinator.rs`, `pipeline.rs`, `transcription.rs`, `context.rs`, `live.rs`, `speculative.rs`, `draft_file.rs`, `edit.rs`, `learning.rs`, `delivery.rs`; `history/`, `dictionary/`, `snippets/`, `meetings/` with `recording.rs`, `processing.rs`, `assistant.rs`, `jobs.rs` (one cancellable job per meeting); `insights/`, `settings/`, `models/` with `catalog.rs`, `smart_select.rs`; `permissions/`, `updates/` with `releases.rs`, `install.rs`, `restart.rs`), each holding that feature's commands and logic, plus `features/llm.rs` (the one on-device language-model request every slice uses); `src/platform/` (`shortcuts.rs`, `overlay.rs`, `tray.rs`, `windows.rs`, `engine_process.rs`, `dock.rs`, `login_item.rs`, `output_mute/` (the `OutputControl` trait: mute the default output, unmute that device; the engine helper implements it on macOS and Linux, `Unsupported` elsewhere; `session.rs` unmutes exactly what a recording muted, with the crash marker)); `src/events.rs` (event names + emit helpers); `src/state.rs`; `src/lib.rs`. Owns the only HTTP client (`reqwest`), used solely for the `updates` slice's latest-release check |
-| `simple-voice-mobile` (app) | `apps/mobile/src-tauri/` | `sv-mobile`, `sv-storage`, `sv-text`, `sv-cloud`, `sv-domain`, `tauri-plugin-sv-native`, `sv-ffi` (Android only) | Tauri mobile wiring: `src/features/<feature>/` (`history/`, `dictionary/`, `insights/`, `settings/`, `session/` for the iPhone bridge), `src/events.rs`, `src/state.rs`, `src/lib.rs` (`mobile_entry_point`) |
+| `simple-voice` (app) | `src-tauri/`         | all below              | Tauri wiring. `src/features/<feature>/` vertical slices (`dictation/` with `coordinator.rs`, `pipeline.rs`, `transcription.rs`, `context.rs`, `live.rs`, `speculative.rs`, `draft_file.rs`, `edit.rs`, `learning.rs`, `delivery.rs`; `history/`, `dictionary/`, `snippets/`, `meetings/` with `recording.rs`, `processing.rs`, `assistant.rs`, `jobs.rs` (one cancellable job per meeting); `insights/`, `settings/`, `models/` with `smart_select.rs`; `permissions/`, `updates/` with `releases.rs`, `install.rs`, `restart.rs`), each holding that feature's commands and logic, plus `features/llm.rs` (the one on-device language-model request every slice uses); `src/platform/` (`shortcuts.rs`, `overlay.rs`, `tray.rs`, `windows.rs`, `engine_process.rs`, `dock.rs`, `login_item.rs`, `output_mute/` (the `OutputControl` trait: mute the default output, unmute that device; the engine helper implements it on macOS and Linux, `Unsupported` elsewhere; `session.rs` unmutes exactly what a recording muted, with the crash marker)); `src/events.rs` (event names + emit helpers); `src/state.rs`; `src/lib.rs`. Owns the only HTTP client (`reqwest`), used solely for the `updates` slice's latest-release check |
+| `simple-voice-mobile` (app) | `apps/mobile/src-tauri/` | `sv-mobile`, `sv-storage`, `sv-text`, `sv-cloud`, `sv-domain`, `tauri-plugin-sv-native`, `sv-ffi` (Android only) | Tauri mobile wiring: `src/features/<feature>/` (`history/`, `dictionary/`, `insights/`, `settings/`, `models/` for the voice model picker, `session/` for the iPhone bridge), `src/events.rs`, `src/state.rs`, `src/lib.rs` (`mobile_entry_point`) |
 | `sv-ffi` | `crates/sv-ffi/` | `sv-mobile`, `sv-storage`, `sv-domain` | JNI exports for the Android keyboard (`keyboard.rs`), its process-wide runtime, database and HTTPS client (`core.rs`); answers are JSON |
-| `sv-mobile` | `crates/sv-mobile/` | `sv-storage`, `sv-text`, `sv-cloud`, `sv-domain` | The phone dictation pipeline: `pipeline.rs` (`dictate`, `retry`), `edit.rs` (`edit`: edit mode, a selection rewritten by a spoken instruction), `local.rs` (`dictate_local`, an Apple Speech transcript), `status.rs` (keyboard status line for a `Reach`), `http.rs` (HTTPS client with Mozilla's roots) |
+| `sv-mobile` | `crates/sv-mobile/` | `sv-storage`, `sv-text`, `sv-cloud`, `sv-domain` | The phone dictation pipeline: `pipeline.rs` (`dictate`, `retry`), `edit.rs` (`edit`: edit mode, a selection rewritten by a spoken instruction), `voice.rs` (which voice runs: Groq or a phone model; the `PhoneSpeech` trait the app implements), `status.rs` (keyboard status line), `http.rs` (HTTPS client with Mozilla's roots) |
 | `sv-storage`         | `crates/sv-storage/` | `sv-domain`            | `paths.rs`, `db.rs` (open, backup, migrate, relocate), `settings/` (`mod.rs`: rows and validation; `patch.rs`: applying a `SettingsPatch`), `history.rs`, `dictionary.rs`, `snippets.rs`, `meetings/` (`mod.rs`: meeting rows, detail, status, recovery; `transcript.rs`: transcript, corrections, summary, chat, translations), `insights.rs`, `model_insights.rs`, `migrations/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `sv-text`            | `crates/sv-text/`    | `sv-domain`            | `vocabulary.rs`, `tokens.rs` (Whisper prompt token estimate), `packs/` (product name and built-in vocabulary packs, one file per pack), `formatting.rs`, `hesitation.rs`, `polish.rs` (prompt, guards, timeout), `speculation/` (formatting while speaking: settled words and segments, reuse plan and join, segment prompt and seam guards), `edit.rs` (edit-mode prompt, checks, timeout), `learning.rs`, `language_prompts.rs` (Whisper leads and few-shot shots per language tag), `snippets.rs` (trigger expansion and marker protection), `context.rs` (focused-field and IDE spelling hints), `meetings/` (`windows.rs` audio windows, `speakers.rs` speaker assignment and timestamps, `summary.rs` and `chat.rs` prompts and parsers, `export.rs`; `mod.rs` translation batching), all re-exported as `sv_text::meetings::*`, `preview.rs` (the pill's one-line text preview) — pure, no I/O                                                                                                                                                                                   |
 | `sv-audio`           | `crates/sv-audio/`   | `sv-domain`            | `devices.rs`, `capture.rs` (cpal → 16 kHz mono i16 + level, optionally streamed chunk by chunk to a sink), `resample.rs`, `level.rs` (a finished dictation's level check and automatic gain, D-22), `wav.rs` (encode/decode, streaming `WavWriter`, header-only length, range copy, two-file mix), `cues.rs` (4 synthesized themes, rodio)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -326,7 +326,8 @@ transcript and meetings are the only users of `Recorder::start_with`.
 // runs), DOWNLOADABLE_MODELS (those plus LOCAL_LLM and DIARIZER: what download_model /
 // delete_model accept). model_name(id) also names "groq" ("Groq") and the removed "custom"
 // ("Custom endpoint (removed)") for history. ModelKind = Transcription | PostProcessing (any
-// language model) | Diarization; ModelProvider = Parakeet | Apple | Whisper | Llm | Diarizer;
+// language model) | Diarization; ModelProvider = Parakeet | Apple | Whisper | Groq (listed by the
+// phone app only) | Llm | Diarizer;
 // ModelStatus = Ready | NotDownloaded | Downloading | Unsupported. ModelInfo adds license and
 // source (Option<String>, None for models built into macOS) and streaming (bool: the helper
 // accepts it for stream_start).
@@ -1270,11 +1271,20 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   (copies the result: status `not_pasted`), `copy_text` (clipboard plugin), `list_dictionary`,
   `add_dictionary_entry`, `update_dictionary_entry`, `delete_dictionary_entry`,
   `import_vocabulary`, `export_vocabulary`, `list_vocabulary_packs`, `get_insights`,
-  `get_model_insights`. Events: `settings-changed`,
-  `history-changed`. The keyboard writes history outside Tauri, so the shell reloads the open
+  `get_model_insights`, `list_models`, `download_model`, `delete_model` (below). Events:
+  `settings-changed`, `history-changed`, `model-progress`, `models-changed`. The keyboard writes history outside Tauri, so the shell reloads the open
   tab whenever the app comes back to the foreground.
-- **Keyboard setup.** `apps/mobile/src/features/setup/`: `setupSteps` lists the steps in order (Groq
-  key, keyboard added, Full Access (iPhone) or current keyboard (Android), microphone) with their
+- **Voice models** (MB-4, iPhone). `Settings::phone_model` (`""` until chosen, `groq-whisper`, or
+  one of `models::PHONE_VOICE_MODELS`) picks what transcribes; `sv_mobile::voice` turns it, the
+  saved Groq key and what the phone says is ready into the voice a dictation runs, or the reason
+  none can. `list_models` (`features/models/`) answers Groq first, then `PHONE_VOICE_MODELS` from
+  the shared `sv_domain::catalog` with the phone's live status, in the desktop's `ModelInfo`, so
+  `VoicePicker` (`apps/mobile/src/features/voice/`) shows the desktop's model rows. The phone
+  answers through the plugin (`src/speech.rs`; Swift `SpeechCommands.swift`, `SpeechModels.swift`):
+  `speechReach`, `modelStatus`, `downloadModel`, `deleteModel`, `transcribe`. `voice_status` is the
+  keyboard's status, which the setup step reads. On Android the list holds Groq alone.
+- **Keyboard setup.** `apps/mobile/src/features/setup/`: `setupSteps` lists the steps in order (voice
+  model (iPhone) or Groq key (Android), keyboard added, Full Access (iPhone) or current keyboard (Android), microphone) with their
   copy, live state and action; `useKeyboardSetup` reads the phone's status (again after each
   action, on each return to the app, and every 1.5 s while a step is left, since Android's
   keyboard picker is a dialog the WebView gets no event from) and runs keyboard requests. Two
@@ -1300,8 +1310,9 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
 - **Storage.** `Db::open_at(app_data_dir)`: one database per phone in the app's private storage,
   with the same schema and migrations as the desktop app. The Groq key is a `sv_storage::secrets`
   file in the same directory (`Db::secret`), as on the desktop (S-8); the storage is private to the app.
-- **Pipeline (`sv-mobile`).** `dictate(db, http, Recording)` reads the keyboard's WAV, transcribes
-  it with Groq Whisper (`groqWhisperModel`, dictionary and vocabulary-pack prompt, languages,
+- **Pipeline (`sv-mobile`).** `dictate(db, http, phone, Recording)` asks `voice::choose` what runs. A
+  model on the phone (`phone: impl PhoneSpeech`) gets the WAV's path, and its text only the rules:
+  nothing reaches Groq. Else it reads the keyboard's WAV, transcribes it with Groq Whisper (`groqWhisperModel`, dictionary and vocabulary-pack prompt, languages,
   fallback), applies `sv_text::format` with the style `Settings::style_for` picks for the app typed
   into, runs the Groq formatting pass unless post-processing is Off (a phone has no on-device
   formatter, so every other choice means Groq; history names it `groq:<model>`), saves a history row and deletes the WAV. It answers `Text { id, text, unformatted }`
@@ -1396,14 +1407,14 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       `endsAt` is ahead and the 5-second heartbeat `aliveAt` is under 15 s old. A `text` reply not
       acknowledged within 2 s goes to the clipboard and the row is marked not pasted (D-15).
     - _Swift ↔ Rust_ (`tauri-plugin-sv-native`): Rust registers the Swift plugin and hands it a
-      Rust-side `Channel` (`listen`); Swift sends `status {online, onDeviceSpeech}`,
-      `dictate {wavPath, durationMs}`, `local {…, text, language, transcribeMs}`,
+      Rust-side `Channel` (`listen`); Swift sends `status`, `dictate {wavPath, durationMs}`,
       `retry {historyId}`, `notInserted {historyId}`; the app (`features/session/`) answers each
       with `reply {id, body}` (a `Dictation`, or the status plus `sessionMinutes`) and calls
       `refresh` after a settings or Groq key change. The plugin does nothing on Android.
-    - _Offline_: with `appleSpeechOffline` on and Apple Speech's model installed (iOS 26+,
-      `SpeechAnalyzer`; downloaded while online), the status reads "Apple Speech · offline" and the
-      recording is transcribed on the phone, then gets the rules only (`sv_mobile::dictate_local`).
+    - _Apple Speech_ (`AppleSpeech.swift`, `SpeechAnalyzer`, iOS 26+): iOS installs and keeps its
+      files. The phone fetches them by itself while online when Apple Speech may run next: chosen,
+      nothing chosen yet, or standing in for Groq offline (`appleSpeechOffline`). The simulator has
+      no Apple Speech.
     - _Live Activity_: "Simple Voice · ready · m:ss left" or "Recording · model · m:ss"; Stop is an
       `EndSessionIntent` (`LiveActivityIntent`, compiled into the app and the widget) that posts
       `endSession`.

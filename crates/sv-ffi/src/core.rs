@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde::Serialize;
-use sv_domain::{AppError, AppResult, KeyboardStyle};
-use sv_mobile::{Delivery, Dictation, EditRequest, KeyboardStatus, Recording};
+use sv_domain::{AppError, AppResult, KeyboardStyle, Settings};
+use sv_mobile::{
+    Delivery, Dictation, EditRequest, KeyboardStatus, PhoneRequest, PhoneSpeech, PhoneTranscript,
+    Reach, Recording,
+};
 use sv_storage::Db;
 use tokio::runtime::Runtime;
 
@@ -17,6 +20,28 @@ struct Core {
     runtime: Runtime,
     db: Db,
     http: reqwest::Client,
+}
+
+/// The Android keyboard has no speech model on the phone: every dictation goes to Groq. The
+/// keyboard checks the connection before it records.
+struct NoPhoneModels {
+    online: bool,
+}
+
+impl PhoneSpeech for NoPhoneModels {
+    async fn reach(&self, _: &Settings) -> Reach {
+        Reach {
+            online: self.online,
+            ..Reach::default()
+        }
+    }
+
+    async fn transcribe(&self, request: PhoneRequest<'_>) -> AppResult<PhoneTranscript> {
+        Err(AppError::invalid(format!(
+            "{} does not run on Android",
+            request.model
+        )))
+    }
 }
 
 static CORE: OnceLock<Core> = OnceLock::new();
@@ -46,10 +71,7 @@ pub(crate) fn status(online: bool) -> String {
     match CORE.get() {
         Some(core) => json(&core.runtime.block_on(sv_mobile::keyboard_status(
             &core.db,
-            sv_mobile::Reach {
-                online,
-                on_device_speech: false,
-            },
+            &NoPhoneModels { online },
         ))),
         None => json(&KeyboardStatus {
             line: STARTING.to_owned(),
@@ -79,11 +101,12 @@ pub(crate) fn dictate(
         app_name,
         app_id,
     };
-    json(
-        &core
-            .runtime
-            .block_on(sv_mobile::dictate(&core.db, &core.http, recording)),
-    )
+    json(&core.runtime.block_on(sv_mobile::dictate(
+        &core.db,
+        &core.http,
+        &NoPhoneModels { online: true },
+        recording,
+    )))
 }
 
 /// Retries a failed dictation for the cursor; the answer has the same shape as a dictation.
@@ -94,6 +117,7 @@ pub(crate) fn retry(id: i64) -> String {
     let retried = core.runtime.block_on(sv_mobile::retry(
         &core.db,
         &core.http,
+        &NoPhoneModels { online: true },
         id,
         Delivery::Inserted,
     ));

@@ -13,7 +13,7 @@ use sv_domain::models::{model_name, WHISPER_TURBO};
 use sv_domain::text_stats::word_count;
 use sv_domain::{AppError, AppResult, RetryReason, SmartSelectPlan, TranscriptQuality};
 
-use super::catalog::{CatalogEntry, Coverage, CATALOG};
+use sv_domain::catalog::{CatalogEntry, Coverage, CATALOG};
 
 /// A Whisper result whose token-weighted log probability is below this is unsure.
 pub(crate) const WHISPER_LOGPROB_FLOOR: f32 = -1.0;

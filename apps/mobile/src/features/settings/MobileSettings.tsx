@@ -17,6 +17,7 @@ import {
 import "../../../../../src/features/settings/models/models.css";
 import { KeyboardSetupGroup } from "../setup/KeyboardSetupGroup";
 import type { KeyboardRequest } from "../setup/setupApi";
+import { GROQ, useActiveVoice, VoicePicker } from "../voice/VoicePicker";
 
 const THEME_OPTIONS: SegmentedOption<Theme>[] = [
     { value: "system", label: "System", icon: <Monitor /> },
@@ -34,7 +35,7 @@ const SESSION_OPTIONS: SelectOption<string>[] = [5, 10, 15, 30, 60].map((minutes
     label: `${String(minutes)} minutes`,
 }));
 
-/** Only the iPhone keyboard needs a session and can transcribe offline. */
+/** Only the iPhone runs voice models itself, and only its keyboard needs a session. */
 const IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 /** Keyboard setup, Style (shared with the desktop app), the Groq key, keyboard size and appearance. */
@@ -49,33 +50,44 @@ export function MobileSettings({
 }) {
     const { settings, update } = useSettings();
     const groq = useGroqKey();
+    const voice = useActiveVoice(groq);
     return (
         <>
             <KeyboardSetupGroup request={request} onRequest={onRequest} onOpenGuide={onOpenGuide} />
-            <StylePage />
             <div className="svm-settings__group" id="svm-voice">
                 <SettingsGroup title="Voice">
-                    <SettingRow
-                        title="Groq"
-                        description="The Simple Voice keyboard sends what you say to Groq to transcribe and format it. One key does both."
-                    />
-                    <div className="sv-models-section__key">
-                        <GroqKeyField groq={groq} />
-                    </div>
+                    {!IS_IPHONE && (
+                        <>
+                            <SettingRow
+                                title="Groq"
+                                description="The Simple Voice keyboard sends what you say to Groq to transcribe and format it. One key does both."
+                            />
+                            <div className="sv-models-section__key">
+                                <GroqKeyField groq={groq} />
+                            </div>
+                        </>
+                    )}
                     {IS_IPHONE && (
                         <>
                             <SettingRow
-                                title="Apple Speech when offline"
-                                description="Without internet, transcribe on this iPhone. Text gets the rules only, no AI formatting."
-                            >
-                                <Toggle
-                                    label="Apple Speech when offline"
-                                    checked={settings.appleSpeechOffline}
-                                    onChange={(appleSpeechOffline) => {
-                                        void update({ appleSpeechOffline });
-                                    }}
-                                />
-                            </SettingRow>
+                                title="Voice model"
+                                description="Models on this iPhone work without internet or a key, and nothing you say leaves it. Groq also formats the text with AI."
+                            />
+                            <VoicePicker groq={groq} />
+                            {voice === GROQ && (
+                                <SettingRow
+                                    title="Apple Speech when offline"
+                                    description="Without internet, transcribe on this iPhone. Text gets the rules only, no AI formatting."
+                                >
+                                    <Toggle
+                                        label="Apple Speech when offline"
+                                        checked={settings.appleSpeechOffline}
+                                        onChange={(appleSpeechOffline) => {
+                                            void update({ appleSpeechOffline });
+                                        }}
+                                    />
+                                </SettingRow>
+                            )}
                             <SettingRow
                                 title="Session length"
                                 description="The keyboard can't use the microphone, so Simple Voice keeps it ready this long after your last dictation."
@@ -92,6 +104,7 @@ export function MobileSettings({
                     )}
                 </SettingsGroup>
             </div>
+            <StylePage />
             <div className="svm-settings__group">
                 <SettingsGroup title="Keyboard">
                     <SettingRow

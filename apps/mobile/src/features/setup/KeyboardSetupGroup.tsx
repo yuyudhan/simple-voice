@@ -5,19 +5,20 @@ import { KeyboardCheckField } from "./KeyboardCheckField";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
 import { setupSteps } from "./setupSteps";
 import { useKeyboardSetup } from "./useKeyboardSetup";
+import { useVoiceReady } from "../voice/useVoiceReady";
 
-function scrollToKey() {
+function scrollToVoice() {
     document.getElementById("svm-voice")?.scrollIntoView({ behavior: "smooth" });
 }
 
-/** The checklist is the microphone step itself; only the key lives elsewhere on the page. */
+/** The checklist is the microphone step itself; only the voice lives elsewhere on the page. */
 function showStep(step: KeyboardStep) {
-    if (step === "groqKey") scrollToKey();
+    if (step === "groqKey") scrollToVoice();
 }
 
 /**
  * Setting up the keyboard without leaving the app: each step shows whether the phone reports it
- * done, with a button that opens the right settings page (the Groq key scrolls to its field in
+ * done, with a button that opens the right settings page (the voice scrolls to its place in
  * Voice). The last row opens the first-launch guide again.
  */
 export function KeyboardSetupGroup({
@@ -30,12 +31,13 @@ export function KeyboardSetupGroup({
     onOpenGuide: () => void;
 }) {
     const groq = useGroqKey();
+    const voiceReady = useVoiceReady(groq.saved === true);
     const { setup, busy, run } = useKeyboardSetup(request, onRequest, showStep);
 
     // Not on a phone, or the phone did not answer: there is nothing to show.
     if (!setup) return null;
 
-    const steps = setupSteps(setup, groq.saved === true);
+    const steps = setupSteps(setup, voiceReady);
     const next = steps.find((step) => !step.done);
 
     return (
@@ -71,10 +73,10 @@ export function KeyboardSetupGroup({
                                     disabled={action?.disabled}
                                     onClick={() => {
                                         if (action) run(action.run);
-                                        else scrollToKey();
+                                        else scrollToVoice();
                                     }}
                                 >
-                                    {action ? action.label : "Go to key"}
+                                    {action ? action.label : "Set up"}
                                 </Button>
                             )}
                         </SettingRow>

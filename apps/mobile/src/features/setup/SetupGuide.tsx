@@ -1,5 +1,5 @@
 // FilePath: apps/mobile/src/features/setup/SetupGuide.tsx
-// First-launch guide: a welcome, then the setup steps one at a time (Groq key, keyboard, Full
+// First-launch guide: a welcome, then the setup steps one at a time (voice model or Groq key, keyboard, Full
 // Access or current keyboard, microphone), each with its live state and a skip. Finishing or
 // skipping saves `onboardingComplete`, so it shows once; Settings opens it again. The look is
 // the desktop onboarding's (Signal), with its footer.
@@ -17,11 +17,14 @@ import { KeyboardCheckField } from "./KeyboardCheckField";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
 import { setupSteps, type SetupStep, type SetupStepId } from "./setupSteps";
 import { useKeyboardSetup } from "./useKeyboardSetup";
+import { VoicePicker } from "../voice/VoicePicker";
+import { useVoiceReady } from "../voice/useVoiceReady";
 
 type Screen = "welcome" | SetupStepId;
 
 const LABEL: Record<Screen, string> = {
     welcome: "Welcome",
+    voice: "Voice model",
     groqKey: "Groq key",
     keyboard: "Keyboard",
     fullAccess: "Full Access",
@@ -30,6 +33,7 @@ const LABEL: Record<Screen, string> = {
 };
 
 const SKIP_WARNING: Record<SetupStepId, string> = {
+    voice: "Without a voice model the keyboard types, but it can't dictate.",
     groqKey: "Without a Groq key the keyboard types, but it can't dictate.",
     keyboard: "Without the keyboard there is nowhere to dictate.",
     fullAccess: "Without Full Access the keyboard can't reach the app to record you.",
@@ -76,6 +80,7 @@ function StepBody({ step, busy, run, groq }: StepProps) {
                         </Button>
                     )}
                 </div>
+                {step.id === "voice" && <VoicePicker groq={groq} />}
                 {step.id === "groqKey" && (
                     <div className="sv-onb__panel-foot">
                         <GroqKeyField groq={groq} />
@@ -107,6 +112,7 @@ export function SetupGuide({
 }) {
     const { update } = useSettings();
     const groq = useGroqKey();
+    const voiceReady = useVoiceReady(groq.saved === true);
     const [screen, setScreen] = useState<Screen>("welcome");
     const [saving, setSaving] = useState(false);
     // A keyboard request arriving now jumps to its step; the hook runs the request itself.
@@ -115,7 +121,7 @@ export function SetupGuide({
     }, []);
     const { setup, busy, run } = useKeyboardSetup(request, onRequest, showStep);
 
-    const steps = setupSteps(setup, groq.saved === true);
+    const steps = setupSteps(setup, voiceReady);
     const screens: Screen[] = ["welcome", ...steps.map((step) => step.id)];
     // A step can drop out of the list while the phone's answer is pending; start over then.
     const index = Math.max(0, screens.indexOf(screen));

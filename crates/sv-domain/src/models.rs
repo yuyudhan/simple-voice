@@ -79,6 +79,9 @@ pub const LOCAL_TRANSCRIPTION_MODELS: &[&str] = &[
     INDIC_HINGLISH,
 ];
 
+/// Voice models the phone app offers to run on the phone, in the order it lists them.
+pub const PHONE_VOICE_MODELS: &[&str] = &[APPLE_SPEECH];
+
 /// The Parakeet TDT models, which check their transcript against the Dictionary's names when
 /// the dictionary booster (`PARAKEET_VOCABULARY`) is downloaded.
 pub fn boosts_dictionary(model: &str) -> bool {
@@ -159,6 +162,8 @@ pub enum ModelProvider {
     Canary,
     Apple,
     Whisper,
+    /// Groq's servers; only the phone app lists it beside the on-device models.
+    Groq,
     /// The downloadable local language model.
     Llm,
     /// The speaker diarization model.

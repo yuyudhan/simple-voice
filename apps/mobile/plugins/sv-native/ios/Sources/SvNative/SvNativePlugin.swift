@@ -22,7 +22,8 @@ struct ReplyArgs: Decodable {
 }
 
 final class SvNativePlugin: Plugin {
-    private var session: SessionController?
+    private(set) var session: SessionController?
+    let speech = SpeechModels()
 
     @objc func listen(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ListenArgs.self)
@@ -138,9 +139,8 @@ final class RustCore {
 
 /// What Swift asks Rust; mirrors `NativeRequest` in the plugin's Rust code.
 enum NativeAsk {
-    case status(online: Bool, onDeviceSpeech: Bool)
+    case status
     case dictate(wavPath: String, durationMs: Int64)
-    case local(wavPath: String, durationMs: Int64, text: String, language: String?, transcribeMs: Int64)
     case retry(historyId: Int64)
     case notInserted(historyId: Int64)
 }
@@ -150,28 +150,19 @@ private struct Envelope: Encodable {
     let request: NativeAsk
 
     enum Key: String, CodingKey {
-        case id, kind, online, onDeviceSpeech, wavPath, durationMs, text, language, transcribeMs, historyId
+        case id, kind, wavPath, durationMs, historyId
     }
 
     func encode(to encoder: Encoder) throws {
         var out = encoder.container(keyedBy: Key.self)
         try out.encode(id, forKey: .id)
         switch request {
-        case let .status(online, onDeviceSpeech):
+        case .status:
             try out.encode("status", forKey: .kind)
-            try out.encode(online, forKey: .online)
-            try out.encode(onDeviceSpeech, forKey: .onDeviceSpeech)
         case let .dictate(wavPath, durationMs):
             try out.encode("dictate", forKey: .kind)
             try out.encode(wavPath, forKey: .wavPath)
             try out.encode(durationMs, forKey: .durationMs)
-        case let .local(wavPath, durationMs, text, language, transcribeMs):
-            try out.encode("local", forKey: .kind)
-            try out.encode(wavPath, forKey: .wavPath)
-            try out.encode(durationMs, forKey: .durationMs)
-            try out.encode(text, forKey: .text)
-            try out.encode(language, forKey: .language)
-            try out.encode(transcribeMs, forKey: .transcribeMs)
         case let .retry(historyId):
             try out.encode("retry", forKey: .kind)
             try out.encode(historyId, forKey: .historyId)

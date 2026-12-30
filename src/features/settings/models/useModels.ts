@@ -45,7 +45,8 @@ export interface ModelsState {
     cancelPendingUse: () => void;
 }
 
-export function useModels(): ModelsState {
+/** `patchFor` names the setting a choice is saved in; the phone app has its own. */
+export function useModels(patchFor = choicePatch): ModelsState {
     const { update } = useSettings();
     const [models, setModels] = useState<ModelInfo[] | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -133,7 +134,7 @@ export function useModels(): ModelsState {
 
     const use = useCallback(
         async (model: ModelInfo) => {
-            const patch = choicePatch(model);
+            const patch = patchFor(model);
             if (patch === null || model.status === "unsupported") return;
             if (model.status === "not_downloaded" || model.status === "downloading") {
                 pendingRef.current = { id: model.id, patch };
@@ -143,7 +144,7 @@ export function useModels(): ModelsState {
             }
             await update(patch);
         },
-        [download, update],
+        [download, update, patchFor],
     );
 
     const cancelPendingUse = useCallback(() => {

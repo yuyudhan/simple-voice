@@ -74,13 +74,21 @@ impl<R: Runtime> NativeBridge<R> {
     }
 
     fn ask<T: serde::de::DeserializeOwned>(&self, method: &str) -> Result<T, String> {
+        self.ask_with(method, ())
+    }
+
+    pub(crate) fn ask_with<T: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        args: impl Serialize,
+    ) -> Result<T, String> {
         #[cfg(mobile)]
         if let Some(handle) = &self.handle {
             return handle
-                .run_mobile_plugin::<T>(method, ())
+                .run_mobile_plugin::<T>(method, args)
                 .map_err(|error| error.to_string());
         }
-        let _ = (&self.handle, method);
+        let _ = (&self.handle, method, args);
         Err(NOT_A_PHONE.to_owned())
     }
 }

@@ -91,7 +91,9 @@ export interface Settings {
     dictionarySort: DictionarySort;
     /** Learn dictionary words from corrections made to pasted text; needs post-processing. */
     learnFromEdits: boolean;
-    /** iPhone: transcribe with Apple Speech on the device while offline. */
+    /** Phones: "groq-whisper" or an on-device voice model id; empty until chosen. */
+    phoneModel: string;
+    /** iPhone, with Groq: transcribe with Apple Speech on the device while offline. */
     appleSpeechOffline: boolean;
     /** iPhone: minutes a recording session stays available in the background. */
     sessionMinutes: number;
@@ -294,7 +296,7 @@ export interface ModelInsights {
 export type ModelKind =
     "transcription" | "post_processing" | "diarization" | "translation" | "vocabulary";
 export type ModelProvider =
-    "parakeet" | "canary" | "whisper" | "apple" | "llm" | "diarizer" | "translator";
+    "parakeet" | "canary" | "whisper" | "apple" | "groq" | "llm" | "diarizer" | "translator";
 export type ModelStatus = "ready" | "not_downloaded" | "downloading" | "unsupported";
 
 export interface ModelInfo {

@@ -258,7 +258,10 @@ pub struct Settings {
     pub dictionary_sort: DictionarySort,
     /// Watch the text field after a paste and add the words the user corrects to the dictionary.
     pub learn_from_edits: bool,
-    /// iPhone: transcribe on the device with Apple Speech while offline (MB-4).
+    /// Phones: what transcribes a dictation, `models::GROQ_WHISPER` or one of
+    /// `models::PHONE_VOICE_MODELS`; empty until the user chooses (MB-4).
+    pub phone_model: String,
+    /// iPhone: with Groq chosen, transcribe on the device with Apple Speech while offline (MB-4).
     pub apple_speech_offline: bool,
     /// iPhone: how long a recording session stays available in the background (MB-7).
     pub session_minutes: u32,
@@ -323,6 +326,7 @@ impl Default for Settings {
             dictionary_sort: DictionarySort::NameAsc,
             // Off by default: learning reads the focused text field after every paste.
             learn_from_edits: false,
+            phone_model: String::new(),
             apple_speech_offline: true,
             session_minutes: 15,
             keyboard_style: KeyboardStyle::Compact,
@@ -424,6 +428,7 @@ pub struct SettingsPatch {
     pub skipped_update: Option<String>,
     pub dictionary_sort: Option<DictionarySort>,
     pub learn_from_edits: Option<bool>,
+    pub phone_model: Option<String>,
     pub apple_speech_offline: Option<bool>,
     pub session_minutes: Option<u32>,
     pub keyboard_style: Option<KeyboardStyle>,

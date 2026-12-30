@@ -1,78 +1,51 @@
 // FilePath: apps/mobile/plugins/sv-native/ios/Sources/SvNative/AppleSpeech.swift
-// On-device transcription for dictating offline (MB-4), with SpeechAnalyzer (iOS 26 or later).
-// Its model is downloaded while online so it is there when the connection is not.
+// Apple Speech on the phone (MB-4), with SpeechAnalyzer (iOS 26 or later): a voice model of its
+// own, and Groq's stand-in while offline. iOS keeps its files; the first use downloads them.
 
 import AVFoundation
 import Foundation
 import Speech
 
-struct Heard {
-    let text: String
-    let language: String?
-    let transcribeMs: Int64
-}
+enum AppleSpeech {
+    static let id = "apple-speech"
 
-final class AppleSpeech {
-    /// Whether a recording can be transcribed on this phone now. Updated by `refresh`.
-    private(set) var isAvailable = false
-
-    /// Checks the model for the phone's language; while online, downloads it if missing.
-    func refresh(online: Bool, done: @escaping () -> Void) {
+    static func status(language: String?) async -> SpeechModelStatus {
         guard #available(iOS 26, *) else {
-            done()
-            return
+            return SpeechModelStatus(
+                status: .unsupported, reason: "Apple Speech needs iOS 26 or later")
         }
-        Task {
-            let ready = await Self.prepare(download: online)
-            await MainActor.run {
-                self.isAvailable = ready
-                done()
-            }
+        guard let transcriber = await transcriber(language) else {
+            return SpeechModelStatus(
+                status: .unsupported, reason: SpeechError.unsupported.errorDescription)
         }
+        let installed = await AssetInventory.status(forModules: [transcriber]) == .installed
+        return SpeechModelStatus(status: installed ? .ready : .notDownloaded)
     }
 
-    /// Transcribes a finished WAV recording. Called on the main thread; `done` runs there too.
-    func transcribe(_ url: URL, done: @escaping (Result<Heard, Error>) -> Void) {
-        guard #available(iOS 26, *) else {
-            done(.failure(SpeechError.unsupported))
-            return
+    /// Installs the language's files unless they are there; `progress` gets fractions of 1.
+    static func download(language: String?, progress: @escaping @Sendable (Double) -> Void)
+        async throws
+    {
+        guard #available(iOS 26, *), let transcriber = await transcriber(language) else {
+            throw SpeechError.unsupported
         }
-        Task {
-            let result: Result<Heard, Error>
-            do {
-                result = .success(try await Self.run(url))
-            } catch {
-                result = .failure(error)
-            }
-            await MainActor.run { done(result) }
+        // Nil means there is nothing left to install.
+        guard
+            let request = try await AssetInventory.assetInstallationRequest(supporting: [
+                transcriber
+            ])
+        else { return }
+        let watch = request.progress.observe(\.fractionCompleted) { value, _ in
+            progress(value.fractionCompleted)
         }
+        defer { watch.invalidate() }
+        try await request.downloadAndInstall()
     }
 
-    @available(iOS 26, *)
-    private static func transcriber() async -> SpeechTranscriber? {
-        guard SpeechTranscriber.isAvailable,
-              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
-        else { return nil }
-        return SpeechTranscriber(locale: locale, preset: .transcription)
-    }
-
-    @available(iOS 26, *)
-    private static func prepare(download: Bool) async -> Bool {
-        guard let transcriber = await transcriber() else { return false }
-        if await AssetInventory.status(forModules: [transcriber]) == .installed { return true }
-        guard download else { return false }
-        do {
-            try await AssetInventory.assetInstallationRequest(supporting: [transcriber])?.downloadAndInstall()
-        } catch {
-            return false
+    static func transcribe(_ url: URL, language: String?) async throws -> Transcript {
+        guard #available(iOS 26, *), let transcriber = await transcriber(language) else {
+            throw SpeechError.unsupported
         }
-        return await AssetInventory.status(forModules: [transcriber]) == .installed
-    }
-
-    @available(iOS 26, *)
-    private static func run(_ url: URL) async throws -> Heard {
-        guard let transcriber = await transcriber() else { throw SpeechError.unsupported }
-        let started = Date()
         let file = try AVAudioFile(forReading: url)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         async let text = transcriber.results.reduce(into: "") { text, result in
@@ -84,14 +57,35 @@ final class AppleSpeech {
             await analyzer.cancelAndFinishNow()
         }
         let heard = try await text
-        let language = transcriber.selectedLocales.first?.language.languageCode?.identifier
-        let elapsed = Int64(Date().timeIntervalSince(started) * 1000)
-        return Heard(text: heard.trimmingCharacters(in: .whitespacesAndNewlines), language: language, transcribeMs: elapsed)
+        let spoken = await transcriber.selectedLocales.first?.language.languageCode?.identifier
+        return Transcript(
+            text: heard.trimmingCharacters(in: .whitespacesAndNewlines), language: spoken)
+    }
+
+    /// The phone's own region when it speaks `language` (English in India stays Indian English),
+    /// else Apple's region for that language.
+    @available(iOS 26, *)
+    private static func transcriber(_ language: String?) async -> SpeechTranscriber? {
+        guard SpeechTranscriber.isAvailable else { return nil }
+        var wanted = Locale.current
+        if let language, wanted.language.languageCode?.identifier != language {
+            wanted = Locale(identifier: language)
+        }
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
+            return nil
+        }
+        return SpeechTranscriber(locale: locale, preset: .transcription)
     }
 }
 
 enum SpeechError: LocalizedError {
     case unsupported
+    case unknownModel(String)
 
-    var errorDescription: String? { "Apple Speech can't transcribe on this iPhone" }
+    var errorDescription: String? {
+        switch self {
+        case .unsupported: return "Apple Speech can't transcribe this language on this iPhone"
+        case .unknownModel(let id): return "\(id) does not run on this iPhone"
+        }
+    }
 }

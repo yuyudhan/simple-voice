@@ -17,7 +17,7 @@ use sv_storage::Db;
 use sv_text::EDIT_MAX_CHARS;
 
 use crate::pipeline::{elapsed_ms, groq_key, read_wav, remove_audio, transcribe, vocabulary};
-use crate::status::NO_GROQ_KEY;
+use crate::voice::NO_GROQ_KEY;
 use crate::Recording;
 
 const NO_SELECTION: &str = "Select the text to edit first";

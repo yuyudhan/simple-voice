@@ -9,6 +9,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::events;
+use crate::features::models::speech::Phone;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -43,7 +44,14 @@ pub(crate) async fn retry_history(
     state: State<'_, AppState>,
     id: i64,
 ) -> AppResult<HistoryEntry> {
-    let result = sv_mobile::retry(state.db()?, state.http()?, id, Delivery::Copied).await;
+    let result = sv_mobile::retry(
+        state.db()?,
+        state.http()?,
+        &Phone(&app),
+        id,
+        Delivery::Copied,
+    )
+    .await;
     events::emit(&app, events::HISTORY_CHANGED, ());
     let (entry, text) = result?;
     app.clipboard().write_text(text).map_err(AppError::other)?;

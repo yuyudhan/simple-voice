@@ -16,10 +16,9 @@ final class SessionController {
     private let files = try? SharedFiles.open().get()
     private let recorder = Recorder()
     private let activity = LiveActivity()
-    private let speech = AppleSpeech()
     private let network = NWPathMonitor()
 
-    private var online = true
+    private(set) var online = true
     private var status: NativeStatus?
     /// Overrides the status line while the session cannot start (microphone refused).
     private var notice: String?
@@ -70,14 +69,10 @@ final class SessionController {
 
     /// Asks Rust for the status line, then rewrites the status file.
     func refreshStatus() {
-        speech.refresh(online: online) { [weak self] in
+        core.ask(.status, as: NativeStatus.self) { [weak self] status in
             guard let self else { return }
-            let ask = NativeAsk.status(online: self.online, onDeviceSpeech: self.speech.isAvailable)
-            self.core.ask(ask, as: NativeStatus.self) { [weak self] status in
-                guard let self else { return }
-                if let status { self.status = status }
-                self.publish()
-            }
+            if let status { self.status = status }
+            self.publish()
         }
     }
 
@@ -164,30 +159,8 @@ final class SessionController {
             reply(request.id, .error, message: "Nothing was recording")
             return
         }
-        let path = recording.url.path
-        if online {
-            core.ask(.dictate(wavPath: path, durationMs: recording.durationMs), as: Dictation.self) { [weak self] answer in
-                self?.deliver(answer, to: request.id)
-            }
-        } else if speech.isAvailable, status?.ready == true {
-            speech.transcribe(recording.url) { [weak self] result in
-                guard let self else { return }
-                switch result {
-                case let .success(heard):
-                    let ask = NativeAsk.local(
-                        wavPath: path, durationMs: recording.durationMs, text: heard.text,
-                        language: heard.language, transcribeMs: heard.transcribeMs
-                    )
-                    self.core.ask(ask, as: Dictation.self) { [weak self] answer in self?.deliver(answer, to: request.id) }
-                case let .failure(error):
-                    try? FileManager.default.removeItem(at: recording.url)
-                    self.reply(request.id, .error, message: error.localizedDescription)
-                }
-            }
-        } else {
-            try? FileManager.default.removeItem(at: recording.url)
-            reply(request.id, .error, message: "No internet · can't dictate")
-        }
+        let ask = NativeAsk.dictate(wavPath: recording.url.path, durationMs: recording.durationMs)
+        core.ask(ask, as: Dictation.self) { [weak self] answer in self?.deliver(answer, to: request.id) }
     }
 
     private func cancelRecording() {

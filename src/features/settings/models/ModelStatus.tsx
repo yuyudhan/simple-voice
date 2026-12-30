@@ -7,6 +7,11 @@ import { Badge, Button, IconButton, ProgressBar } from "../../../ui";
 import type { ModelsState } from "./useModels";
 import "./models.css";
 
+/** Apple's models come with the system and Groq's run on its servers: no files of ours. */
+function hasDownload(model: ModelInfo): boolean {
+    return model.provider !== "apple" && model.provider !== "groq";
+}
+
 function StatusBadge({ model, fraction }: { model: ModelInfo; fraction: number | undefined }) {
     if (fraction !== undefined || model.status === "downloading") {
         const value = fraction ?? model.progress ?? 0;
@@ -14,12 +19,7 @@ function StatusBadge({ model, fraction }: { model: ModelInfo; fraction: number |
     }
     switch (model.status) {
         case "ready":
-            // Apple's models ship with macOS: available, never downloaded.
-            return (
-                <Badge tone="success">
-                    {model.provider === "apple" ? "Available" : "Downloaded"}
-                </Badge>
-            );
+            return <Badge tone="success">{hasDownload(model) ? "Downloaded" : "Available"}</Badge>;
         case "not_downloaded":
             return <Badge tone="neutral">Not downloaded</Badge>;
         case "unsupported":
@@ -36,8 +36,7 @@ interface SideProps {
 
 /** Status badge plus the Download (or Delete) action; sits in a row's `.sv-model__side`. */
 export function ModelSide({ model, state, deletable }: SideProps) {
-    // Models built into macOS (Apple Speech, Apple Intelligence) have nothing to download.
-    const downloadable = model.provider !== "apple";
+    const downloadable = hasDownload(model);
     const fraction = state.progress[model.id];
     const downloading = fraction !== undefined || model.status === "downloading";
     return (

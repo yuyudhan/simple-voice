@@ -1,18 +1,16 @@
 // FilePath: crates/sv-mobile/src/status.rs
 //! What the keyboard's top bar says before speaking: the model a dictation would use, or why
-//! it cannot start (MB-3). Offline, an iPhone with Apple Speech still dictates (MB-4); Android
-//! has no on-device model, so offline means no dictation there.
+//! it cannot start (MB-3).
 
 use serde::Serialize;
-use sv_domain::models::{model_name, APPLE_SPEECH, GROQ_WHISPER};
+use sv_domain::models::model_name;
 use sv_domain::KeyboardStyle;
 use sv_storage::Db;
 use sv_text::EDIT_MAX_CHARS;
 
 use crate::pipeline::groq_key;
+use crate::voice::{choose, Blocked, PhoneSpeech, Voice};
 
-pub(crate) const NO_GROQ_KEY: &str = "Add your Groq key in the Simple Voice app";
-const OFFLINE: &str = "No internet · can't dictate";
 const UNREADABLE: &str = "Simple Voice can't read its settings";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -21,7 +19,7 @@ pub struct KeyboardStatus {
     pub line: String,
     /// Whether the mic can start a dictation now.
     pub ready: bool,
-    /// The Groq key is missing: the mic opens the app to add one.
+    /// Dictating needs a step in the app first (a Groq key, a voice model): the mic opens it.
     pub needs_key: bool,
     /// The watchdog: a recording stops and is transcribed after this long (D-13).
     pub max_seconds: u32,
@@ -31,17 +29,7 @@ pub struct KeyboardStatus {
     pub keyboard_style: KeyboardStyle,
 }
 
-/// Where a dictation can be transcribed right now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Reach {
-    pub online: bool,
-    /// Apple Speech can transcribe on this device (iPhone, iOS 26 or later, model installed).
-    pub on_device_speech: bool,
-}
-
-/// A missing key outranks a missing connection: it does not fix itself. Offline Apple Speech
-/// needs no key, but a phone without one cannot dictate online either, so the key comes first.
-pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
+pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatus {
     let settings = match db.settings().await {
         Ok(settings) => settings,
         Err(error) => {
@@ -57,21 +45,23 @@ pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
         }
     };
     let has_key = groq_key(db).await.ok().flatten().is_some();
-    let (line, ready) = if !has_key {
-        (NO_GROQ_KEY.to_owned(), false)
-    } else if reach.online {
-        let model = model_name(GROQ_WHISPER).unwrap_or(GROQ_WHISPER);
-        (format!("{model} · online"), true)
-    } else if reach.on_device_speech && settings.apple_speech_offline {
-        let model = model_name(APPLE_SPEECH).unwrap_or(APPLE_SPEECH);
-        (format!("{model} · offline"), true)
-    } else {
-        (OFFLINE.to_owned(), false)
+    let voice = choose(&settings, has_key, &phone.reach(&settings).await);
+    let ready = voice.is_ok();
+    let (line, needs_key) = match voice {
+        Ok(voice) => {
+            let model = model_name(voice.model()).unwrap_or(voice.model());
+            let place = match voice {
+                Voice::Groq => "online",
+                Voice::Phone(_) => "on this phone",
+            };
+            (format!("{model} · {place}"), false)
+        }
+        Err(Blocked { line, needs_app }) => (line, needs_app),
     };
     KeyboardStatus {
         line,
         ready,
-        needs_key: !has_key,
+        needs_key,
         max_seconds: settings.max_recording_seconds,
         edit_max_chars: EDIT_MAX_CHARS,
         keyboard_style: settings.keyboard_style,
@@ -80,54 +70,38 @@ pub async fn keyboard_status(db: &Db, reach: Reach) -> KeyboardStatus {
 
 #[cfg(test)]
 mod tests {
+    use sv_domain::{AppError, AppResult, Settings};
+
     use super::*;
+    use crate::voice::{PhoneRequest, PhoneTranscript, Reach};
 
     #[tokio::test]
-    async fn a_missing_key_blocks_dictation_before_the_connection_does() {
+    async fn the_line_names_the_model_and_where_it_runs() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
-        assert_eq!(groq_key(&db).await.unwrap(), None);
 
-        let offline = keyboard_status(&db, reach(false, true)).await;
-        assert_eq!(offline.line, NO_GROQ_KEY);
-        assert!(!offline.ready);
+        let blocked = keyboard_status(&db, &reach(true, false)).await;
+        assert!(blocked.needs_key && !blocked.ready);
+
+        let phone = keyboard_status(&db, &reach(false, true)).await;
+        assert_eq!(phone.line, "Apple Speech · on this phone");
+        assert!(phone.ready && !phone.needs_key);
 
         save_key(&db).await;
-        let offline = keyboard_status(&db, reach(false, false)).await;
-        assert_eq!(offline.line, OFFLINE);
-        assert!(!offline.ready);
-
-        let online = keyboard_status(&db, reach(true, true)).await;
+        let online = keyboard_status(&db, &reach(true, true)).await;
         assert_eq!(online.line, "Groq Whisper · online");
         assert!(online.ready);
         assert_eq!(online.max_seconds, 300);
-    }
 
-    #[tokio::test]
-    async fn offline_apple_speech_follows_its_setting() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = Db::open_at(dir.path()).await.unwrap();
-        save_key(&db).await;
-
-        let on = keyboard_status(&db, reach(false, true)).await;
-        assert_eq!(on.line, "Apple Speech · offline");
-        assert!(on.ready);
-
-        let patch = sv_domain::SettingsPatch {
-            apple_speech_offline: Some(false),
-            ..Default::default()
-        };
-        db.update_settings(patch).await.unwrap();
-        let off = keyboard_status(&db, reach(false, true)).await;
-        assert_eq!(off.line, OFFLINE);
-        assert!(!off.ready);
+        let offline = keyboard_status(&db, &reach(false, false)).await;
+        assert!(!offline.ready && !offline.needs_key);
     }
 
     #[tokio::test]
     async fn the_keyboards_read_their_size_from_the_status() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
-        let compact = keyboard_status(&db, reach(true, false)).await;
+        let compact = keyboard_status(&db, &reach(true, false)).await;
         assert_eq!(compact.keyboard_style, KeyboardStyle::Compact);
 
         let patch = sv_domain::SettingsPatch {
@@ -135,17 +109,33 @@ mod tests {
             ..Default::default()
         };
         db.update_settings(patch).await.unwrap();
-        let full = keyboard_status(&db, reach(true, false)).await;
+        let full = keyboard_status(&db, &reach(true, false)).await;
         assert_eq!(full.keyboard_style, KeyboardStyle::Full);
         let json = serde_json::to_value(&full).unwrap();
         assert_eq!(json["keyboardStyle"], "full");
     }
 
-    fn reach(online: bool, on_device_speech: bool) -> Reach {
-        Reach {
-            online,
-            on_device_speech,
+    struct Phone(Reach);
+
+    impl PhoneSpeech for Phone {
+        async fn reach(&self, _: &Settings) -> Reach {
+            self.0.clone()
         }
+
+        async fn transcribe(&self, request: PhoneRequest<'_>) -> AppResult<PhoneTranscript> {
+            Err(AppError::other(request.model))
+        }
+    }
+
+    fn reach(online: bool, apple_speech: bool) -> Phone {
+        Phone(Reach {
+            online,
+            offers_models: true,
+            ready_models: apple_speech
+                .then(|| sv_domain::models::APPLE_SPEECH.to_owned())
+                .into_iter()
+                .collect(),
+        })
     }
 
     async fn save_key(db: &Db) {

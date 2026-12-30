@@ -6,24 +6,11 @@ use serde::Deserialize;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NativeRequest {
-    /// The keyboard status line for this reach; answered with the status and session length.
-    #[serde(rename_all = "camelCase")]
-    Status {
-        online: bool,
-        on_device_speech: bool,
-    },
-    /// Transcribe a finished recording with Groq; answered with a `Dictation`.
+    /// The keyboard status line; answered with the status and session length.
+    Status,
+    /// Transcribe a finished recording with the chosen voice; answered with a `Dictation`.
     #[serde(rename_all = "camelCase")]
     Dictate { wav_path: String, duration_ms: i64 },
-    /// Apple Speech already transcribed the recording offline; answered with a `Dictation`.
-    #[serde(rename_all = "camelCase")]
-    Local {
-        wav_path: String,
-        duration_ms: i64,
-        text: String,
-        language: Option<String>,
-        transcribe_ms: i64,
-    },
     /// Re-run a failed dictation from its kept audio; answered with a `Dictation`.
     #[serde(rename_all = "camelCase")]
     Retry { history_id: i64 },
@@ -61,19 +48,17 @@ mod tests {
 
     #[test]
     fn swift_requests_decode_with_their_id() {
-        let json = r#"{"id":7,"kind":"local","wavPath":"/a.wav","durationMs":900,
-            "text":"hi","language":null,"transcribeMs":40}"#;
+        let json = r#"{"id":7,"kind":"dictate","wavPath":"/a.wav","durationMs":900}"#;
         let envelope: Envelope = serde_json::from_str(json).unwrap();
         assert_eq!(envelope.id, 7);
         assert_eq!(
             envelope.request,
-            NativeRequest::Local {
+            NativeRequest::Dictate {
                 wav_path: "/a.wav".to_owned(),
                 duration_ms: 900,
-                text: "hi".to_owned(),
-                language: None,
-                transcribe_ms: 40,
             }
         );
+        let status: Envelope = serde_json::from_str(r#"{"id":8,"kind":"status"}"#).unwrap();
+        assert_eq!(status.request, NativeRequest::Status);
     }
 }

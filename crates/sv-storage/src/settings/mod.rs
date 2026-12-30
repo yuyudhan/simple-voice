@@ -9,7 +9,8 @@ use serde_json::{Map, Value};
 use sqlx::SqlitePool;
 use sv_domain::languages::{is_translation_target, language};
 use sv_domain::models::{
-    is_groq_model_id, GROQ_WHISPER_MODELS, LOCAL_LLM, LOCAL_TRANSCRIPTION_MODELS, SMART_SELECT,
+    is_groq_model_id, GROQ_WHISPER, GROQ_WHISPER_MODELS, LOCAL_LLM, LOCAL_TRANSCRIPTION_MODELS,
+    PHONE_VOICE_MODELS, SMART_SELECT,
 };
 use sv_domain::settings::FN_KEY_ACCELERATOR;
 use sv_domain::{AppError, AppResult, Settings, SettingsPatch};
@@ -207,6 +208,12 @@ fn validate(settings: &Settings) -> AppResult<()> {
     if model != SMART_SELECT && !LOCAL_TRANSCRIPTION_MODELS.contains(&model) {
         return Err(AppError::invalid(format!(
             "“{model}” is not an on-device voice model"
+        )));
+    }
+    let phone = settings.phone_model.as_str();
+    if !phone.is_empty() && phone != GROQ_WHISPER && !PHONE_VOICE_MODELS.contains(&phone) {
+        return Err(AppError::invalid(format!(
+            "“{phone}” is not a voice model for phones"
         )));
     }
     if settings.local_llm_model != LOCAL_LLM {

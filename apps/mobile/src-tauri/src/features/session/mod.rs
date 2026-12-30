@@ -6,11 +6,12 @@
 use serde::Serialize;
 use serde_json::Value;
 use sv_domain::AppResult;
-use sv_mobile::{Delivery, Dictation, KeyboardStatus, LocalTranscript, Reach, Recording};
+use sv_mobile::{Delivery, Dictation, KeyboardStatus, Recording};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_sv_native::{NativeBridge, NativeRequest};
 
 use crate::events;
+use crate::features::models::speech::Phone;
 use crate::state::AppState;
 
 /// Not inserted because no keyboard confirmed it; the app copied it instead (D-15).
@@ -59,36 +60,11 @@ fn send(app: AppHandle, id: u64, body: Value) {
 async fn answer(app: &AppHandle, request: NativeRequest) -> Value {
     let state = app.state::<AppState>();
     let result = match request {
-        NativeRequest::Status {
-            online,
-            on_device_speech,
-        } => status(&state, online, on_device_speech).await,
+        NativeRequest::Status => status(app, &state).await,
         NativeRequest::Dictate {
             wav_path,
             duration_ms,
         } => dictate(app, &state, recording(wav_path, duration_ms)).await,
-        NativeRequest::Local {
-            wav_path,
-            duration_ms,
-            text,
-            language,
-            transcribe_ms,
-        } => {
-            let heard = LocalTranscript {
-                text,
-                language,
-                transcribe_ms,
-            };
-            match state.db() {
-                Ok(db) => {
-                    let dictation =
-                        sv_mobile::dictate_local(db, heard, recording(wav_path, duration_ms)).await;
-                    events::emit(app, events::HISTORY_CHANGED, ());
-                    to_json(&dictation)
-                }
-                Err(error) => Err(error),
-            }
-        }
         NativeRequest::Retry { history_id } => retry(app, &state, history_id).await,
         NativeRequest::NotInserted { history_id } => not_inserted(app, &state, history_id).await,
     };
@@ -101,13 +77,9 @@ async fn answer(app: &AppHandle, request: NativeRequest) -> Value {
     })
 }
 
-async fn status(state: &AppState, online: bool, on_device_speech: bool) -> AppResult<Value> {
+async fn status(app: &AppHandle, state: &AppState) -> AppResult<Value> {
     let db = state.db()?;
-    let reach = Reach {
-        online,
-        on_device_speech,
-    };
-    let status = sv_mobile::keyboard_status(db, reach).await;
+    let status = sv_mobile::keyboard_status(db, &Phone(app)).await;
     let session_minutes = db.settings().await?.session_minutes;
     to_json(&NativeStatus {
         status,
@@ -116,13 +88,20 @@ async fn status(state: &AppState, online: bool, on_device_speech: bool) -> AppRe
 }
 
 async fn dictate(app: &AppHandle, state: &AppState, recording: Recording) -> AppResult<Value> {
-    let dictation = sv_mobile::dictate(state.db()?, state.http()?, recording).await;
+    let dictation = sv_mobile::dictate(state.db()?, state.http()?, &Phone(app), recording).await;
     events::emit(app, events::HISTORY_CHANGED, ());
     to_json(&dictation)
 }
 
 async fn retry(app: &AppHandle, state: &AppState, id: i64) -> AppResult<Value> {
-    let outcome = sv_mobile::retry(state.db()?, state.http()?, id, Delivery::Inserted).await;
+    let outcome = sv_mobile::retry(
+        state.db()?,
+        state.http()?,
+        &Phone(app),
+        id,
+        Delivery::Inserted,
+    )
+    .await;
     events::emit(app, events::HISTORY_CHANGED, ());
     let dictation = match outcome {
         Ok((entry, text)) => Dictation::Text {

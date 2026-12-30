@@ -51,6 +51,7 @@ pub(super) fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
         skipped_update,
         dictionary_sort,
         learn_from_edits,
+        phone_model,
         apple_speech_offline,
         session_minutes,
         keyboard_style,
@@ -113,6 +114,7 @@ pub(super) fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     set_trimmed(&mut settings.skipped_update, skipped_update);
     set(&mut settings.dictionary_sort, dictionary_sort);
     set(&mut settings.learn_from_edits, learn_from_edits);
+    set_trimmed(&mut settings.phone_model, phone_model);
     set(&mut settings.apple_speech_offline, apple_speech_offline);
     set(&mut settings.session_minutes, session_minutes);
     set(&mut settings.keyboard_style, keyboard_style);

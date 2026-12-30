@@ -9,6 +9,7 @@
 
 mod request;
 mod setup;
+mod speech;
 
 use serde::Serialize;
 use tauri::plugin::{Builder, TauriPlugin};
@@ -16,6 +17,9 @@ use tauri::{Manager, Runtime};
 
 pub use request::NativeRequest;
 pub use setup::KeyboardSetup;
+pub use speech::{
+    ModelArgs, ReachArgs, SpeechModelStatus, SpeechReach, TranscribeArgs, Transcript,
+};
 
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_sv_native);

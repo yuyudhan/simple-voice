@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod apps;
+pub mod catalog;
 pub mod dictation;
 pub mod dictionary;
 pub mod engine;

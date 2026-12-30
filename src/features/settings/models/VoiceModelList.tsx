@@ -4,8 +4,9 @@
 // info button. Selecting a row makes it the active model. Every model runs on this Mac; only the
 // one-time download uses the network.
 import { useId, useState } from "react";
-import { Apple, AudioWaveform, Brain, Info, Languages, Users } from "lucide-react";
+import { Apple, AudioWaveform, Brain, Cloud, Info, Languages, Users } from "lucide-react";
 import type { ModelInfo, ModelProvider } from "../../../lib/api";
+import { isPhone } from "../../../lib/platform";
 import { useSettings } from "../../../app/SettingsContext";
 import { Badge, IconButton, Spinner } from "../../../ui";
 import { ModelDetails, ModelSide } from "./ModelStatus";
@@ -36,6 +37,12 @@ export function ProviderMark({ provider }: { provider: ModelProvider }) {
             return (
                 <span className="sv-provider sv-provider--whisper" aria-label="Whisper on this Mac">
                     <AudioWaveform size={15} strokeWidth={1.8} />
+                </span>
+            );
+        case "groq":
+            return (
+                <span className="sv-provider sv-provider--whisper" aria-label="Groq">
+                    <Cloud size={15} strokeWidth={1.8} />
                 </span>
             );
         case "llm":
@@ -76,11 +83,18 @@ function sourceHost(source: string): string {
     }
 }
 
-/** Download size, origin and licence of a model; nothing for models built into macOS. */
+/** Download size, origin and licence of a model; nothing for models that need no download. */
 export function ModelProvenance({ model }: { model: ModelInfo }) {
+    if (model.provider === "groq") {
+        return <span className="sv-model__provenance">Runs on Groq · no download</span>;
+    }
     const size = formatSize(model.sizeMb);
     if (model.source === null && model.license === null) {
-        return <span className="sv-model__provenance">Built into macOS · no download</span>;
+        return (
+            <span className="sv-model__provenance">
+                Built into {isPhone ? "the phone" : "macOS"} · no download
+            </span>
+        );
     }
     return (
         <span className="sv-model__provenance">

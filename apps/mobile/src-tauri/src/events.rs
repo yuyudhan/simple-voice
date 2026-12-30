@@ -6,6 +6,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 pub(crate) const HISTORY_CHANGED: &str = "history-changed";
+pub(crate) const MODEL_PROGRESS: &str = "model-progress";
+pub(crate) const MODELS_CHANGED: &str = "models-changed";
 pub(crate) const SETTINGS_CHANGED: &str = "settings-changed";
 
 /// Emits to every webview. A failed emit only means nothing is listening, so it is logged.

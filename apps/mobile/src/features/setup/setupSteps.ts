@@ -1,7 +1,15 @@
 // FilePath: apps/mobile/src/features/setup/setupSteps.ts
 // The setup steps in the order a new user takes them. The Settings checklist and the
 // first-launch guide both read this list, so they show the same copy and the same live state.
-import { Keyboard, KeyRound, Mic, ShieldCheck, ToggleRight, type LucideIcon } from "lucide-react";
+import {
+    AudioLines,
+    Keyboard,
+    KeyRound,
+    Mic,
+    ShieldCheck,
+    ToggleRight,
+    type LucideIcon,
+} from "lucide-react";
 import { setupApi, type KeyboardSetup } from "./setupApi";
 
 /** iPhone has Full Access; Android has a current keyboard instead. */
@@ -14,16 +22,17 @@ const MICROPHONE_ANDROID =
 const MICROPHONE_ANDROID_DENIED =
     'It is off. Allow opens Settings: choose "Allow only while using the app".';
 
-export type SetupStepId = "groqKey" | "keyboard" | "fullAccess" | "selected" | "microphone";
+export type SetupStepId =
+    "voice" | "groqKey" | "keyboard" | "fullAccess" | "selected" | "microphone";
 
 export interface SetupStep {
     id: SetupStepId;
     icon: LucideIcon;
     title: string;
     description: string;
-    /** What the phone (or, for the Groq key, the settings) reports now. */
+    /** What the phone (or, for the voice and the Groq key, the settings) reports now. */
     done: boolean;
-    /** The phone action that does the step; the Groq key has none, it is typed into a field. */
+    /** The phone action that does the step; the voice and the Groq key have none, they are set on the page. */
     action: { label: string; run: () => Promise<unknown>; disabled: boolean } | null;
     /** Only the opened keyboard can tell that this step is done: show a field to open it in. */
     needsKeyboardOpen?: boolean;
@@ -40,19 +49,29 @@ function microphoneHelp(setup: KeyboardSetup): string {
 }
 
 /**
- * Groq key, keyboard added, Full Access (iPhone) or current keyboard (Android), microphone.
- * Without a `setup` (not on a phone, or the phone did not answer) only the Groq key is left.
+ * Voice model (iPhone) or Groq key (Android), keyboard added, Full Access (iPhone) or current keyboard (Android), microphone.
+ * Without a `setup` (not on a phone, or the phone did not answer) only the first is left.
  */
-export function setupSteps(setup: KeyboardSetup | null, groqKeyPresent: boolean): SetupStep[] {
+export function setupSteps(setup: KeyboardSetup | null, voiceReady: boolean): SetupStep[] {
     const steps: SetupStep[] = [
-        {
-            id: "groqKey",
-            icon: KeyRound,
-            title: "Add your Groq key",
-            description: "Dictation sends your voice to Groq to transcribe and format it.",
-            done: groqKeyPresent,
-            action: null,
-        },
+        IS_IPHONE
+            ? {
+                  id: "voice",
+                  icon: AudioLines,
+                  title: "Choose a voice model",
+                  description:
+                      "Models on this iPhone need no account or internet. Groq needs your own key.",
+                  done: voiceReady,
+                  action: null,
+              }
+            : {
+                  id: "groqKey",
+                  icon: KeyRound,
+                  title: "Add your Groq key",
+                  description: "Dictation sends your voice to Groq to transcribe and format it.",
+                  done: voiceReady,
+                  action: null,
+              },
     ];
     if (!setup) return steps;
     const openSettings = { label: "Open settings", run: setupApi.openKeyboardSettings };

@@ -1,14 +1,16 @@
 // FilePath: crates/sv-mobile/src/pipeline.rs
 //! One finished phone recording → text for the keyboard and a history row. The same steps as
-//! the desktop pipeline minus pasting: Groq Whisper, the deterministic rules, then the Groq
-//! formatting pass (the only formatter a phone has; `postProcessing = "off"` turns it off). A
-//! failed transcription keeps its audio so it can be retried (D-14).
+//! the desktop pipeline minus pasting: the chosen voice (Groq Whisper or a model on the phone),
+//! the deterministic rules, then for Groq dictations the Groq formatting pass (the only
+//! formatter a phone has; `postProcessing = "off"` turns it off). A failed transcription keeps
+//! its audio so it can be retried (D-14).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde::Serialize;
 use sv_cloud::{GroqChat, GroqWhisper};
+use sv_domain::catalog::engine_language;
 use sv_domain::models::{groq_llm_id, GROQ_WHISPER};
 use sv_domain::{
     AppError, AppResult, HistoryEntry, HistoryStatus, NewHistory, PostProcessing, Settings, Style,
@@ -17,12 +19,13 @@ use sv_storage::secrets::GROQ_API_KEY;
 use sv_storage::Db;
 use sv_text::{PolishOutcome, PolishTarget, Vocabulary};
 
-use crate::status::NO_GROQ_KEY;
+use crate::voice::{choose, PhoneRequest, PhoneSpeech, Voice, NO_GROQ_KEY};
 
 /// Formatting only shortens a transcript, so its reply fits comfortably.
 const POLISH_MAX_TOKENS: u32 = 2048;
 /// The smallest WAV file that holds any audio: a 44-byte header plus samples.
 const WAV_HEADER_BYTES: usize = 44;
+const EMPTY_RECORDING: &str = "The recording is empty";
 
 /// A recording the keyboard finished and wrote to `wav_path` (16 kHz mono PCM16 WAV).
 #[derive(Debug, Clone)]
@@ -64,9 +67,16 @@ pub(crate) struct Heard {
     pub(crate) text: String,
     pub(crate) language: Option<String>,
     pub(crate) ms: i64,
+    /// Transcribed on the phone, not by Groq.
+    pub(crate) on_phone: bool,
 }
 
-pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> Dictation {
+pub async fn dictate(
+    db: &Db,
+    http: &reqwest::Client,
+    phone: &impl PhoneSpeech,
+    recording: Recording,
+) -> Dictation {
     let started = Instant::now();
     let created_at = chrono::Utc::now().timestamp_millis();
     let wav_path = recording.wav_path.to_string_lossy().into_owned();
@@ -97,15 +107,26 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
         app_name: recording.app_name,
         bundle_id: recording.app_id,
         audio_path: None,
-        // Phones run Groq Whisper only, so Smart Select never retries on a second model.
+        // Phones run the one chosen voice, so no second model ever retries a dictation.
         first_model: None,
         retry_reason: None,
     };
 
     let vocabulary = vocabulary(db, &settings).await;
-    let heard = match read_wav(&recording.wav_path).await {
-        Ok(wav) => transcribe(db, http, &settings, &vocabulary, wav).await,
-        Err(error) => Err(error),
+    let voice = voice_now(db, &settings, phone).await;
+    if let Ok(voice) = &voice {
+        row.model = voice.model().to_owned();
+    }
+    let ears = Ears {
+        db,
+        http,
+        phone,
+        settings: &settings,
+        vocabulary: &vocabulary,
+    };
+    let heard = match &voice {
+        Ok(voice) => ears.hear(voice, &recording.wav_path).await,
+        Err(error) => Err(error.clone()),
     };
     let heard = match heard {
         Ok(heard) if heard.text.trim().is_empty() => {
@@ -130,16 +151,7 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
     };
 
     let formatted = sv_text::format(&heard.text, &vocabulary, style);
-    let (final_text, unformatted) = match post_process(
-        http,
-        db,
-        &settings,
-        style,
-        &vocabulary.terms,
-        &formatted.text,
-    )
-    .await
-    {
+    let (final_text, unformatted) = match ears.polish(&heard, style, &formatted.text).await {
         Polish::Polished(text, ms) => {
             row.format_model = Some(groq_llm_id(&settings.groq_formatting_model));
             row.format_ms = Some(ms);
@@ -187,6 +199,7 @@ pub async fn dictate(db: &Db, http: &reqwest::Client, recording: Recording) -> D
 pub async fn retry(
     db: &Db,
     http: &reqwest::Client,
+    phone: &impl PhoneSpeech,
     id: i64,
     delivery: Delivery,
 ) -> AppResult<(HistoryEntry, String)> {
@@ -198,9 +211,9 @@ pub async fn retry(
         .history_audio_path(id)
         .await?
         .ok_or_else(|| AppError::invalid("This dictation has no saved audio to retry"))?;
-    let wav = read_wav(Path::new(&path)).await?;
     let settings = db.settings().await?;
     let vocabulary = vocabulary(db, &settings).await;
+    let voice = voice_now(db, &settings, phone).await?;
     let started = Instant::now();
     let mut row = NewHistory {
         created_at: entry.created_at,
@@ -209,7 +222,7 @@ pub async fn retry(
         final_text: entry.text,
         source_text: None,
         error: None,
-        model: GROQ_WHISPER.to_owned(),
+        model: voice.model().to_owned(),
         format_model: None,
         language: entry.language,
         // A retry keeps the style the dictation was made with.
@@ -227,7 +240,14 @@ pub async fn retry(
         retry_reason: None,
     };
 
-    let heard = match transcribe(db, http, &settings, &vocabulary, wav).await {
+    let ears = Ears {
+        db,
+        http,
+        phone,
+        settings: &settings,
+        vocabulary: &vocabulary,
+    };
+    let heard = match ears.hear(&voice, Path::new(&path)).await {
         Ok(heard) if heard.text.trim().is_empty() => {
             Err(AppError::other("No speech was detected in the saved audio"))
         }
@@ -243,16 +263,7 @@ pub async fn retry(
     };
 
     let formatted = sv_text::format(&heard.text, &vocabulary, entry.style);
-    let final_text = match post_process(
-        http,
-        db,
-        &settings,
-        entry.style,
-        &vocabulary.terms,
-        &formatted.text,
-    )
-    .await
-    {
+    let final_text = match ears.polish(&heard, entry.style, &formatted.text).await {
         Polish::Polished(text, ms) => {
             row.format_model = Some(groq_llm_id(&settings.groq_formatting_model));
             row.format_ms = Some(ms);
@@ -278,6 +289,63 @@ pub async fn retry(
         Delivery::Copied => final_text,
     };
     Ok((updated, text))
+}
+
+/// The voice the settings choose now; the reason nothing can transcribe otherwise.
+async fn voice_now(db: &Db, settings: &Settings, phone: &impl PhoneSpeech) -> AppResult<Voice> {
+    let has_key = groq_key(db).await?.is_some();
+    choose(settings, has_key, &phone.reach(settings).await)
+        .map_err(|why| AppError::invalid(why.line))
+}
+
+/// What turning a recording into finished text needs.
+struct Ears<'a, P> {
+    db: &'a Db,
+    http: &'a reqwest::Client,
+    phone: &'a P,
+    settings: &'a Settings,
+    vocabulary: &'a Vocabulary,
+}
+
+impl<P: PhoneSpeech> Ears<'_, P> {
+    async fn hear(&self, voice: &Voice, wav_path: &Path) -> AppResult<Heard> {
+        let model = match voice {
+            Voice::Groq => {
+                let wav = read_wav(wav_path).await?;
+                return transcribe(self.db, self.http, self.settings, self.vocabulary, wav).await;
+            }
+            Voice::Phone(model) => model,
+        };
+        let size = tokio::fs::metadata(wav_path).await.map_err(AppError::io)?;
+        if size.len() <= WAV_HEADER_BYTES as u64 {
+            return Err(AppError::invalid(EMPTY_RECORDING));
+        }
+        let started = Instant::now();
+        let languages = sv_domain::languages::model_languages(&self.settings.languages);
+        let request = PhoneRequest {
+            model,
+            wav_path,
+            language: engine_language(self.settings, model),
+            languages: &languages,
+        };
+        let transcript = self.phone.transcribe(request).await?;
+        Ok(Heard {
+            text: transcript.text,
+            language: transcript.language,
+            ms: elapsed_ms(started),
+            on_phone: true,
+        })
+    }
+
+    /// The Groq formatting pass, for what Groq already heard: a dictation transcribed on the
+    /// phone never leaves it.
+    async fn polish(&self, heard: &Heard, style: Style, text: &str) -> Polish {
+        if heard.on_phone {
+            return Polish::NotRun;
+        }
+        let terms = &self.vocabulary.terms;
+        post_process(self.http, self.db, self.settings, style, terms, text).await
+    }
 }
 
 enum Polish {
@@ -316,6 +384,7 @@ pub(crate) async fn transcribe(
         text: transcript.text,
         language: transcript.language,
         ms: elapsed_ms(started),
+        on_phone: false,
     })
 }
 
@@ -379,7 +448,7 @@ pub(crate) async fn vocabulary(db: &Db, settings: &Settings) -> Vocabulary {
 pub(crate) async fn read_wav(path: &Path) -> AppResult<Vec<u8>> {
     let wav = tokio::fs::read(path).await.map_err(AppError::io)?;
     if wav.len() <= WAV_HEADER_BYTES {
-        return Err(AppError::invalid("The recording is empty"));
+        return Err(AppError::invalid(EMPTY_RECORDING));
     }
     Ok(wav)
 }
@@ -414,7 +483,63 @@ pub(crate) fn elapsed_ms(since: Instant) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    use sv_domain::models::APPLE_SPEECH;
+
     use super::*;
+    use crate::voice::{PhoneTranscript, Reach};
+
+    /// A phone whose Apple Speech is ready and hears `says`, or fails without it.
+    struct Phone {
+        says: Option<&'static str>,
+        reach: Reach,
+    }
+
+    impl Phone {
+        fn none() -> Self {
+            Self {
+                says: None,
+                reach: Reach {
+                    online: true,
+                    ..Reach::default()
+                },
+            }
+        }
+
+        fn saying(text: &'static str) -> Self {
+            Self {
+                says: Some(text),
+                reach: Reach {
+                    online: false,
+                    offers_models: true,
+                    ready_models: vec![APPLE_SPEECH.to_owned()],
+                },
+            }
+        }
+    }
+
+    impl PhoneSpeech for Phone {
+        async fn reach(&self, _: &Settings) -> Reach {
+            self.reach.clone()
+        }
+
+        async fn transcribe(&self, request: PhoneRequest<'_>) -> AppResult<PhoneTranscript> {
+            assert_eq!(request.model, APPLE_SPEECH);
+            let text = self.says.ok_or_else(|| AppError::other("model broke"))?;
+            Ok(PhoneTranscript {
+                text: text.to_owned(),
+                language: Some("en".to_owned()),
+            })
+        }
+    }
+
+    fn recording(wav_path: &Path) -> Recording {
+        Recording {
+            wav_path: wav_path.to_owned(),
+            duration_ms: 1_000,
+            app_name: None,
+            app_id: None,
+        }
+    }
 
     /// A WAV header and one second of silence: enough for the pipeline to try it.
     fn write_wav(dir: &Path) -> PathBuf {
@@ -443,7 +568,7 @@ mod tests {
             app_id: Some("com.google.android.apps.messaging".to_owned()),
         };
 
-        let outcome = dictate(&db, &http_client(), recording).await;
+        let outcome = dictate(&db, &http_client(), &Phone::none(), recording).await;
         let Dictation::Failed {
             id: Some(id),
             message,
@@ -462,30 +587,89 @@ mod tests {
         );
 
         // Retrying without a key fails the same way and leaves the row retryable.
-        let retried = retry(&db, &http_client(), id, Delivery::Inserted).await;
+        let retried = retry(&db, &http_client(), &Phone::none(), id, Delivery::Inserted).await;
         assert!(matches!(retried, Err(AppError::InvalidInput(_))));
         assert!(db.history_entry(id).await.unwrap().unwrap().can_retry);
         assert!(wav_path.exists());
     }
 
     #[tokio::test]
-    async fn an_empty_recording_fails_without_reaching_groq() {
-        let Some((dir, db)) = open_without_key().await else {
-            return;
+    async fn a_phone_model_dictates_offline_without_a_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open_at(dir.path()).await.unwrap();
+        let wav_path = write_wav(dir.path());
+        let phone = Phone::saying("send the notes to priya");
+
+        let outcome = dictate(&db, &http_client(), &phone, recording(&wav_path)).await;
+        let Dictation::Text {
+            id,
+            text,
+            unformatted,
+        } = outcome
+        else {
+            panic!("expected text, got {outcome:?}");
         };
-        let wav_path = dir.path().join("empty.wav");
-        std::fs::write(&wav_path, vec![0_u8; WAV_HEADER_BYTES]).unwrap();
-        let recording = Recording {
-            wav_path,
-            duration_ms: 0,
-            app_name: None,
-            app_id: None,
+        assert!(text.ends_with(' ') && !unformatted, "{text:?}");
+        assert!(!wav_path.exists());
+        let entry = db.history_entry(id).await.unwrap().unwrap();
+        assert_eq!(entry.model, APPLE_SPEECH);
+        assert_eq!(entry.status, HistoryStatus::Pasted);
+        assert_eq!(entry.format_model_name, None);
+    }
+
+    #[tokio::test]
+    async fn a_failed_phone_model_keeps_the_audio_and_retry_runs_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open_at(dir.path()).await.unwrap();
+        let wav_path = write_wav(dir.path());
+        let broken = Phone {
+            says: None,
+            reach: Phone::saying("").reach,
         };
 
-        let outcome = dictate(&db, &http_client(), recording).await;
+        let outcome = dictate(&db, &http_client(), &broken, recording(&wav_path)).await;
+        let Dictation::Failed { id: Some(id), .. } = outcome else {
+            panic!("expected a saved failure, got {outcome:?}");
+        };
+        assert!(wav_path.exists());
+
+        let works = Phone::saying("ship it");
+        let (entry, text) = retry(&db, &http_client(), &works, id, Delivery::Inserted)
+            .await
+            .unwrap();
+        assert_eq!(entry.status, HistoryStatus::Pasted);
+        assert!(text.to_lowercase().starts_with("ship it"), "{text:?}");
+        assert!(!wav_path.exists());
+    }
+
+    #[tokio::test]
+    async fn silence_saves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open_at(dir.path()).await.unwrap();
+        let wav_path = write_wav(dir.path());
+        let outcome = dictate(
+            &db,
+            &http_client(),
+            &Phone::saying(" "),
+            recording(&wav_path),
+        )
+        .await;
+        assert_eq!(outcome, Dictation::NoSpeech);
+        assert!(!wav_path.exists());
+        assert!(db.list_history(None, 10, None).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_empty_recording_never_reaches_a_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open_at(dir.path()).await.unwrap();
+        let wav_path = dir.path().join("empty.wav");
+        std::fs::write(&wav_path, vec![0_u8; WAV_HEADER_BYTES]).unwrap();
+        let phone = Phone::saying("made up");
+        let outcome = dictate(&db, &http_client(), &phone, recording(&wav_path)).await;
         assert!(matches!(
             outcome,
-            Dictation::Failed { message, .. } if message == "The recording is empty"
+            Dictation::Failed { message, .. } if message == EMPTY_RECORDING
         ));
     }
 

@@ -1,7 +1,7 @@
 // FilePath: apps/mobile/src-tauri/src/lib.rs
 //! Simple Voice for iPhone and Android: the app screens (history, dictionary, insights,
 //! settings) over the shared crates. Dictation happens in the keyboards; the app retries
-//! failed dictations and holds the Groq key.
+//! failed dictations, holds the Groq key and downloads voice models.
 #![forbid(unsafe_code)]
 
 mod events;
@@ -50,6 +50,10 @@ pub fn run() {
             features::dictionary::list_vocabulary_packs,
             features::insights::get_insights,
             features::insights::get_model_insights,
+            features::models::list_models,
+            features::models::voice_status,
+            features::models::download_model,
+            features::models::delete_model,
             features::setup::get_keyboard_setup,
             features::setup::open_keyboard_settings,
             features::setup::choose_keyboard,
