@@ -11,8 +11,13 @@ struct Phone {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     /// Apple's keyboard has a "Dictate" button too; only that one has the identifier `dictation`.
-    var mic: XCUIElement {
-        host.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'")).firstMatch
+    var mic: XCUIElement { mic(in: host) }
+    /// The same mic when the keyboard is open in the app itself.
+    var appMic: XCUIElement { mic(in: app) }
+
+    private func mic(in application: XCUIApplication) -> XCUIElement {
+        let ours = NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'")
+        return application.buttons.matching(ours).firstMatch
     }
 
     /// Opens the keyboard in the host's text field and switches to Simple Voice.

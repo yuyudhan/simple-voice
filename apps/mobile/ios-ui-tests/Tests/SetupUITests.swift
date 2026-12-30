@@ -46,6 +46,12 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 30), "no field:\n\(phone.app.debugDescription)")
         phone.scroll(to: check, in: phone.app)
         check.tap()
+        // Apple's keyboard may open first; its globe key goes on to ours, as the step says to do.
+        let next = phone.app.buttons["Next keyboard"].firstMatch
+        for _ in 0 ..< 5 where !phone.appMic.exists {
+            if next.waitForExistence(timeout: 5) { next.tap() }
+            if phone.appMic.waitForExistence(timeout: 5) || !check.exists { break }
+        }
         XCTAssertTrue(check.waitForNonExistence(timeout: 30), "not done:\n\(phone.app.debugDescription)")
     }
 
