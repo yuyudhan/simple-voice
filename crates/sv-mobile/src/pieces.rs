@@ -154,19 +154,20 @@ mod tests {
 
     use super::*;
 
-    /// A second of speech: each "word" is 0.4 s of its own loudness, then a short breath.
+    /// Each "word" is 0.5 s of its own loudness, then a breath of 0.35 s. That beat does not fit a
+    /// whole number of times into a piece, so a cut at a fixed place goes through a word.
     fn speech(words: impl Iterator<Item = i16>, pause_every: usize) -> Vec<u8> {
         let mut wav = header(0).to_vec();
         for (count, word) in words.enumerate() {
             wav.extend(
                 [word, -word]
-                    .repeat(3_200)
+                    .repeat(4_000)
                     .iter()
                     .flat_map(|sample| sample.to_le_bytes()),
             );
             let pause = match (count + 1) % pause_every {
                 0 => [2, 10, 30][count / pause_every % 3] * BYTES_PER_SECOND,
-                _ => BYTES_PER_SECOND * 2 / 5,
+                _ => BYTES_PER_SECOND * 7 / 20,
             };
             wav.extend(std::iter::repeat_n(0, pause));
         }
@@ -215,7 +216,7 @@ mod tests {
 
         assert!(pieces.len() > 3);
         let heard: Vec<_> = pieces.into_iter().flatten().collect();
-        let expected: Vec<_> = said.into_iter().map(|word| (word, 6_400)).collect();
+        let expected: Vec<_> = said.into_iter().map(|word| (word, 8_000)).collect();
         assert_eq!(heard, expected);
     }
 
@@ -264,7 +265,7 @@ mod tests {
         let whole = sound.len() - HEADER_BYTES;
         sound.push(7);
         std::fs::write(&path, sound).unwrap();
-        assert_eq!(close_recording(&path).await.unwrap(), 4_000);
+        assert_eq!(close_recording(&path).await.unwrap(), 4_250);
         assert_eq!(length_in_header(&std::fs::read(&path).unwrap()), whole);
     }
 }
