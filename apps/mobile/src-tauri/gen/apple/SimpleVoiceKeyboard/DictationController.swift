@@ -9,6 +9,8 @@ import UIKit
 @MainActor
 protocol DictationHost: AnyObject {
     var hasFullAccess: Bool { get }
+    /// The keyboard is on screen with its text field; until then nothing may ask iOS about either.
+    var isFieldConnected: Bool { get }
     func showStatus(_ line: String, tone: Tone)
     func showMic(_ state: MicState)
     /// The keyboard size setting from the app's latest status; `nil` shows the compact bar.
@@ -59,13 +61,16 @@ final class DictationController {
         DarwinNote.observe(Bridge.Note.reply) { [weak self] in self?.replyArrived() }
     }
 
-    /// The keyboard is showing: read the app's latest state, including a reply that arrived
-    /// while the keyboard was away.
-    func appear() {
+    /// The keyboard is about to show: read the app's latest state, for the keyboard's size.
+    func prepare() {
         if files == nil { files = SharedFiles() }
         // Lets the app's setup screen see that Full Access is on.
         files?.markKeyboardSeen()
         status = files?.readStatus()
+    }
+
+    /// The keyboard is showing: take a reply that arrived while it was away, and draw the state.
+    func appear() {
         replyArrived()
         render()
     }
@@ -178,7 +183,8 @@ final class DictationController {
     }
 
     private func replyArrived() {
-        guard let files, let reply = files.readReply(), reply.requestId == lastRequestId, reply != lastReply
+        guard host?.isFieldConnected == true, let files, let reply = files.readReply(),
+              reply.requestId == lastRequestId, reply != lastReply
         else { return }
         lastReply = reply
         switch reply.kind {
@@ -254,7 +260,7 @@ final class DictationController {
     }
 
     private func render() {
-        guard let host else { return }
+        guard let host, host.isFieldConnected else { return }
         switch phase {
         case .idle:
             renderIdle(host)

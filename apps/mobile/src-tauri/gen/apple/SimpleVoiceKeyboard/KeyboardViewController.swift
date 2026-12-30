@@ -29,6 +29,10 @@ final class KeyboardViewController: UIInputViewController {
     private var currentWord = ""
     /// The user's keyboard size setting, from the app's status (MB-12).
     private var keyboardStyle: KeyboardStyle?
+    /// The keyboard is on screen and iOS has connected `textDocumentProxy` to the text field.
+    /// Reading the proxy (or `needsInputModeSwitchKey`) outside that time crashes on iOS 27: in
+    /// `viewWillAppear` it still points at the previous field, which is gone.
+    private(set) var isFieldConnected = false
 
     private static let doubleTap: TimeInterval = 0.3
     private static let wordLookback = 48
@@ -85,9 +89,10 @@ final class KeyboardViewController: UIInputViewController {
         shift = .off
         lastWasSpace = false
         autoSpace = false
+        isFieldConnected = false
         resize()
-        refreshField()
-        dictation?.appear()
+        keys?.set(layer: layer, shift: shift)
+        dictation?.prepare()
     }
 
     /// iOS opens a custom keyboard at a wrong, taller height and then shrinks it to the
@@ -101,6 +106,9 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        isFieldConnected = true
+        refreshField()
+        dictation?.appear()
         // If iOS settles on another height (an unusual host), the keys still show.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.reveal() }
     }
@@ -111,6 +119,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        isFieldConnected = false
         keys?.finishTouches()
         barKeys?.finishTouches()
         dictation?.disappear()
@@ -129,6 +138,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The field may have changed: its return key, the globe key, capitals and suggestions.
     private func refreshField() {
+        guard isFieldConnected else { return }
         let returnAction = ReturnAction(textDocumentProxy.returnKeyType)
         keys?.set(returnAction: returnAction)
         barKeys?.set(returnAction: returnAction)
@@ -233,6 +243,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateContext() {
+        guard isFieldConnected else { return }
         updateShiftFromCursor()
         updateSuggestions()
     }
@@ -267,6 +278,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Spelling suggestions from the system checker for the word being typed.
     private func updateSuggestions() {
+        guard isFieldConnected else { return }
         let proxy = textDocumentProxy
         let before = String((proxy.documentContextBeforeInput ?? "").suffix(Self.wordLookback))
         currentWord = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
