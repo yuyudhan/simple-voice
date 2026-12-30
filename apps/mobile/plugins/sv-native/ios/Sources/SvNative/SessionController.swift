@@ -13,7 +13,7 @@ import UIKit
 
 final class SessionController {
     let core: RustCore
-    private let files = SharedFiles()
+    private let files = try? SharedFiles.open().get()
     private let recorder = Recorder()
     private let activity = LiveActivity()
     private let speech = AppleSpeech()

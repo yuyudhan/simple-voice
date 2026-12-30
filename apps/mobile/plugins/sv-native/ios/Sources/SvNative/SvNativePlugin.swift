@@ -56,7 +56,7 @@ final class SvNativePlugin: Plugin {
         let added = UserDefaults.standard.stringArray(forKey: "AppleKeyboards") ?? []
         invoke.resolve([
             "enabled": added.contains(Self.keyboardId),
-            "fullAccess": SharedFiles()?.keyboardWasSeen ?? false,
+            "fullAccess": (try? SharedFiles.open().get())?.keyboardWasSeen ?? false,
             "selected": NSNull(),
             "microphone": Self.microphone(),
         ] as JsonObject)

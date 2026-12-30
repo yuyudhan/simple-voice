@@ -39,7 +39,9 @@
 		99A19972232277B036AE10B8 /* KeyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87EEE291604996E094321A9 /* KeyLayout.swift */; };
 		9EF41966D1F70E70C07326F7 /* EndSessionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE3218A0614E9A937B0BF9D /* EndSessionIntent.swift */; };
 		A42692D5EF822DEC55FB673D /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B7336241C16227413F53C2C /* KeyboardViewController.swift */; };
+		AD646DC5A8E37388D1B84D72 /* KeyboardAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C00C81CFB4C8980B841F465 /* KeyboardAccess.swift */; };
 		B0E419C89018F24A247E315D /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58150DF03D0468B1AD42F270 /* SharedStore.swift */; };
+		B9548351D75205732AA1822D /* KeyboardAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C00C81CFB4C8980B841F465 /* KeyboardAccess.swift */; };
 		C07AF7D3AAED6456910AD0F7 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B0D744A7B571100142371EC /* AppIntents.framework */; };
 		C4671FD9ACE314BA30FC76DD /* KeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAED94FAC2A6F07152069918 /* KeyButton.swift */; };
 		DD1242730E66D18A6220110E /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 82333BF40DB6FDBAD6B4A175 /* WebKit.framework */; };
@@ -115,6 +117,7 @@
 		8B7336241C16227413F53C2C /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		8D002335E6EADA6A54FC5080 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		9AE3218A0614E9A937B0BF9D /* EndSessionIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndSessionIntent.swift; sourceTree = "<group>"; };
+		9C00C81CFB4C8980B841F465 /* KeyboardAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardAccess.swift; sourceTree = "<group>"; };
 		9D0916C0C0B55FD040EA6D81 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		A5BD153F2C120AA6B4628503 /* events.rs */ = {isa = PBXFileReference; path = events.rs; sourceTree = "<group>"; };
 		A72B6A275461AC8F49E78AF5 /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
@@ -244,6 +247,7 @@
 			isa = PBXGroup;
 			children = (
 				A72B6A275461AC8F49E78AF5 /* Bridge.swift */,
+				9C00C81CFB4C8980B841F465 /* KeyboardAccess.swift */,
 				2DEF758AE56668B1D5B09468 /* SessionActivity.swift */,
 				58150DF03D0468B1AD42F270 /* SharedStore.swift */,
 			);
@@ -520,6 +524,7 @@
 			files = (
 				515C5A90D3870310FE39D4F1 /* Bridge.swift in Sources */,
 				902E959CB110C4B7FB0D0869 /* EndSessionIntent.swift in Sources */,
+				AD646DC5A8E37388D1B84D72 /* KeyboardAccess.swift in Sources */,
 				E20E926AB9E35C789D2B0174 /* SessionActivity.swift in Sources */,
 				98DBCB2A5BA91146409636FE /* SessionLiveActivity.swift in Sources */,
 				8D61E82A997FE4262A470FA6 /* SharedStore.swift in Sources */,
@@ -534,6 +539,7 @@
 				82016F0477EB01478A561FE7 /* DictationController.swift in Sources */,
 				C4671FD9ACE314BA30FC76DD /* KeyButton.swift in Sources */,
 				99A19972232277B036AE10B8 /* KeyLayout.swift in Sources */,
+				B9548351D75205732AA1822D /* KeyboardAccess.swift in Sources */,
 				57548711A2419729F9146AE2 /* KeyboardView.swift in Sources */,
 				A42692D5EF822DEC55FB673D /* KeyboardViewController.swift in Sources */,
 				97FC6823F2F337ED272F1E41 /* KeysView.swift in Sources */,

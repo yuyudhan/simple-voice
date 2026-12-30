@@ -160,16 +160,35 @@ public struct KeyboardReply: Codable, Equatable {
     }
 }
 
-/// The shared values (see SharedStore.swift). `nil` when neither the App Group nor the shared
-/// keychain group is reachable (a keyboard without Full Access); callers then report that
-/// instead of failing silently.
+/// The shared values (see SharedStore.swift). `open` fails with a code when neither the App Group
+/// nor the shared keychain group is reachable; callers then report that instead of failing silently.
 public final class SharedFiles {
     private let store: SharedStore
+    /// Why the App Group was not used, when the values are in the keychain group instead.
+    public let groupFault: StorageFault?
+
+    private init(store: SharedStore, groupFault: StorageFault?) {
+        self.store = store
+        self.groupFault = groupFault
+    }
 
     /// The App Group when it is provisioned, else the shared keychain group (free Apple IDs).
-    public init?() {
-        guard let store: SharedStore = AppGroupStore() ?? KeychainStore() else { return nil }
-        self.store = store
+    public static func open() -> Result<SharedFiles, StorageFault> {
+        open(group: AppGroupStore.open, keychain: KeychainStore.open)
+    }
+
+    static func open(
+        group: () -> Result<SharedStore, StorageFault>,
+        keychain: () -> Result<SharedStore, StorageFault>
+    ) -> Result<SharedFiles, StorageFault> {
+        switch group() {
+        case .success(let store):
+            return .success(SharedFiles(store: store, groupFault: nil))
+        case .failure(let groupFault):
+            return keychain()
+                .map { SharedFiles(store: $0, groupFault: groupFault) }
+                .mapError { StorageFault(code: "\(groupFault.code) \($0.code)") }
+        }
     }
 
     private static let status = "status.json"
@@ -206,7 +225,7 @@ public final class SharedFiles {
         }
     }
 
-    /// The keyboard reached the shared store, which it can only do with Full Access.
+    /// The keyboard has been open with Full Access on. iOS tells only the keyboard about that switch.
     public var keyboardWasSeen: Bool { store.read(Self.keyboardSeen) != nil }
 
     public func markKeyboardSeen() {

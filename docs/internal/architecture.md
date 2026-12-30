@@ -1286,7 +1286,8 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   `open_keyboard_settings`, `choose_keyboard`, `request_microphone` run through the sv-native
   plugin (`src/setup.rs`; Swift `SvNativePlugin.swift`, Kotlin `android/…/SvNativePlugin.kt`).
   iPhone reads added keyboards from `AppleKeyboards` and Full Access from a marker the keyboard
-  writes to the shared store, and opens the app's own Settings page (apps cannot open the
+  writes to the shared store when it opens (iOS tells only the keyboard, so the step has a field to
+  open it in), and opens the app's own Settings page (apps cannot open the
   Keyboards page); Android checks `InputMethodManager`, opens On-screen keyboard settings and
   shows the system keyboard picker. Android only: `take_keyboard_request` → `"microphone"`,
   `"groqKey"` or null reads (once) the step the keyboard opened the app for, the
@@ -1409,7 +1410,12 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
     - _Signing_: a free Personal Team cannot provision the App Group, so the shared values fall
       back to a shared keychain access group (`$(AppIdentifierPrefix)dev.yuyudhan.simplevoice.shared`,
       named in each target's `SVKeychainGroup` Info.plist key; `SvShared/SharedStore.swift`).
-      The keyboard reaches either store only with Full Access.
+      `KeyboardAccess` tells Full Access being off from the storage being out of reach, which the
+      status line shows as a code: `G1` no App Group in this build, `G2` iOS refused a write to it,
+      `K1` no keychain group in Info.plist, `K<status>` the keychain's error. A successful write to
+      the App Group counts as Full Access even if iOS still reports it off. While blocked, the
+      keyboard looks again every second. `scripts/release/check-ios-groups.sh` fails a signed build
+      that lacks either group.
     - _Keyboard height_: the controller's own view gets one height constraint (Apple's documented
       way); the content is pinned to its bottom at a fixed height and fades in once iOS settles,
       because iOS opens custom keyboards briefly too tall. Replacing the input view or making it

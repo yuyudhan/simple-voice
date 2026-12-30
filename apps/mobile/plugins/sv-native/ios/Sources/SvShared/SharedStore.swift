@@ -6,6 +6,13 @@
 import Foundation
 import Security
 
+/// Why the shared values cannot be reached, as a short code the keyboard shows:
+/// `G1` the App Group is missing from this build, `G2` iOS refused a write to its folder;
+/// `K1` the keychain group is missing from Info.plist, `K<status>` the keychain's own error.
+public struct StorageFault: Error, Equatable {
+    public let code: String
+}
+
 protocol SharedStore {
     func read(_ name: String) -> Data?
     func write(_ name: String, _ data: Data)
@@ -18,12 +25,24 @@ protocol SharedStore {
 struct AppGroupStore: SharedStore {
     let root: URL
 
-    init?() {
-        let manager = FileManager.default
-        guard let container = manager.containerURL(forSecurityApplicationGroupIdentifier: Bridge.appGroup)
-        else { return nil }
-        root = container.appendingPathComponent("SimpleVoice", isDirectory: true)
-        try? manager.createDirectory(at: root, withIntermediateDirectories: true)
+    static func open() -> Result<SharedStore, StorageFault> {
+        guard
+            let container = FileManager.default
+                .containerURL(forSecurityApplicationGroupIdentifier: Bridge.appGroup)
+        else { return .failure(StorageFault(code: "G1")) }
+        return open(container: container)
+    }
+
+    static func open(container: URL) -> Result<SharedStore, StorageFault> {
+        let store = AppGroupStore(root: container.appendingPathComponent("SimpleVoice", isDirectory: true))
+        // iOS can name the folder and still refuse to write in it, so only a write proves access.
+        do {
+            try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+            try Data([1]).write(to: store.root.appendingPathComponent("probe"), options: .atomic)
+        } catch {
+            return .failure(StorageFault(code: "G2"))
+        }
+        return .success(store)
     }
 
     func read(_ name: String) -> Data? { try? Data(contentsOf: root.appendingPathComponent(name)) }
@@ -41,20 +60,19 @@ struct AppGroupStore: SharedStore {
 }
 
 /// Generic-password items in the shared keychain access group named by the `SVKeychainGroup`
-/// Info.plist key (`$(AppIdentifierPrefix)dev.yuyudhan.simplevoice.shared`). A keyboard reaches
-/// it only with Full Access; without it, `init` fails and the keyboard says so.
+/// Info.plist key (`$(AppIdentifierPrefix)dev.yuyudhan.simplevoice.shared`).
 struct KeychainStore: SharedStore {
     private static let service = "dev.yuyudhan.simplevoice.bridge"
     private let group: String
 
-    init?() {
+    static func open() -> Result<SharedStore, StorageFault> {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "SVKeychainGroup") as? String,
               !group.isEmpty, !group.hasPrefix("$(")
-        else { return nil }
-        self.group = group
+        else { return .failure(StorageFault(code: "K1")) }
+        let store = KeychainStore(group: group)
         // A write is the only proof of access: reads of a missing item look the same either way.
-        write("probe", Data([1]))
-        guard read("probe") != nil else { return nil }
+        let status = store.save("probe", Data([1]))
+        return status == errSecSuccess ? .success(store) : .failure(StorageFault(code: "K\(status)"))
     }
 
     private func base(_ name: String) -> [String: Any] {
@@ -75,15 +93,17 @@ struct KeychainStore: SharedStore {
         return result as? Data
     }
 
-    func write(_ name: String, _ data: Data) {
+    func write(_ name: String, _ data: Data) { _ = save(name, data) }
+
+    private func save(_ name: String, _ data: Data) -> OSStatus {
         let update = [kSecValueData as String: data] as CFDictionary
-        if SecItemUpdate(base(name) as CFDictionary, update) == errSecItemNotFound {
-            var add = base(name)
-            add[kSecValueData as String] = data
-            // The app reads requests while the phone is locked in a pocket.
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            SecItemAdd(add as CFDictionary, nil)
-        }
+        let status = SecItemUpdate(base(name) as CFDictionary, update)
+        guard status == errSecItemNotFound else { return status }
+        var add = base(name)
+        add[kSecValueData as String] = data
+        // The app reads requests while the phone is locked in a pocket.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil)
     }
 
     func remove(_ name: String) { SecItemDelete(base(name) as CFDictionary) }

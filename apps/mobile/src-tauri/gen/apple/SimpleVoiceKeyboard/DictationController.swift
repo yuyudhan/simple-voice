@@ -37,7 +37,8 @@ final class DictationController {
     }
 
     private weak var host: DictationHost?
-    private var files: SharedFiles?
+    private var storage: Result<SharedFiles, StorageFault>
+    private var files: SharedFiles? { try? storage.get() }
     private var status: SharedStatus? {
         didSet { host?.useKeyboardStyle(status?.keyboardStyle) }
     }
@@ -49,34 +50,53 @@ final class DictationController {
     private var timeout: Timer?
     private var clock: Timer?
     private var meter: Timer?
+    /// Looks again while the keyboard shows that it cannot reach the app.
+    private var recheck: Timer?
 
     private static let startTimeout: TimeInterval = 3
     private static let noticeSeconds: TimeInterval = 2.5
     private static let meterInterval: TimeInterval = 0.08
+    private static let recheckInterval: TimeInterval = 1
     private static let defaultMaxSeconds = 300
 
     init(host: DictationHost) {
         self.host = host
-        DarwinNote.observe(Bridge.Note.status) { [weak self] in self?.statusChanged() }
-        DarwinNote.observe(Bridge.Note.reply) { [weak self] in self?.replyArrived() }
+        storage = SharedFiles.open()
     }
 
     /// The keyboard is about to show: read the app's latest state, for the keyboard's size.
     func prepare() {
-        if files == nil { files = SharedFiles() }
-        // Lets the app's setup screen see that Full Access is on.
-        files?.markKeyboardSeen()
-        status = files?.readStatus()
+        // iOS keeps earlier keyboards around and may show one again: the one on screen listens.
+        DarwinNote.observe(Bridge.Note.status) { [weak self] in self?.statusChanged() }
+        DarwinNote.observe(Bridge.Note.reply) { [weak self] in self?.replyArrived() }
+        connect()
     }
 
     /// The keyboard is showing: take a reply that arrived while it was away, and draw the state.
     func appear() {
+        markSeen()
         replyArrived()
         render()
     }
 
+    /// Opens the shared storage afresh: Full Access may have changed since the last look.
+    private func connect() {
+        storage = SharedFiles.open()
+        status = files?.readStatus()
+    }
+
+    /// Lets the app's setup screen see that Full Access is on.
+    private func markSeen() {
+        if access == .open { files?.markKeyboardSeen() }
+    }
+
+    private var access: KeyboardAccess {
+        .of(reportedOn: host?.hasFullAccess == true, storage: storage)
+    }
+
     /// Leaving the field mid-recording abandons the recording, like Esc on the Mac (D-3).
     func disappear() {
+        stopRechecking()
         switch phase {
         case .starting, .recording:
             send(.cancel)
@@ -96,9 +116,12 @@ final class DictationController {
         case .idle, .opening, .stalled, .notice:
             break
         }
-        guard let host, host.hasFullAccess, let files else { return }
-        // The key may have been added or the session started since the bar last changed.
-        status = files.readStatus()
+        // Access, the key or the session may have changed since the bar last did.
+        connect()
+        guard let host, access == .open else {
+            setPhase(.idle)
+            return
+        }
         guard let status, !status.needsKey else {
             if let url = Bridge.settingsURL { host.openApp(url) { _ in } }
             return
@@ -292,23 +315,46 @@ final class DictationController {
     }
 
     private func renderIdle(_ host: DictationHost) {
-        guard host.hasFullAccess, files != nil else {
-            host.showStatus("Allow Full Access for Simple Voice", tone: .blocked)
+        if let message = access.message {
+            host.showStatus(message, tone: .blocked)
             host.showMic(.disabled)
+            startRechecking()
             return
         }
+        stopRechecking()
         if retryId != nil {
             host.showStatus("Not sent · tap to retry", tone: .retry)
         } else if let status {
             host.showStatus(status.line, tone: status.ready ? .ready : .blocked)
         } else {
-            host.showStatus("Open Simple Voice to set it up", tone: .blocked)
+            // Reading the keychain group while the app writes to the App Group finds nothing.
+            let code = files?.groupFault.map { " · code \($0.code)" } ?? ""
+            host.showStatus("Open Simple Voice to set it up\(code)", tone: .blocked)
         }
         host.showMic(idleMic)
     }
 
+    private func startRechecking() {
+        guard recheck == nil else { return }
+        recheck = timer(after: Self.recheckInterval, repeats: true) { controller in
+            controller.connect()
+            guard controller.access == .open else {
+                controller.render()
+                return
+            }
+            controller.stopRechecking()
+            controller.markSeen()
+            controller.render()
+        }
+    }
+
+    private func stopRechecking() {
+        recheck?.invalidate()
+        recheck = nil
+    }
+
     private var idleMic: MicState {
-        guard let host, host.hasFullAccess, files != nil, let status, status.ready, !status.needsKey
+        guard access == .open, let status, status.ready, !status.needsKey
         else { return .disabled }
         return .idle
     }
