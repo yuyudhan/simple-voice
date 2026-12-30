@@ -65,7 +65,9 @@ jobs:
                   curl -fsSL "$url/cargo-tauri-aarch64-apple-darwin.zip" -o "$RUNNER_TEMP/tauri.zip"
                   echo "1c71c48a9aea9616a857c92bab63bc9bce113e348929493ba0bbaa4d3f4ce4c3  $RUNNER_TEMP/tauri.zip" |
                       shasum -a 256 -c -
-                  unzip -oq "$RUNNER_TEMP/tauri.zip" -d ~/.cargo/bin
+                  mkdir -p "$RUNNER_TEMP/tauri"
+                  unzip -oq "$RUNNER_TEMP/tauri.zip" -d "$RUNNER_TEMP/tauri"
+                  echo "$RUNNER_TEMP/tauri" >>"$GITHUB_PATH"
 
             - name: Install JavaScript dependencies
               run: bun install --frozen-lockfile

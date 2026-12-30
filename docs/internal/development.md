@@ -114,6 +114,12 @@ top left. The simulator records from the Mac's microphone, so `say "…"` near t
 test speech. The Live Activity's Stop button can also be triggered with
 `xcrun simctl spawn booted notifyutil -p dev.yuyudhan.simplevoice.endSession`.
 
+`.github/workflows/ios-simulator.yml` runs on every push to a `*/mobile` branch: it opens the
+release build in an iPhone simulator and walks through setup and the mic in the real keyboard
+(`apps/mobile/ios-ui-tests/`), with a local stand-in for Groq. Any crash report fails it. Only ship
+an archive from a commit where it passed: debug builds can hide memory bugs that a release build
+crashes on.
+
 ## Quality gates
 
 `just check` is the full gate. Pre-push and CI run exactly this, serially:
