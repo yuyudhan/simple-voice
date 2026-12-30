@@ -106,4 +106,5 @@ if [ -s "$work/reports" ] || [ -n "$(ls "$work/crashes")" ]; then
     find "$work/crashes" -type f -exec cat {} + >&2
     [ "$status" -ne 0 ] || status=1
 fi
+finish
 exit "$status"
