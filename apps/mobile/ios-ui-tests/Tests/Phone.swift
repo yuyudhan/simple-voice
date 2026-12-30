@@ -25,8 +25,8 @@ struct Phone {
             if mic.waitForExistence(timeout: 4) { return }
             let tip = host.buttons["Continue"]
             if tip.exists { tip.tap() }
-            let globe = host.buttons["Next keyboard"].firstMatch
-            if globe.exists { globe.tap() }
+            // The globe sits at the bottom left; its label changes with the keyboard shown.
+            host.coordinate(withNormalizedOffset: CGVector(dx: 0.095, dy: 0.963)).tap()
         }
         XCTFail("the Simple Voice keyboard did not open:\n\(host.debugDescription)")
     }
@@ -58,6 +58,27 @@ struct Phone {
     func scroll(to element: XCUIElement, in container: XCUIApplication) {
         for _ in 0 ..< 10 where !(element.exists && element.isHittable) { container.swipeUp() }
         XCTAssertTrue(element.exists && element.isHittable, "not on the page:\n\(container.debugDescription)")
+    }
+
+    /// Opens a row of the Settings page shown, scrolling down to it.
+    func openRow(_ start: String) {
+        let row = settings.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND elementType IN %@", start, [
+                XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue,
+                XCUIElement.ElementType.staticText.rawValue,
+            ])
+        ).firstMatch
+        _ = row.waitForExistence(timeout: 15)
+        scroll(to: row, in: settings)
+        row.tap()
+        print("SETTINGS AFTER \(start):\n\(settings.debugDescription)")
+    }
+
+    /// Settings > General > Keyboard > Keyboards, from the first page of Settings.
+    func openKeyboardsPage() {
+        settings.terminate()
+        settings.launch()
+        for row in ["General", "Keyboard", "Keyboards"] { openRow(row) }
     }
 
     /// Turns on a switch in Settings; its row takes no tap, only the control at its end does.

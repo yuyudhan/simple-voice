@@ -8,7 +8,8 @@ import XCTest
 final class SetupUITests: XCTestCase {
     private let phone = Phone()
 
-    override func setUp() async throws { continueAfterFailure = false }
+    // One run on a runner is slow to get, so it reports everything that is wrong.
+    override func setUp() async throws { continueAfterFailure = true }
 
     func test1_theAppOpens() {
         phone.app.launch()
@@ -20,12 +21,9 @@ final class SetupUITests: XCTestCase {
     }
 
     func test2_withoutFullAccessTheMicSaysSo() {
-        phone.app.activate()
-        phone.openTab("Settings")
-        let keyboards = phone.settings.staticTexts["Keyboards"].firstMatch
-        phone.tap(phone.app.buttons["Open settings"].firstMatch, until: keyboards)
-        keyboards.tap()
-        phone.turnOn("Simple Voice")
+        phone.openKeyboardsPage()
+        phone.openRow("Add New Keyboard")
+        phone.openRow("Simple Voice")
 
         phone.openKeyboard()
         phone.expectStatus("Allow Full Access for Simple Voice")
@@ -34,7 +32,8 @@ final class SetupUITests: XCTestCase {
     }
 
     func test3_withoutAKeyTheMicSaysSoAndOpensTheApp() {
-        phone.settings.activate()
+        phone.openKeyboardsPage()
+        phone.openRow("Simple Voice")
         phone.turnOn("Allow Full Access")
         for alert in [phone.settings.alerts, phone.springboard.alerts] {
             let allow = alert.buttons["Allow"].firstMatch
