@@ -63,12 +63,15 @@ struct Phone {
     /// Opens a row of the Settings page shown, scrolling down to it. Only rows count: a page's title
     /// and back button often carry the same words.
     func openRow(_ start: String) {
-        let row = settings.cells.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-        _ = row.waitForExistence(timeout: 10)
-        let shown = settings.frame.insetBy(dx: 0, dy: 60)
-        for _ in 0 ..< 15 where !(row.exists && !row.frame.isEmpty && shown.contains(row.frame)) {
-            settings.swipeUp()
+        let named = NSPredicate(format: "label BEGINSWITH %@", start)
+        let labelled = settings.cells.matching(named).firstMatch
+        let row = labelled.waitForExistence(timeout: 10) ? labelled : settings.cells.containing(named).firstMatch
+        let shown = settings.frame.insetBy(dx: 0, dy: 130)
+        for _ in 0 ..< 20 where !(row.exists && shown.contains(row.frame)) {
+            let above = row.exists && row.frame.minY < shown.minY
+            let middle = settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = middle.withOffset(CGVector(dx: 0, dy: above ? 250 : -250))
+            middle.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         guard row.exists else {
             XCTFail("no \(start) row:\n\(settings.debugDescription)")
