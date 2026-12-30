@@ -20,7 +20,7 @@ enum RecorderError: LocalizedError {
 }
 
 final class Recorder {
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let lock = NSLock()
     private var writer: WavWriter?
     private var converter: AVAudioConverter?
@@ -49,6 +49,9 @@ final class Recorder {
         // Mixing keeps music playing; the app holds the microphone, not the speaker.
         try audio.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
         try audio.setActive(true)
+        // A new engine reads the microphone in use now. One kept from an earlier session can hold the
+        // format of a headset since unplugged, and installTap raises on the mismatch.
+        engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         // Without a usable microphone the format is empty, and installTap raises on it.

@@ -96,7 +96,9 @@ private struct Clock: View {
             return Text(timerInterval: start ... start.addingTimeInterval(3600), countsDown: false)
         }
         let ends = Date(timeIntervalSince1970: state.endsAt / 1000)
-        return Text(timerInterval: Date() ... max(ends, Date()), countsDown: true)
+        // Read once: a range whose end is before its start stops the widget.
+        let now = Date()
+        return Text(timerInterval: now ... max(ends, now), countsDown: true)
     }
 }
 
