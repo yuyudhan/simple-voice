@@ -27,7 +27,7 @@ done
 here="$(cd "$(dirname "$0")" && pwd)"
 crash_reports="$HOME/Library/Logs/DiagnosticReports"
 
-# The lock goes with this shell, however it ends; its children do not get it.
+# Held by this shell and the guard below, however they end; other children do not get it.
 exec 9>"$(getconf DARWIN_USER_TEMP_DIR)simple-voice-simulator.lock"
 if ! /usr/bin/lockf -s -t 0 9; then
     echo "another simulator run is going on; waiting for it" >&2
@@ -71,6 +71,14 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
+
+# A run that is killed outright cleans nothing up, so a process of its own waits for the end of this
+# one. It keeps the lock until the simulator is off, or it could shut down the next run's.
+/usr/bin/perl -MPOSIX=setsid -e 'fork and exit; setsid; exec @ARGV' /bin/bash -c '
+    while kill -0 "$1" 2>/dev/null; do sleep 1; done
+    xcrun simctl shutdown "$2" 9>&-
+    rm -rf "$3"
+' simulator-guard "$$" "$SIMULATOR" "$work" </dev/null >/dev/null 2>&1
 
 export TEST_SUPPORT="$work/test-support.dylib"
 xcrun clang -dynamiclib -fobjc-arc -Wall -target arm64-apple-ios17.0-simulator \
