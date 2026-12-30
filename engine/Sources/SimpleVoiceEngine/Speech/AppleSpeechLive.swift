@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/AppleSpeech.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/AppleSpeechLive.swift
 // On-device Apple Speech (SpeechAnalyzer + SpeechTranscriber, macOS 26+).
 
 import AVFoundation

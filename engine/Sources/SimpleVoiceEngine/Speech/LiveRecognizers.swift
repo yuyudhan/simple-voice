@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/Streaming.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/LiveRecognizers.swift
 // Live dictation: the app streams microphone audio while recording (`stream_audio`) and the
 // helper recognises it incrementally, reporting the growing hypothesis as `stream_partial`
 // events and, when asked, in the overlay pill. Only models that genuinely decode incrementally

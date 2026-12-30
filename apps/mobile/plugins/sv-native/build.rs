@@ -25,8 +25,6 @@ fn link_speech_engine() {
     for source in [
         "engine/Sources/EngineCore",
         "engine/Sources/SimpleVoiceEngine/Speech",
-        "engine/Sources/SimpleVoiceEngine/AppleSpeech.swift",
-        "engine/Sources/SimpleVoiceEngine/Streaming.swift",
     ] {
         rerun_if_changed(&root.join(source));
     }
