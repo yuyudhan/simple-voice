@@ -10,11 +10,13 @@ import SvShared
 
 enum RecorderError: LocalizedError {
     case format
+    case serviceDown
     case file(String)
 
     var errorDescription: String? {
         switch self {
         case .format: return "The microphone's audio format is not supported"
+        case .serviceDown: return "The iPhone's audio is restarting"
         case .file(let reason): return "Could not save the recording: \(reason)"
         }
     }
@@ -29,6 +31,7 @@ final class Recorder: SessionMicrophone {
     var onSound: ((UnsafeBufferPointer<Int16>) -> Void)?
     private var slicer = LevelSlicer()
     private var started = false
+    private var serviceIsDown = false
 
     /// False too when iOS stopped the engine by itself.
     var running: Bool { started && engine.isRunning }
@@ -56,6 +59,7 @@ final class Recorder: SessionMicrophone {
     /// Starts the audio session and a new engine; a recording continues. iOS allows a first start only
     /// while the app is open.
     func start() throws {
+        if serviceIsDown { throw RecorderError.serviceDown }
         dropEngine()
         let audio = AVAudioSession.sharedInstance()
         // Mixing keeps music playing. Without the hands-free profile, headphones keep their music
@@ -65,6 +69,18 @@ final class Recorder: SessionMicrophone {
             options: [.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker])
         try audio.setActive(true)
         try startEngine()
+    }
+
+    /// iOS's audio service stopped. Until it is back a call to it can hang and then end the app, also
+    /// one through the old engine, so that engine is let go without being called.
+    func serviceLost() {
+        serviceIsDown = true
+        started = false
+    }
+
+    func serviceReturned() {
+        started = false
+        serviceIsDown = false
     }
 
     private func dropEngine() {

@@ -156,8 +156,14 @@ final class SessionController {
                 self.microphoneLost()
             }
         }
+        let lost = AVAudioSession.mediaServicesWereLostNotification
+        center.addObserver(forName: lost, object: nil, queue: .main) { [weak self] _ in
+            self?.recorder.serviceLost()
+            self?.microphoneLost()
+        }
         let reset = AVAudioSession.mediaServicesWereResetNotification
         center.addObserver(forName: reset, object: nil, queue: .main) { [weak self] _ in
+            self?.recorder.serviceReturned()
             self?.microphoneLost()
             self?.tryMicrophone()
         }
