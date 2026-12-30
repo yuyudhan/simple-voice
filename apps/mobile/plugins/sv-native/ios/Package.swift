@@ -8,7 +8,8 @@ import PackageDescription
 
 let package = Package(
     name: "tauri-plugin-sv-native",
-    platforms: [.iOS(.v17)],
+    // Built for iOS only; Xcode 26 also holds the macOS minimum against FluidAudio's.
+    platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "tauri-plugin-sv-native", type: .static, targets: ["tauri-plugin-sv-native"])
     ],
