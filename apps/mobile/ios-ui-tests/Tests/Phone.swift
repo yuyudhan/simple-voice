@@ -1,0 +1,62 @@
+// FilePath: apps/mobile/ios-ui-tests/Tests/Phone.swift
+// The three apps a dictation touches, and the steps the tests share.
+
+import XCTest
+
+@MainActor
+struct Phone {
+    let app = XCUIApplication(bundleIdentifier: "dev.yuyudhan.simplevoice.mobile")
+    let host = XCUIApplication(bundleIdentifier: "dev.yuyudhan.simplevoice.uitests.host")
+    let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    var mic: XCUIElement { host.buttons["Dictate"].firstMatch }
+
+    /// Opens the keyboard in the host's text field and switches to Simple Voice.
+    func openKeyboard() {
+        host.activate()
+        let field = host.textFields["field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "the host app did not open")
+        field.tap()
+        for _ in 0 ..< 5 {
+            if mic.waitForExistence(timeout: 4) { return }
+            let tip = host.buttons["Continue"]
+            if tip.exists { tip.tap() }
+            let globe = host.buttons["Next keyboard"].firstMatch
+            if globe.exists { globe.tap() }
+        }
+        XCTFail("the Simple Voice keyboard did not open:\n\(host.debugDescription)")
+    }
+
+    /// Waits for the keyboard's status line.
+    func expectStatus(_ line: String) {
+        let status = host.buttons[line].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 20), "no \"\(line)\":\n\(host.debugDescription)")
+    }
+
+    /// Opens a tab of the app, which has already been launched.
+    func openTab(_ name: String) {
+        let tab = app.buttons[name].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "no \(name) tab:\n\(app.debugDescription)")
+        tab.tap()
+    }
+
+    /// Scrolls the page until `element` can be tapped.
+    func scroll(to element: XCUIElement, in container: XCUIApplication) {
+        for _ in 0 ..< 10 where !(element.exists && element.isHittable) { container.swipeUp() }
+        XCTAssertTrue(element.exists && element.isHittable, "not on the page:\n\(container.debugDescription)")
+    }
+
+    /// Turns on a switch in Settings; its row takes no tap, only the control at its end does.
+    func turnOn(_ name: String) {
+        let control = settings.switches[name].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 15), "no \(name) switch:\n\(settings.debugDescription)")
+        guard control.value as? String != "1" else { return }
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
+    func isRunning(_ application: XCUIApplication) -> Bool {
+        application.state == .runningForeground || application.state == .runningBackground
+            || application.state == .runningBackgroundSuspended
+    }
+}

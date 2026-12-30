@@ -1,0 +1,37 @@
+# FilePath: apps/mobile/ios-ui-tests/project.yml
+# Drives the built app and its keyboard in the iPhone simulator (.github/workflows/ios-simulator.yml).
+# A project of its own, so the shipped Xcode project carries no test targets. The app under test is
+# installed beforehand; KeyboardHost only offers a text field to open the keyboard in.
+name: KeyboardUITests
+options:
+    bundleIdPrefix: dev.yuyudhan.simplevoice.uitests
+    deploymentTarget:
+        iOS: 17.0
+settings:
+    base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: true
+        CODE_SIGN_IDENTITY: "-"
+targets:
+    KeyboardHost:
+        type: application
+        platform: iOS
+        sources: [Host]
+        settings:
+            base:
+                PRODUCT_BUNDLE_IDENTIFIER: dev.yuyudhan.simplevoice.uitests.host
+                INFOPLIST_KEY_UILaunchScreen_Generation: true
+    KeyboardUITests:
+        type: bundle.ui-testing
+        platform: iOS
+        sources: [Tests]
+        dependencies:
+            - target: KeyboardHost
+schemes:
+    KeyboardUITests:
+        build:
+            targets:
+                KeyboardHost: all
+                KeyboardUITests: [test]
+        test:
+            targets: [KeyboardUITests]

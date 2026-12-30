@@ -1,0 +1,164 @@
+# FilePath: .github/workflows/ios-simulator.yml
+# Opens the optimised iPhone app and its keyboard in a simulator and walks through setup
+# (apps/mobile/ios-ui-tests). A debug build is not enough: memory bugs can hide in it.
+name: iOS simulator
+
+on:
+    push:
+        branches: ["*/mobile"]
+        paths:
+            - .github/workflows/ios-simulator.yml
+            - apps/mobile/**
+            - crates/**
+            - src/**
+            - Cargo.lock
+            - bun.lock
+
+permissions:
+    contents: read
+
+env:
+    CARGO_TERM_COLOR: always
+    SQLX_OFFLINE: "true"
+
+jobs:
+    # The same runner and Xcode as the archive that ships.
+    build:
+        name: simulator app
+        runs-on: macos-15
+        timeout-minutes: 90
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+
+            - name: Select Xcode
+              uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+
+            - name: Set up Rust
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: aarch64-apple-ios-sim
+
+            - name: Cache cargo
+              uses: Swatinem/rust-cache@v2
+
+            - name: Set up bun
+              uses: oven-sh/setup-bun@v2
+
+            - name: Install the Tauri CLI
+              uses: taiki-e/install-action@v2
+              with:
+                  tool: tauri-cli@2.11.5
+
+            - name: Install JavaScript dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Point this build at the Groq stand-in
+              run: sed -i '' 's#https://api.groq.com#http://127.0.0.1:8787#' crates/sv-cloud/src/*.rs
+
+            - name: Build the simulator app
+              working-directory: apps/mobile
+              run: cargo tauri ios build --ci --target aarch64-sim
+
+            - name: Pack the app
+              working-directory: apps/mobile/src-tauri/gen/apple/build
+              run: |
+                  app=$(find . -name 'Simple Voice.app' -type d -not -path '*.xcarchive/*' | head -1)
+                  codesign -d --entitlements - "$app" || true
+                  tar -czf "$RUNNER_TEMP/simulator-app.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
+
+            - name: Keep the app
+              uses: actions/upload-artifact@v4
+              with:
+                  name: simulator-app
+                  path: ${{ runner.temp }}/simulator-app.tar.gz
+                  if-no-files-found: error
+                  retention-days: 14
+
+    test:
+        name: app and keyboard on iOS 27
+        needs: build
+        runs-on: xcode-27
+        timeout-minutes: 60
+        env:
+            RESULTS: ${{ github.workspace }}/results
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+
+            - name: Select Xcode
+              uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: "27.2"
+
+            - name: Install XcodeGen
+              run: brew install xcodegen
+
+            - name: Download the app
+              uses: actions/download-artifact@v4
+              with:
+                  name: simulator-app
+
+            - name: Start the simulator
+              run: |
+                  mkdir -p "$RESULTS"
+                  tar -xzf simulator-app.tar.gz
+                  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+                  device=$(xcrun simctl create sv-phone "iPhone 18 Pro Max")
+                  echo "DEVICE=$device" >>"$GITHUB_ENV"
+                  xcrun simctl bootstatus "$device" -b
+                  xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
+                      DidShowContinuousPathIntroduction -bool true
+                  xcrun simctl install "$device" "Simple Voice.app"
+
+            - name: Build the tests
+              working-directory: apps/mobile/ios-ui-tests
+              run: |
+                  xcodegen generate
+                  xcodebuild build-for-testing -project KeyboardUITests.xcodeproj -scheme KeyboardUITests \
+                      -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/ui-tests" -quiet
+
+            - name: Walk through setup, then use the mic
+              working-directory: apps/mobile/ios-ui-tests
+              run: |
+                  python3 -u groq_stand_in.py >"$RESULTS/groq-stand-in.log" 2>&1 &
+                  run_tests() {
+                      xcodebuild test-without-building -project KeyboardUITests.xcodeproj \
+                          -scheme KeyboardUITests -destination "id=$DEVICE" \
+                          -derivedDataPath "$RUNNER_TEMP/ui-tests" \
+                          -parallel-testing-enabled NO -only-testing:"KeyboardUITests/$1" \
+                          -resultBundlePath "$RESULTS/$1.xcresult"
+                  }
+                  run_tests SetupUITests
+                  xcrun simctl privacy "$DEVICE" grant microphone dev.yuyudhan.simplevoice.mobile
+                  run_tests MicrophoneUITests
+
+            # A crash of any of the three processes fails the run, whatever the tests saw.
+            - name: Look for crash reports
+              if: always()
+              run: |
+                  sleep 10
+                  find ~/Library/Logs/DiagnosticReports \
+                      \( -name 'Simple Voice*' -o -name 'SimpleVoice*' \) -exec cp {} "$RESULTS/" \;
+                  xcrun simctl io "$DEVICE" screenshot "$RESULTS/last-screen.png" || true
+                  shopt -s nullglob
+                  reports=("$RESULTS"/*.ips)
+                  if [ ${#reports[@]} -gt 0 ]; then
+                      head -c 6000 "${reports[0]}"
+                      echo "::error::${#reports[@]} crash report(s)"
+                      exit 1
+                  fi
+
+            - name: Keep the results
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: simulator-results
+                  path: ${{ env.RESULTS }}
+                  retention-days: 14
