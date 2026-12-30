@@ -58,6 +58,10 @@ final class PillUITests: XCTestCase {
         app.speak(StandInApp.speech)
         Thread.sleep(forTimeInterval: 1.5)
         for index in 1 ... 3 { shoot("\(look)-3-voice-\(index)") }
+        app.hear("and the newest words stay in view while the start of a long sentence is cut")
+        Thread.sleep(forTimeInterval: 1)
+        shoot("\(look)-3-words")
+        app.hear("")
         XCTAssertTrue(cancel.isHittable, "no way to cancel")
         XCTAssertTrue(stop.isHittable, "no way to finish")
 

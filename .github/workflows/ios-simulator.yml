@@ -177,6 +177,7 @@ jobs:
                   failed=0
                   run_tests SvSharedTests || failed=1
                   run_tests KeyboardTests || failed=1
+                  run_tests RecorderTests || failed=1
                       run_tests KeyboardUITests/SetupUITests || failed=1
                   run_tests KeyboardUITests/ViewsUITests || failed=1
                   run_tests KeyboardUITests/PillUITests || failed=1
@@ -184,6 +185,7 @@ jobs:
                   run_tests KeyboardUITests/MicrophoneUITests || failed=1
                   run_tests KeyboardUITests/LockScreenUITests || failed=1
                   run_tests KeyboardUITests/ReadyUITests || failed=1
+                  run_tests KeyboardUITests/LongDictationUITests || failed=1
                   exit "$failed"
 
             # A crash of any of the three processes fails the run, whatever the tests saw.

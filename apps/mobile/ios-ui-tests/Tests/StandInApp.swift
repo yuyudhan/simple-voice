@@ -84,6 +84,9 @@ final class StandInApp {
         speaking = timer
     }
 
+    /// The words the app has heard so far.
+    func hear(_ words: String) { files.liveWords = words }
+
     func hush() {
         speaking?.cancel()
         speaking = nil
