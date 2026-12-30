@@ -17,7 +17,6 @@ final class ViewsUITests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        XCUIDevice.shared.appearance = .light
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -137,9 +136,10 @@ final class ViewsUITests: XCTestCase {
     }
 
     func test6_everyViewInLightAndDark() {
-        for appearance in [XCUIDevice.Appearance.light, .dark] {
-            let name = appearance == .dark ? "dark" : "light"
-            XCUIDevice.shared.appearance = appearance
+        for name in ["light", "dark"] {
+            // The host asks for it: the iOS 27 simulator ignores its own appearance setting.
+            host.terminate()
+            host.launchArguments = ["-" + name]
             phone.openKeyboard()
             shoot("small-\(name)")
             open("English", in: host.textFields["field"])

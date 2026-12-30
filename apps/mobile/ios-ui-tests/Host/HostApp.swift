@@ -24,6 +24,7 @@ struct HostApp: App {
                 Spacer()
             }
             .padding()
+            .preferredColorScheme(CommandLine.arguments.contains("-dark") ? .dark : nil)
         }
     }
 }
