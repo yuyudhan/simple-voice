@@ -108,14 +108,27 @@ private func everyWord(_ token: Int32) -> Bool { true }
 
 @MainActor private func checkWindows() {
     let window = IndicDecoding.windowSamples
-    check(IndicDecoding.windows(sampleCount: 16_000) == [0..<16_000], "a short clip is one window")
-    check(IndicDecoding.windows(sampleCount: window) == [0..<window], "15 s exactly is one window")
+    /// Speech of `seconds`, silent for 0.4 s around each of `pauses`.
+    func speech(_ seconds: Int, pauses: [Double] = []) -> [Float] {
+        (0..<seconds * 16_000).map { index in
+            let quiet = pauses.contains { abs(Double(index) / 16_000 - $0) < 0.2 }
+            return quiet ? 0 : (index % 40 < 20 ? 0.1 : -0.1)
+        }
+    }
+    check(IndicDecoding.windows(in: speech(1)) == [0..<16_000], "a short clip is one window")
+    check(IndicDecoding.windows(in: speech(15)) == [0..<window], "15 s exactly is one window")
+    let endless = IndicDecoding.windows(in: speech(31))
     check(
-        IndicDecoding.windows(sampleCount: 320_000) == [0..<window, 192_000..<320_000],
-        "20 s is two 15 s windows 12 s apart: \(IndicDecoding.windows(sampleCount: 320_000))")
+        endless == [0..<window, 192_000..<432_000, 384_000..<496_000],
+        "without a pause, windows share 3 s: \(endless)")
+    let paused = IndicDecoding.windows(in: speech(31, pauses: [3, 10, 22]))
     check(
-        IndicDecoding.windows(sampleCount: 500_000) == [0..<window, 192_000..<432_000, 384_000..<500_000],
-        "longer audio keeps stepping 12 s: \(IndicDecoding.windows(sampleCount: 500_000))")
+        paused == [0..<160_000, 160_000..<352_000, 352_000..<496_000],
+        "a window ends in a pause, and the next begins there: \(paused)")
+    let silent = IndicDecoding.windows(in: speech(8) + [Float](repeating: 0, count: 480_000) + speech(8))
+    check(
+        silent.count == 2 && silent[0].lowerBound == 0 && silent[1].upperBound == 736_000,
+        "a long silence is not decoded: \(silent)")
 }
 
 @MainActor private func checkMerge() {

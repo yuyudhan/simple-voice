@@ -16,6 +16,12 @@ public enum IndicDecoding {
     public static let windowSamples = 240_000
     /// Shared audio between adjacent windows of longer audio (3 s).
     public static let overlapSamples = 48_000
+    /// A window ends in a pause of at least 0.2 s after its first 6 s: shorter ones give the model
+    /// too little context.
+    static let shortestPause = 0.2
+    static let shortestWindow = 96_000
+    /// Speech a window of a long recording must hold, in seconds: less than any word.
+    static let leastSpeech = 0.1
     /// `<|endoftext|>` in Flex's tokenizer.
     public static let endOfText: Int32 = 3
     /// NeMo's additive attention mask value for a position that must not be attended.
@@ -93,25 +99,23 @@ public enum IndicDecoding {
         return nil
     }
 
-    /// The sample ranges decoded for `sampleCount` samples: one window up to 15 s, else 15 s
-    /// windows every 12 s, skipping a last window that would only repeat the overlap.
-    public static func windows(sampleCount: Int) -> [Range<Int>] {
-        guard sampleCount > windowSamples else { return [0..<sampleCount] }
-        let hop = windowSamples - overlapSamples
+    /// The sample ranges to decode: one window up to 15 s, else windows that end in a pause, where
+    /// no word is cut or heard twice; a long pause gets none. Speech without a pause gets a window
+    /// that shares 3 s with the next one, for `mergeTokenStreams`.
+    public static func windows(in samples: [Float]) -> [Range<Int>] {
+        guard samples.count > windowSamples else { return [0..<samples.count] }
+        let levels = SoundLevels(samples)
         var ranges: [Range<Int>] = []
         var start = 0
-        while start < sampleCount {
-            let end = min(start + windowSamples, sampleCount)
-            if !ranges.isEmpty, end - start <= windowSamples - hop {
-                break
-            }
-            ranges.append(start..<end)
-            if end >= sampleCount {
-                break
-            }
-            start += hop
+        while samples.count - start > windowSamples {
+            let full = start + windowSamples
+            let pause = levels.pause(in: (start + shortestWindow)..<full, atLeast: shortestPause)
+            ranges.append(start..<(pause ?? full))
+            start = pause ?? full - overlapSamples
         }
-        return ranges
+        ranges.append(start..<samples.count)
+        // Flex writes words of its own ("ji sir ji sir") for a window without any.
+        return ranges.filter { levels.speech(in: $0) >= leastSpeech }
     }
 
     /// The two halves a looping window is decoded again in, sharing `overlapSamples` so their

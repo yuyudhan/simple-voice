@@ -33,6 +33,8 @@ protocol LiveRecognizer: Actor {
     func cancel() async
 }
 
+// The iPhone app links this file for the recognisers; the streams below are the helper's.
+#if os(macOS)
 struct StreamStartParams: Decodable {
     let model: String
     let language: String?
@@ -299,6 +301,7 @@ private final class LiveSession: @unchecked Sendable {
         Task { @MainActor in OverlayController.shared.clearLive(stream: id) }
     }
 }
+#endif
 
 // MARK: - Parakeet TDT (sliding window)
 

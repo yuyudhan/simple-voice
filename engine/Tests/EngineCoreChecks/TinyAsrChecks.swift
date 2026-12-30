@@ -8,6 +8,7 @@ import Foundation
 @MainActor func checkTinyAsr() {
     checkLanguages()
     checkGzip()
+    checkSpeechGaps()
     let word = TinyAsrPack.Word(text: "kal", start: 0.75, end: 1)
     check(
         word.earlier(by: 0.5) == TinyAsrPack.Word(text: "kal", start: 0.25, end: 0.5)

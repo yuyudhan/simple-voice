@@ -11,7 +11,7 @@
     "lineBreakBeforeEachArgument": false,
     "lineBreakBeforeEachGenericRequirement": false,
     "prioritizeKeepingFunctionOutputTogether": true,
-    "indentConditionalCompilationBlocks": true,
+    "indentConditionalCompilationBlocks": false,
     "lineBreakAroundMultilineExpressionChainComponents": false,
     "fileScopedDeclarationPrivacy": {
         "accessLevel": "private"

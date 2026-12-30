@@ -22,9 +22,9 @@ actor ModelStore {
     /// The first system whose Core ML runs Fluid Speech Pico's pieces and the Indic model's int4
     /// weights and states.
     #if os(iOS)
-        static let statefulSystem = "iOS 18"
+    static let statefulSystem = "iOS 18"
     #else
-        static let statefulSystem = "macOS 15"
+    static let statefulSystem = "macOS 15"
     #endif
 
     /// Why this system cannot run the model, or nil when it can.

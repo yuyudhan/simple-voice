@@ -53,9 +53,9 @@ public enum IndicPack {
         case .preprocessor: .cpuOnly
         case .encoder:
             #if os(iOS)
-                .cpuAndNeuralEngine
+            .cpuAndNeuralEngine
             #else
-                .cpuAndGPU
+            .cpuAndGPU
             #endif
         case .decoder: .cpuAndNeuralEngine
         }

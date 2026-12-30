@@ -53,7 +53,8 @@ final class IndicModels: @unchecked Sendable {
             throw EngineError("\(Self.decoderName) needs \(ModelStore.statefulSystem) or later")
         }
         var tokens: [Int32] = []
-        for window in IndicDecoding.windows(sampleCount: samples.count) {
+        var heardUntil = 0
+        for window in IndicDecoding.windows(in: samples) {
             let decoded = try decode(window: samples[window])
             var windowTokens = decoded.tokens
             let halves = decoded.looped ? IndicDecoding.retryWindows(window) : []
@@ -64,7 +65,10 @@ final class IndicModels: @unchecked Sendable {
                         prefix: merged, suffix: try decode(window: samples[half]).tokens)
                 }
             }
-            tokens = IndicDecoding.mergeTokenStreams(prefix: tokens, suffix: windowTokens)
+            tokens =
+                window.lowerBound < heardUntil
+                ? IndicDecoding.mergeTokenStreams(prefix: tokens, suffix: windowTokens) : tokens + windowTokens
+            heardUntil = window.upperBound
         }
         return IndicDecoding.cleaned(tokenizer.decode(ids: tokens.map(Int.init)))
     }

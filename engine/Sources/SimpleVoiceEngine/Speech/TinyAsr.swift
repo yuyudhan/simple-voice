@@ -54,10 +54,19 @@ actor TinyAsrEngine {
             guard let language = runtime.spokenLanguage(in: samples, among: candidates) else {
                 return TranscriptResult(text: "", language: nil, segments: request.timestamps ? [] : nil)
             }
-            var words: [TinyAsrPack.Word] = []
-            for lead in TinyAsrPack.leads where words.isEmpty {
-                words = try runtime.words(
-                    in: samples, after: lead, language: language, vocabulary: request.vocabulary)
+            let hear = { (samples: [Float]) in
+                var words: [TinyAsrPack.Word] = []
+                for lead in TinyAsrPack.leads where words.isEmpty {
+                    words = try runtime.words(
+                        in: samples, after: lead, language: language, vocabulary: request.vocabulary)
+                }
+                return words
+            }
+            var words = try hear(samples)
+            if !words.isEmpty {
+                for gap in SpeechGaps.find(in: samples, words: words) {
+                    words = SpeechGaps.fill(words, gap: gap, with: try hear(Array(samples[gap])))
+                }
             }
             return TranscriptResult(
                 text: words.map(\.text).joined(separator: " "),

@@ -5,6 +5,8 @@ import AVFoundation
 import Foundation
 import Speech
 
+// The iPhone app links this file for `AppleSpeechLive`; it picks languages and downloads its own way.
+#if os(macOS)
 @available(macOS 26, *)
 enum AppleSpeech {
     static let unavailableReason = "Apple Speech is not available on this Mac"
@@ -217,10 +219,11 @@ enum AppleSpeech {
         return name.map { "\($0) (\(tag))" } ?? tag
     }
 }
+#endif
 
 /// SpeechAnalyzer fed from the live audio queue. Final results are committed; the latest
 /// volatile result is the changing tail.
-@available(macOS 26, *)
+@available(macOS 26, iOS 26, *)
 actor AppleSpeechLive: LiveRecognizer {
     private let analyzer: SpeechAnalyzer
     private let input: AsyncStream<AnalyzerInput>.Continuation
