@@ -51,7 +51,9 @@ final class Recorder {
         try audio.setActive(true)
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
+        // Without a usable microphone the format is empty, and installTap raises on it.
+        guard format.sampleRate > 0, format.channelCount > 0,
+              let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: format, to: target)
         else { throw RecorderError.format }
         self.converter = converter
@@ -59,7 +61,13 @@ final class Recorder {
             self?.receive(buffer)
         }
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            // A second tap on the same bus raises, so the next session needs this one gone.
+            input.removeTap(onBus: 0)
+            throw error
+        }
         running = true
     }
 
@@ -132,11 +140,14 @@ final class Recorder {
     }
 }
 
-/// A WAV file whose header is written once its length is known.
+/// A WAV file whose header is written once its length is known. The audio thread appends while
+/// the main thread closes, so both take the lock, and samples that arrive after `close` are dropped.
 final class WavWriter {
     let url: URL
     private let handle: FileHandle
+    private let lock = NSLock()
     private var samples: Int64 = 0
+    private var closed = false
     private static let headerBytes = 44
     private static let sampleRate: Int64 = 16_000
 
@@ -151,18 +162,33 @@ final class WavWriter {
         try handle.seekToEnd()
     }
 
-    var durationMs: Int64 { samples * 1000 / Self.sampleRate }
+    var durationMs: Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return samples * 1000 / Self.sampleRate
+    }
 
     func append(_ buffer: AVAudioPCMBuffer) {
         guard let data = buffer.int16ChannelData?[0] else { return }
         let count = Int(buffer.frameLength)
-        handle.write(Data(bytes: data, count: count * 2))
-        samples += Int64(count)
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        do {
+            // Not `write(_:)`, which raises instead of throwing when the disk is full.
+            try handle.write(contentsOf: Data(bytes: data, count: count * 2))
+            samples += Int64(count)
+        } catch {
+            closed = true
+        }
     }
 
     func close() {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
         try? handle.seek(toOffset: 0)
-        handle.write(header())
+        try? handle.write(contentsOf: header())
         try? handle.close()
     }
 
