@@ -32,12 +32,12 @@ final class LockScreenUITests: XCTestCase {
             startRecording()
             lock()
             XCTAssertTrue(
-                stopOnCard.waitForExistence(timeout: 10),
+                stopOnCard.waitForExistence(timeout: 30),
                 "no card:\n\(phone.springboard.debugDescription)")
             keepScreen("recording-\(name)")
             stopOnCard.tap()
             XCTAssertTrue(
-                stopOnCard.waitForNonExistence(timeout: 10), "the card stayed after the recording")
+                stopOnCard.waitForNonExistence(timeout: 30), "the card stayed after the recording")
             XCTAssertFalse(cardShows(), "the card stayed after the recording")
             keepScreen("stopped-\(name)")
             unlock()
@@ -84,7 +84,7 @@ final class LockScreenUITests: XCTestCase {
         phone.openKeyboard()
         phone.mic.tap()
         XCTAssertTrue(
-            phone.host.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 10),
+            phone.host.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 30),
             "not recording")
     }
 

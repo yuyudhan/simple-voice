@@ -20,14 +20,8 @@ struct SessionLiveActivity: Widget {
             LockScreenCard(face: context.face)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    MicMark(face: context.face).font(.title3)
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    CardText(face: context.face)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    if case .recording = context.face { StopButton() }
+                DynamicIslandExpandedRegion(.bottom) {
+                    CardRow(face: context.face)
                 }
             } compactLeading: {
                 MicMark(face: context.face)
@@ -51,16 +45,24 @@ private struct LockScreenCard: View {
     let face: CardFace
 
     var body: some View {
+        CardRow(face: face)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .activityBackgroundTint(Signal.of(scheme).panel)
+            .activitySystemActionForegroundColor(Signal.of(scheme).text)
+    }
+}
+
+private struct CardRow: View {
+    let face: CardFace
+
+    var body: some View {
         HStack(spacing: 12) {
             MicMark(face: face).font(.title3)
             CardText(face: face)
             Spacer(minLength: 8)
             if case .recording = face { StopButton() }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .activityBackgroundTint(Signal.of(scheme).panel)
-        .activitySystemActionForegroundColor(Signal.of(scheme).text)
     }
 }
 
