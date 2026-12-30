@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/FluidSpeechPack.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/FluidSpeechPack.swift
 // FluidVoice's Fluid Speech packs: Parakeet TDT 0.6B v3 derivatives with the v3 tokenizer,
 // preprocessor, decoder and joint contract, shipped as one tar on FluidVoice's model host. A pack's
 // encoder is either one `Encoder.mlmodelc` or pieces `Encoder-1…N.mlmodelc` run back to back

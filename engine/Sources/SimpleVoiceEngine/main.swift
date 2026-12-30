@@ -77,7 +77,9 @@ final class Engine: Sendable {
         let requests = requests
         requests.run(id) {
             Task {
-                let progress = ProgressSink(id: id, output: output)
+                let progress = ProgressSink { fraction, message in
+                    await output.progress(id: id, fraction: fraction, message: message)
+                }
                 do {
                     let result = try await self.route(request, progress: progress)
                     if Task.isCancelled {
@@ -209,11 +211,6 @@ final class Engine: Sendable {
         case .parakeetTdtV3, .parakeetTdtV2, .parakeetFlash, .fluidSpeechPico, .whisperLargeV3Turbo,
             .whisperHinglish, .indicHinglish, .tinyAsr, .qwen3Instruct, .speakerDiarization, .madlad,
             .parakeetVocabulary:
-            // Fluid Speech Pico's Core ML pieces and the Indic model's int4 weights use macOS 15.
-            if id == .fluidSpeechPico || id == .indicHinglish, #unavailable(macOS 15) {
-                let name = id == .fluidSpeechPico ? "Fluid Speech Pico" : "Indic (Hinglish)"
-                return .unsupported("\(name) requires macOS 15 or later")
-            }
             guard let hub = HubModel.forModel(id) else { return .unsupported("unknown model") }
             return store.status(of: hub)
         case .appleSpeech:

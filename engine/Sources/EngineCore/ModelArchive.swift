@@ -18,9 +18,12 @@ public enum ModelArchive {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: readChunkBytes), !chunk.isEmpty {
+        // Each read is an autoreleased buffer; a phone must not keep them all until the end.
+        while try autoreleasepool(invoking: {
+            guard let chunk = try handle.read(upToCount: readChunkBytes), !chunk.isEmpty else { return false }
             hasher.update(data: chunk)
-        }
+            return true
+        }) {}
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
@@ -30,26 +33,6 @@ public enum ModelArchive {
         guard actual == sha256.lowercased() else {
             throw Failure(
                 description: "\(file.lastPathComponent) has SHA-256 \(actual), expected \(sha256.lowercased())")
-        }
-    }
-
-    /// Unpacks a tar whose entries share one top-level folder into `directory`, dropping that
-    /// folder so the files land at the top of the model directory. bsdtar refuses entries that
-    /// would escape `directory`.
-    public static func extract(_ archive: URL, into directory: URL) throws {
-        let tar = Process()
-        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        tar.arguments = ["-xf", archive.path, "-C", directory.path, "--strip-components", "1"]
-        let errors = Pipe()
-        tar.standardError = errors
-        try tar.run()
-        let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        tar.waitUntilExit()
-        guard tar.terminationStatus == 0 else {
-            let detail = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw Failure(
-                description:
-                    "tar could not unpack \(archive.lastPathComponent) (exit \(tar.terminationStatus)): \(detail)")
         }
     }
 }

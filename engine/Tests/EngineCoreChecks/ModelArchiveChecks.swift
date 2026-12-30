@@ -61,7 +61,7 @@ import Foundation
 
     let target = scratch.appendingPathComponent("model", isDirectory: true)
     try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-    try ModelArchive.extract(archive, into: target)
+    try Tar.extract(archive, into: target)
     let weights = target.appendingPathComponent("Encoder-1.mlmodelc/weight.bin")
     check(
         (try? String(contentsOf: weights, encoding: .utf8)) == "weights",
@@ -73,8 +73,24 @@ import Foundation
         !FileManager.default.fileExists(atPath: target.appendingPathComponent("pack-coreml").path),
         "no wrapper folder is left")
 
+    let cut = scratch.appendingPathComponent("cut.tar")
+    try Data(contentsOf: archive).prefix(1_200).write(to: cut)
     do {
-        try ModelArchive.extract(scratch.appendingPathComponent("missing.tar"), into: target)
+        try Tar.extract(cut, into: target)
+        check(false, "a tar cut short must throw")
+    } catch { check(error is Tar.Failure, "the cut tar is named: \(error)") }
+    let escaping = scratch.appendingPathComponent("escaping.tar")
+    let outside = Process()
+    outside.executableURL = tar.executableURL
+    outside.arguments = ["-cPf", escaping.path, "-C", target.path, "../source/pack-coreml/parakeet_vocab.json"]
+    try outside.run()
+    outside.waitUntilExit()
+    do {
+        try Tar.extract(escaping, into: target)
+        check(false, "a tar entry outside the model folder must throw")
+    } catch { check("\(error)".contains("leaves"), "the escaping entry is refused: \(error)") }
+    do {
+        try Tar.extract(scratch.appendingPathComponent("missing.tar"), into: target)
         check(false, "extracting a missing archive must throw")
     } catch {
         check("\(error)".contains("tar"), "the failure names tar: \(error)")

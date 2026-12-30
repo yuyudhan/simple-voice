@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/ModelCatalog.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/ModelCatalog.swift
 // What each downloadable model is made of and where it comes from: the Hugging Face files the
 // loader needs, or the pinned archive a publisher hosts itself, plus the licence, provenance,
 // pinned revision and size shown before download.
@@ -49,6 +49,12 @@ struct HubModel: Sendable {
     let catalog: ModelCatalog
     /// Set instead of `sources` for a model shipped as one archive.
     var archive: ArchiveSource? = nil
+
+    static let qwenFile = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+    static let madladFile = "madlad400-3b-mt-q4_k_m.gguf"
+    private static let diarizerEntries = [
+        "Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodelc", "PldaRho.mlmodelc", "plda-parameters.json",
+    ]
 
     static func forModel(_ id: ModelID) -> HubModel? {
         switch id {
@@ -169,7 +175,7 @@ struct HubModel: Sendable {
                     HubSource(
                         repo: "unsloth/Qwen3-4B-Instruct-2507-GGUF",
                         subdirectory: "",
-                        entries: [LocalLanguageModel.qwenFile],
+                        entries: [qwenFile],
                         revision: "a06e946bb6b655725eafa393f4a9745d460374c9"
                     )
                 ],
@@ -187,7 +193,7 @@ struct HubModel: Sendable {
                     HubSource(
                         repo: "FluidInference/speaker-diarization-coreml",
                         subdirectory: "",
-                        entries: SpeakerDiarizer.requiredEntries,
+                        entries: diarizerEntries,
                         revision: "7eab74f3463c736418d0eb10296261ae581146c9"
                     )
                 ],
@@ -207,7 +213,7 @@ struct HubModel: Sendable {
                     HubSource(
                         repo: "mtsdurica/madlad400-3b-mt-Q4_K_M-GGUF",
                         subdirectory: "",
-                        entries: [LocalTranslator.madladFile],
+                        entries: [madladFile],
                         revision: "7f55e827c4c2fd1fdc52893879e18966d2867dba"
                     )
                 ],

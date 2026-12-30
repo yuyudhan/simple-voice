@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/TinyAsr.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/TinyAsr.swift
 // TinyASR (https://github.com/dkaraush/tinyasr, Apache-2.0): int4 Zipformer models of about
 // 30 MB each that run on the CPU, linked from engine/tinyasr. A model hears exactly one
 // language per recording, so the bundled tinylid picks it first when several are allowed.

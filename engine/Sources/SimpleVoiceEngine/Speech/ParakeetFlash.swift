@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/ParakeetFlash.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/ParakeetFlash.swift
 // Parakeet Flash (Parakeet realtime EOU 120M) used for whole recordings and live dictation.
 
 import AVFoundation

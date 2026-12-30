@@ -114,6 +114,11 @@ top left. The simulator records from the Mac's microphone, so `say "…"` near t
 test speech. The recording card's stop button can also be triggered with
 `xcrun simctl spawn booted notifyutil -p dev.yuyudhan.simplevoice.stopRecording`.
 
+`apps/mobile/ios-ui-tests/voice-models.sh <simulator id> "<model>" <file.wav> <results folder>`
+downloads a voice model in the app and transcribes a recording twice with the network cut and no
+Groq key; it prints the text, the times and the app's peak memory. The simulator has no Neural
+Engine and no Apple Speech, so its times say nothing about a phone.
+
 `.github/workflows/ios-simulator.yml` runs on every push to a `*/mobile` branch: it opens the
 release build in an iPhone simulator and walks through setup and the mic in the real keyboard
 (`apps/mobile/ios-ui-tests/`), with a local stand-in for Groq. Any crash report fails it. Only ship

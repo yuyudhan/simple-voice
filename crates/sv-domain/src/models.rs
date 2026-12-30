@@ -83,7 +83,13 @@ pub const LOCAL_TRANSCRIPTION_MODELS: &[&str] = &[
 ];
 
 /// Voice models the phone app offers to run on the phone, in the order it lists them.
-pub const PHONE_VOICE_MODELS: &[&str] = &[APPLE_SPEECH];
+pub const PHONE_VOICE_MODELS: &[&str] = &[
+    APPLE_SPEECH,
+    FLUID_SPEECH_PICO,
+    TINY_ASR,
+    INDIC_HINGLISH,
+    PARAKEET_TDT_V3,
+];
 
 /// The Parakeet TDT models, which check their transcript against the Dictionary's names when
 /// the dictionary booster (`PARAKEET_VOCABULARY`) is downloaded.

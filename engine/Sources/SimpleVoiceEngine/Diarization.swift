@@ -28,10 +28,6 @@ struct DiarizeResult: Encodable, Sendable {
 /// Keeps the diarization models loaded between meetings; each request gets its own manager
 /// because the speaker-count constraint is part of its configuration.
 actor SpeakerDiarizer {
-    static let requiredEntries = [
-        "Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodelc", "PldaRho.mlmodelc", "plda-parameters.json",
-    ]
-
     private let store: ModelStore
     private var models: OfflineDiarizerModels?
 

@@ -117,11 +117,15 @@ Local models are stored under the `--models-dir` the app passes (by default
 - Every Hugging Face source is pinned to a commit in `ModelCatalog.swift`. `download_model` lists
   the repository at that commit through the Hugging Face API
   (`/api/models/<repo>/tree/<revision>?recursive=true`), keeps only the files above and downloads
-  them from `/<repo>/resolve/<revision>/<path>` into `<models-dir>/<model-id>.partial/`. Files already
-  complete in a leftover `.partial` directory are reused, so an interrupted download resumes.
+  them from `/<repo>/resolve/<revision>/<path>` into `<models-dir>/<model-id>.partial/`. A file
+  arrives as `<file>.part`; files already complete in a leftover `.partial` directory are reused
+  and a `.part` goes on from its last byte (an HTTP range), so an interrupted download resumes.
+  A file is checked against the SHA-256 the catalog pins, else the one the listing gives (every
+  large file).
   When every file is present a `.simple-voice-complete` marker (holding the total size) is written
   and the directory is renamed to `<models-dir>/<model-id>/`.
-- Only an HTTP 200 reply is used (`EngineCore/HubTransfer.swift`). huggingface.co's AWS WAF
+- Only an HTTP 200 reply is used, or 206 for the range asked for (`EngineCore/HubTransfer.swift`,
+  `Speech/FileTransfer.swift`). huggingface.co's AWS WAF
   answers a client it flags with HTTP 202, `x-amzn-waf-action` and an empty body; that, HTTP 408,
   429 (honouring `Retry-After`, at most 60 s) and 5xx, a listing body that is not the JSON list
   (a captive portal or proxy page), a file shorter or longer than the listing says, and dropped
@@ -137,15 +141,17 @@ Local models are stored under the `--models-dir` the app passes (by default
   without the network (the helper never lets WhisperKit download anything).
 - A model shipped as one archive (`fluid-speech-pico`) downloads to `.download.tar` inside
   `<model-id>.partial/` (kept for a retry when interrupted), must match its pinned SHA-256
-  (otherwise the tar is deleted and the download fails), and is unpacked with `/usr/bin/tar`
+  (otherwise the tar is deleted and the download fails), and is unpacked by `EngineCore/Tar.swift`
   dropping its single top folder; then the same marker and rename apply.
 - TinyASR (`TinyAsr.swift`, `EngineCore/TinyAsrPack.swift`) is Telegram's Rust library, linked as
   the static library `engine/tinyasr` builds (its C headers are in `Sources/CTinyASR`). It is
   pinned to a commit at which it is Apache-2.0; the crates.io package is still GPL-3.0 and must
   not be used. Cargo fetches the whole repository, about 2 GB because it holds every model, on the
-  first build. `engine/build.sh` hides every symbol of the library but `tinyasr_*` and `tinylid_*`:
-  FluidAudio's prebuilt NemoTextProcessing carries its own Rust runtime, and Swift's native build
-  system (Xcode 26) fails to link two. A pack hears exactly one language per recording: a pinned
+  first build. `engine/tinyasr/build.sh`
+  hides every symbol of the library but `tinyasr_*` and `tinylid_*`: FluidAudio's prebuilt
+  NemoTextProcessing carries its own Rust runtime, and Swift's native build system (Xcode 26)
+  fails to link two. It also drops the library's unwind tables, which it never uses (it aborts on
+  a panic) and the iPhone app's link has no room for. A pack hears exactly one language per recording: a pinned
   `language` is used as is, else the bundled `tinylid` picks among `languages`; when no pack knows any of them the request
   fails and names the ones that work. `vocabulary` biases its decoder directly. It can return
   nothing for clear speech that begins with the recording, so an empty result is decoded again

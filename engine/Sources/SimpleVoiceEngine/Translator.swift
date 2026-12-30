@@ -21,12 +21,11 @@ struct TranslateResult: Encodable, Sendable {
 
 /// The downloaded MADLAD model, kept resident between requests (see `ResidentModel`).
 struct LocalTranslator: Sendable {
-    static let madladFile = "madlad400-3b-mt-q4_k_m.gguf"
 
     private let resident: ResidentModel<T5Runtime>
 
     init(store: ModelStore) {
-        resident = ResidentModel(id: .madlad, file: Self.madladFile, store: store) { path in
+        resident = ResidentModel(id: .madlad, file: HubModel.madladFile, store: store) { path in
             try T5Runtime.load(path: path)
         }
     }

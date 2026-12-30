@@ -10,6 +10,7 @@ on:
             - .github/workflows/ios-simulator.yml
             - apps/mobile/**
             - crates/**
+            - engine/**
             - src/**
             - Cargo.lock
             - bun.lock

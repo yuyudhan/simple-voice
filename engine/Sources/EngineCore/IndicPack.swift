@@ -46,10 +46,17 @@ public enum IndicPack {
     /// encoder on the CPU, so it runs on the GPU. DecoderKV runs one token per step on the Neural
     /// Engine, which places all of it there but the token lookup. The mel preprocessor needs
     /// float32 (its power spectrum overflows float16), so it stays on the CPU.
+    /// iOS refuses GPU work from an app in the background, where dictations run while another app is
+    /// in front, so the phone gives up the GPU.
     public static func computeUnits(for part: Part) -> MLComputeUnits {
         switch part {
         case .preprocessor: .cpuOnly
-        case .encoder: .cpuAndGPU
+        case .encoder:
+            #if os(iOS)
+                .cpuAndNeuralEngine
+            #else
+                .cpuAndGPU
+            #endif
         case .decoder: .cpuAndNeuralEngine
         }
     }

@@ -29,7 +29,7 @@ final class SvNativePlugin: Plugin {
         let args = try invoke.parseArgs(ListenArgs.self)
         invoke.resolve()
         DispatchQueue.main.async {
-            let session = SessionController(core: RustCore(channel: args.channel))
+            let session = SessionController(core: RustCore(channel: args.channel), speech: self.speech)
             self.session = session
             session.start()
         }

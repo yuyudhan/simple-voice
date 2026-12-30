@@ -5,7 +5,8 @@
 import { Check, Download } from "lucide-react";
 import type { ModelInfo } from "../../lib/api";
 import { Badge, Button, ProgressBar } from "../../ui";
-import { formatSize, ModelProvenance, ProviderMark } from "../settings/models/VoiceModelList";
+import { formatSize } from "../settings/models/ModelStatus";
+import { ModelProvenance, ProviderMark } from "../settings/models/VoiceModelList";
 import type { ModelsState } from "../settings/models/useModels";
 import "./ModelDownloadCard.css";
 

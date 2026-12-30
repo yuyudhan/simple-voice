@@ -3,6 +3,7 @@
 // download and deletion, and transcribing a recording.
 
 import Foundation
+import SpeechEngine
 import Tauri
 
 /// One model's state, in the desktop engine's words.
@@ -31,6 +32,8 @@ struct ModelArgs: Decodable {
 
 struct ReachArgs: Decodable {
     let models: [ModelArgs]
+    /// The voice the settings name; it may be one that does not run here (Groq).
+    let chosen: String
     let fetchAppleSpeech: Bool
 }
 
@@ -45,6 +48,7 @@ struct TranscribeArgs: Decodable {
     let wavPath: String
     let language: String?
     let languages: [String]
+    let vocabulary: [String]
 }
 
 struct SpeechReach: Encodable {
@@ -58,12 +62,15 @@ private struct DownloadProgress: Encodable {
 }
 
 actor SpeechModels {
+    private let models = PhoneModels(directory: SpeechModels.directory)
+    private var chosen: String?
     /// Apple Speech's own download, started without being asked; one at a time.
     private var fetching: Task<Void, Never>?
 
     /// The models of `args` that can transcribe now. Online, it also starts installing Apple
     /// Speech when Rust wants it; `installed` runs once that finished.
     func ready(_ args: ReachArgs, online: Bool, installed: @escaping @Sendable () -> Void) async -> [String] {
+        chosen = args.chosen
         var ready: [String] = []
         for model in args.models {
             let status = await status(model.model, language: model.language).status
@@ -82,29 +89,70 @@ actor SpeechModels {
         if done != nil { installed() }
     }
 
+    /// Loads the chosen model, so a session's first dictation does not wait for it.
+    func prepare() async {
+        guard let chosen, models.status(chosen)?.availability == .ready else { return }
+        do {
+            try await models.prepare(chosen)
+        } catch {
+            // The dictation that needs the model reports the same failure to the user.
+            NSLog("%@ did not load: %@", chosen, error.localizedDescription)
+        }
+    }
+
+    /// Frees the loaded model's memory; the next use loads it again.
+    func release() async {
+        await models.release()
+    }
+
     func status(_ model: String, language: String?) async -> SpeechModelStatus {
-        guard model == AppleSpeech.id else {
+        if model == AppleSpeech.id { return await AppleSpeech.status(language: language) }
+        guard let found = models.status(model) else {
             return SpeechModelStatus(status: .unsupported, reason: SpeechError.unknownModel(model).errorDescription)
         }
-        return await AppleSpeech.status(language: language)
+        let status: SpeechModelStatus.Availability =
+            switch found.availability {
+            case .ready: .ready
+            case .notDownloaded: .notDownloaded
+            case .unsupported: .unsupported
+            }
+        return SpeechModelStatus(
+            status: status, sizeBytes: found.sizeBytes, reason: found.reason, license: found.license,
+            source: found.source)
     }
 
     func download(_ args: DownloadArgs) async throws {
-        guard args.model == AppleSpeech.id else { throw SpeechError.unknownModel(args.model) }
         let channel = args.progress
-        try await AppleSpeech.download(language: args.language) { fraction in
+        let report: @Sendable (Double) -> Void = { fraction in
             // A lost progress report only leaves the bar where it was.
             try? channel.send(DownloadProgress(fraction: fraction))
+        }
+        if args.model == AppleSpeech.id {
+            try await AppleSpeech.download(language: args.language, progress: report)
+        } else {
+            try await models.download(args.model, progress: report)
         }
     }
 
     /// iOS keeps Apple Speech's files and frees them itself: nothing of ours to delete.
-    func delete(_ model: String) throws {
-        throw SpeechError.unknownModel(model)
+    func delete(_ model: String) async throws {
+        guard model != AppleSpeech.id else { throw SpeechError.unknownModel(model) }
+        try await models.delete(model)
     }
 
     func transcribe(_ args: TranscribeArgs) async throws -> Transcript {
-        guard args.model == AppleSpeech.id else { throw SpeechError.unknownModel(args.model) }
-        return try await AppleSpeech.transcribe(URL(fileURLWithPath: args.wavPath), language: args.language)
+        if args.model == AppleSpeech.id {
+            return try await AppleSpeech.transcribe(URL(fileURLWithPath: args.wavPath), language: args.language)
+        }
+        let recording = PhoneModels.Recording(
+            path: args.wavPath, language: args.language, languages: args.languages, vocabulary: args.vocabulary)
+        let heard = try await models.transcribe(args.model, recording)
+        return Transcript(text: heard.text, language: heard.language)
+    }
+
+    private static var directory: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        let base = support.first ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("models", isDirectory: true)
     }
 }

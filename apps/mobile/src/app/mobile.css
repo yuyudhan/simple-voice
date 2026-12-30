@@ -195,6 +195,19 @@
     font-size: 32px;
 }
 
+/* A phone has no room for a model's state and buttons beside its text: they go below it. */
+@media (max-width: 599px) {
+    .sv-model {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 8px;
+    }
+
+    .sv-model__trail {
+        justify-content: space-between;
+        margin-left: 68px;
+    }
+}
+
 /* Tablets (iPad, Android sw600dp, MB-13): one centred reading column instead of lines that run
    across the whole screen, wider side margins, and rows that keep wide controls beside their
    text again, as on the desktop. The tab bar keeps its four tabs together in the middle. */

@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/Timeline.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/Timeline.swift
 // Groups word timings into the timed transcript segments `transcribe` returns with `timestamps`.
 
 import Foundation

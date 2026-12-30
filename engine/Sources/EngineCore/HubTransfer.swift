@@ -141,6 +141,8 @@ public struct RetryPolicy: Sendable {
 /// report their size under `lfs.size` as well as `size`.
 public struct HubListingEntry: Decodable, Sendable {
     public struct LargeFile: Decodable, Sendable {
+        /// The file's SHA-256.
+        public let oid: String?
         public let size: Int64
     }
 

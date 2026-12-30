@@ -23,6 +23,8 @@ pub struct SpeechReach {
 #[serde(rename_all = "camelCase")]
 pub struct ReachArgs {
     pub models: Vec<ModelArgs>,
+    /// The voice the settings name, loaded ahead of a session's first dictation.
+    pub chosen: String,
     pub fetch_apple_speech: bool,
 }
 
@@ -41,6 +43,7 @@ pub struct TranscribeArgs {
     pub wav_path: String,
     pub language: Option<String>,
     pub languages: Vec<String>,
+    pub vocabulary: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -11,7 +11,7 @@ use std::time::Instant;
 use serde::Serialize;
 use sv_cloud::{GroqChat, GroqWhisper};
 use sv_domain::catalog::engine_language;
-use sv_domain::models::{groq_llm_id, GROQ_WHISPER};
+use sv_domain::models::{groq_llm_id, GROQ_WHISPER, TINY_ASR};
 use sv_domain::{
     AppError, AppResult, HistoryEntry, HistoryStatus, NewHistory, PostProcessing, Settings, Style,
 };
@@ -322,11 +322,18 @@ impl<P: PhoneSpeech> Ears<'_, P> {
         }
         let started = Instant::now();
         let languages = sv_domain::languages::model_languages(&self.settings.languages);
+        // Parakeet's dictionary booster is a second model, which phones do not download.
+        let names = if model == TINY_ASR {
+            self.vocabulary.boost_terms()
+        } else {
+            Vec::new()
+        };
         let request = PhoneRequest {
             model,
             wav_path,
             language: engine_language(self.settings, model),
             languages: &languages,
+            vocabulary: &names,
         };
         let transcript = self.phone.transcribe(request).await?;
         Ok(Heard {

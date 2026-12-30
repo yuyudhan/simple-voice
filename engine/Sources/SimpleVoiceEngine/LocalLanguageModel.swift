@@ -15,7 +15,6 @@ struct ChatTurn: Sendable {
 
 /// The downloaded Qwen model, kept resident between requests (see `ResidentModel`).
 struct LocalLanguageModel: Sendable {
-    static let qwenFile = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
     /// Prompt plus answer. The KV cache for 8 k tokens is about 1.2 GB on top of 2.5 GB of weights.
     static let contextTokens = 8_192
     /// Reloading takes about 2.7 s, longer than a whole warm formatting pass, so the model stays
@@ -25,7 +24,8 @@ struct LocalLanguageModel: Sendable {
     private let resident: ResidentModel<LlamaRuntime>
 
     init(store: ModelStore) {
-        resident = ResidentModel(id: .qwen3Instruct, file: Self.qwenFile, store: store, idleUnload: Self.idleUnload) {
+        resident = ResidentModel(id: .qwen3Instruct, file: HubModel.qwenFile, store: store, idleUnload: Self.idleUnload)
+        {
             path in
             try LlamaRuntime.load(path: path, contextTokens: Self.contextTokens)
         }

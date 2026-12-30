@@ -1432,6 +1432,20 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       files. The phone fetches them by itself while online when Apple Speech may run next: chosen,
       nothing chosen yet, or standing in for Groq offline (`appleSpeechOffline`). The simulator has
       no Apple Speech.
+    - _Downloaded models_: the desktop engine's own code. `engine/Sources/SimpleVoiceEngine/Speech/`
+      (catalogue, store, downloads and the Parakeet, TinyASR and Indic engines) and
+      `engine/Sources/EngineCore/` are linked into `ios/Sources/`, so nothing there may need macOS or
+      the helper's protocol. `SpeechEngine/PhoneModels.swift` is the plugin's way in; it keeps one
+      model loaded. Files live in `Application Support/models/<model-id>/`, outside iCloud backup.
+      They run in the app, never in the keyboard, and never on the GPU, which iOS refuses an app in the
+      background: the Neural Engine and the CPU. TinyASR's library comes from
+      `engine/tinyasr/build.sh`, which Tauri runs before cargo (`tauri.ios.conf.json`).
+    - _For Android_: `sv_mobile` chooses the voice, runs the pipeline and words the keyboard's line
+      through the `PhoneSpeech` trait (`reach`, `transcribe`); `PHONE_VOICE_MODELS`, the picker, the
+      download events and the model commands are shared too. Android answers `offers_models: false`
+      today (`NoPhoneModels` in `sv-ffi`, `speech_reach` in the plugin). It needs its own engine behind
+      the trait, with a list of the models it has (Core ML packs do not run there), its downloads, and
+      a place to run them outside the keyboard's request thread.
     - _End of a session_ (`SvShared/SessionRules.swift`): its time is up or the phone is locked, and
       nothing is being recorded or on its way to the keyboard. A lock is
       `protectedDataWillBecomeUnavailable`, which iOS sends about 10 seconds after locking and only

@@ -18,6 +18,7 @@ impl PhoneSpeech for Phone<'_> {
                 .iter()
                 .map(|model| model_args(settings, model))
                 .collect(),
+            chosen: settings.phone_model.clone(),
             fetch_apple_speech: may_use_apple_speech(settings),
         };
         match native(self.0, move |bridge| bridge.speech_reach(args)).await {
@@ -42,6 +43,7 @@ impl PhoneSpeech for Phone<'_> {
             wav_path: request.wav_path.to_string_lossy().into_owned(),
             language: request.language.map(str::to_owned),
             languages: request.languages.to_vec(),
+            vocabulary: request.vocabulary.to_vec(),
         };
         let heard = native(self.0, move |bridge| bridge.transcribe(args)).await?;
         Ok(PhoneTranscript {

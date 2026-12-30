@@ -71,7 +71,7 @@ public struct TinyAsrPack: Sendable, Equatable {
         guard !heard.isEmpty else {
             throw Failure(
                 description: "TinyASR cannot transcribe \(names(asked)); it knows \(names(known)). "
-                    + "Choose another voice model in Settings → Transcription")
+                    + "Choose another voice model in Settings")
         }
         return heard
     }

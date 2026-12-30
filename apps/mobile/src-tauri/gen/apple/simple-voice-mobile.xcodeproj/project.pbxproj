@@ -119,6 +119,7 @@
 		61A7F94255C8284CD18168EB /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		645C9FECC0CDA7960EEC3B9B /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		73234935B17BBFA56F50B906 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
+		791A4A333C967A15894F62F1 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		798CE097445E8FAE43F7E884 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
 		79E739E076B2EB8F3E65AD5C /* DeveloperKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperKeysView.swift; sourceTree = "<group>"; };
 		7A1AAEA83A898EB262E97091 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
@@ -130,6 +131,7 @@
 		92ACD5622CAC46AA2158EC77 /* DeveloperTyping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperTyping.swift; sourceTree = "<group>"; };
 		9C00C81CFB4C8980B841F465 /* KeyboardAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardAccess.swift; sourceTree = "<group>"; };
 		9D0916C0C0B55FD040EA6D81 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		A023AC184D22DF8B2D858501 /* speech.rs */ = {isa = PBXFileReference; path = speech.rs; sourceTree = "<group>"; };
 		A5BD153F2C120AA6B4628503 /* events.rs */ = {isa = PBXFileReference; path = events.rs; sourceTree = "<group>"; };
 		A72B6A275461AC8F49E78AF5 /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
 		ACD9CE59E9601D2AB8450C1C /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
@@ -282,6 +284,7 @@
 				EC0963843E8A9A48C40797CA /* dictionary */,
 				D3B79B61A49980123EE4160D /* history */,
 				78DA3A0931ADAC03D0E1484D /* insights */,
+				F03ADB54ABFF4FC4FF1CD341 /* models */,
 				3EC7477EF827C2545CE319A4 /* session */,
 				39278B3F9C1198BD313F49BF /* settings */,
 				704603C4487DD006B3537924 /* setup */,
@@ -362,6 +365,15 @@
 				7A1AAEA83A898EB262E97091 /* mod.rs */,
 			);
 			path = dictionary;
+			sourceTree = "<group>";
+		};
+		F03ADB54ABFF4FC4FF1CD341 /* models */ = {
+			isa = PBXGroup;
+			children = (
+				791A4A333C967A15894F62F1 /* mod.rs */,
+				A023AC184D22DF8B2D858501 /* speech.rs */,
+			);
+			path = models;
 			sourceTree = "<group>";
 		};
 		F0E0517802F69B03D25E2A90 /* simple-voice-mobile */ = {

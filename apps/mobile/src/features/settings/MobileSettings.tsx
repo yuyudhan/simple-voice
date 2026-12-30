@@ -40,7 +40,7 @@ const IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
 /** Its keyboard still opens in the chosen size; the iPhone one has a button for that. */
 const IS_ANDROID = navigator.userAgent.includes("Android");
 
-/** Keyboard setup, Style (shared with the desktop app), the Groq key, keyboard size and appearance. */
+/** Keyboard setup, Style (shared with the desktop app), the voice model, keyboard size and appearance. */
 export function MobileSettings({
     request,
     onRequest,

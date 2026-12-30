@@ -38,6 +38,8 @@ pub struct PhoneRequest<'a> {
     pub language: Option<&'a str>,
     /// The dictation languages, for models that detect one of them.
     pub languages: &'a [String],
+    /// The Dictionary's names, for models that lean towards them.
+    pub vocabulary: &'a [String],
 }
 
 #[derive(Debug, Clone)]

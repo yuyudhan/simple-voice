@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/VocabularyBoost.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/VocabularyBoost.swift
 // Personal dictionary boosting for Parakeet TDT. Parakeet takes no prompt, so the dictionary
 // reaches it after decoding: FluidAudio's CTC keyword spotter (Parakeet CTC 110M, a separate
 // download) scores every term against the audio, and its rescorer swaps transcript words for a

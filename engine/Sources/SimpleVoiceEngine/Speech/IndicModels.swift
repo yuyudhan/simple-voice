@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/IndicModels.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/IndicModels.swift
 // Indic-Transcribe-Flex on Core ML: the published Preprocessor (CPU) and EncoderInt4, and
 // DecoderKV, the decoder with its attention keys and values kept in Core ML states so each token is
 // one small step that runs on the Neural Engine. DecoderKV's `fill` function writes the encoder's
@@ -10,7 +10,7 @@ import EngineCore
 import FluidAudio
 import Foundation
 
-/// Needs macOS 15 (Core ML states and multifunction models); `init` throws on older systems.
+/// Needs macOS 15 or iOS 18 (Core ML states and multifunction models); `init` throws on older systems.
 final class IndicModels: @unchecked Sendable {
     static let decoderName = "DecoderKV"
 
@@ -26,8 +26,8 @@ final class IndicModels: @unchecked Sendable {
 
     /// Loads the models in `directory`; nothing is compiled at run time (the pack ships .mlmodelc).
     init(directory: URL, prompt: [Int32]) throws {
-        guard #available(macOS 15, *) else {
-            throw EngineError("\(Self.decoderName) needs macOS 15 or later")
+        guard #available(macOS 15, iOS 18, *) else {
+            throw EngineError("\(Self.decoderName) needs \(ModelStore.statefulSystem) or later")
         }
         func model(_ name: String, _ part: IndicPack.Part, function: String? = nil) throws -> MLModel {
             let configuration = MLModelConfiguration()
@@ -49,8 +49,8 @@ final class IndicModels: @unchecked Sendable {
     /// Transcript of 16 kHz mono samples; audio over 15 s is decoded in overlapping windows. A
     /// window whose decode loops is decoded again in two halves (`IndicDecoding.retryWindows`).
     func transcribe(_ samples: [Float]) throws -> String {
-        guard #available(macOS 15, *) else {
-            throw EngineError("\(Self.decoderName) needs macOS 15 or later")
+        guard #available(macOS 15, iOS 18, *) else {
+            throw EngineError("\(Self.decoderName) needs \(ModelStore.statefulSystem) or later")
         }
         var tokens: [Int32] = []
         for window in IndicDecoding.windows(sampleCount: samples.count) {
@@ -71,7 +71,7 @@ final class IndicModels: @unchecked Sendable {
 
     /// One window's tokens: the encoder output fills the cross-attention cache, the prompt runs in
     /// one call, then one `step` per token, all on a fresh state.
-    @available(macOS 15, *)
+    @available(macOS 15, iOS 18, *)
     private func decode(window: ArraySlice<Float>) throws -> IndicDecoding.Decode {
         let (features, featureLength) = try preprocess(window)
         let (encoded, frames) = try encode(features, featureLength)
@@ -159,7 +159,7 @@ final class IndicModels: @unchecked Sendable {
 
 /// DecoderKV `prompt` and `step` inputs for one window; the step's are updated in place from one
 /// position to the next.
-@available(macOS 15, *)
+@available(macOS 15, iOS 18, *)
 private final class StepInputs {
     let promptProvider: MLDictionaryFeatureProvider
     let provider: MLDictionaryFeatureProvider

@@ -11,6 +11,7 @@ on:
             - .github/workflows/ios-archive.yml
             - apps/mobile/**
             - crates/**
+            - engine/**
             - src/**
             - Cargo.lock
             - bun.lock

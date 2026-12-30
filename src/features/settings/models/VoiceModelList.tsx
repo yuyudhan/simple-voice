@@ -9,7 +9,7 @@ import type { ModelInfo, ModelProvider } from "../../../lib/api";
 import { isPhone } from "../../../lib/platform";
 import { useSettings } from "../../../app/SettingsContext";
 import { Badge, IconButton, Spinner } from "../../../ui";
-import { ModelDetails, ModelSide } from "./ModelStatus";
+import { formatSize, ModelDetails, ModelSide } from "./ModelStatus";
 import type { ModelsState } from "./useModels";
 import "./models.css";
 
@@ -73,11 +73,6 @@ export function ProviderMark({ provider }: { provider: ModelProvider }) {
                 </span>
             );
     }
-}
-
-export function formatSize(sizeMb: number | null): string | null {
-    if (sizeMb === null) return null;
-    return sizeMb >= 1000 ? `${(sizeMb / 1000).toFixed(1)} GB` : `${String(sizeMb)} MB`;
 }
 
 /** Host of a download URL, so the row names where the weights come from. */

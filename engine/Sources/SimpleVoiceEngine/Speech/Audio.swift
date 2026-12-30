@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/Audio.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/Audio.swift
 // Loads the app's dictation WAVs as the 16 kHz mono Float32 samples every local model expects.
 
 import AVFoundation

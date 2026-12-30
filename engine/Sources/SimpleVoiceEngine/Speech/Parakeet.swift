@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/Parakeet.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/Parakeet.swift
 // Parakeet TDT v3 / v2 and Fluid Speech Pico batch transcription through FluidAudio, with models
 // kept resident.
 

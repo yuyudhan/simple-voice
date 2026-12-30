@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/Indic.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/Indic.swift
 // Indic (Hinglish): Bodhan AI's Indic-Transcribe-Flex (Canary-1B-v2 fine-tune) on Core ML,
 // decoding Hindi with the romanized prompt so it writes Roman Hinglish itself, with no
 // transliteration step. The decoder keeps its keys and values between tokens (DecoderKV, see
@@ -73,8 +73,8 @@ actor IndicEngine {
 
     private static func load(from directory: URL) throws -> IndicModels {
         let id = ModelID.indicHinglish.rawValue
-        guard #available(macOS 15, *) else {
-            throw EngineError("\(id) needs macOS 15 or later")
+        guard #available(macOS 15, iOS 18, *) else {
+            throw EngineError("\(id) needs \(ModelStore.statefulSystem) or later")
         }
         Log.info("loading \(id) from \(directory.path)")
         let started = ContinuousClock.now

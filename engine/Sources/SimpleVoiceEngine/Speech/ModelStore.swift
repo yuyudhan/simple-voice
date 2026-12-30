@@ -1,4 +1,4 @@
-// FilePath: engine/Sources/SimpleVoiceEngine/ModelStore.swift
+// FilePath: engine/Sources/SimpleVoiceEngine/Speech/ModelStore.swift
 // Local model files on disk: status, downloads (Hugging Face files or one pinned archive) and
 // deletion.
 //
@@ -19,11 +19,30 @@ actor ModelStore {
         self.root = root
     }
 
+    /// The first system whose Core ML runs Fluid Speech Pico's pieces and the Indic model's int4
+    /// weights and states.
+    #if os(iOS)
+        static let statefulSystem = "iOS 18"
+    #else
+        static let statefulSystem = "macOS 15"
+    #endif
+
+    /// Why this system cannot run the model, or nil when it can.
+    static func unsupported(_ id: ModelID) -> String? {
+        if #available(macOS 15, iOS 18, *) { return nil }
+        switch id {
+        case .fluidSpeechPico: return "Fluid Speech Pico requires \(statefulSystem) or later"
+        case .indicHinglish: return "Indic (Hinglish) requires \(statefulSystem) or later"
+        default: return nil
+        }
+    }
+
     nonisolated func directory(for id: ModelID) -> URL {
         root.appendingPathComponent(id.rawValue, isDirectory: true)
     }
 
     nonisolated func status(of model: HubModel) -> ModelStatusResult {
+        if let reason = Self.unsupported(model.id) { return .unsupported(reason) }
         var result: ModelStatusResult
         if let size = completedSize(of: model) {
             result = .ready(sizeBytes: size)
@@ -40,12 +59,7 @@ actor ModelStore {
     /// The model directory, or an error telling the user to download the model first.
     nonisolated func readyDirectory(for model: HubModel) throws -> URL {
         guard completedSize(of: model) != nil else {
-            let pane =
-                switch model.id {
-                case .qwen3Instruct, .speakerDiarization, .madlad: "Settings → Models"
-                default: "Settings → Transcription"
-                }
-            throw EngineError("\(model.id.rawValue) is not downloaded; download it in \(pane)")
+            throw EngineError("\(model.id.rawValue) is not downloaded; download it in Settings")
         }
         return directory(for: model.id)
     }
@@ -130,7 +144,7 @@ private struct PlannedFile {
     let remotePath: String
     let localPath: String
     let size: Int64
-    /// The digest the catalog pins, when it pins one.
+    /// The digest the catalog pins, else the one the repository lists for a large file.
     let sha256: String?
 }
 
@@ -165,7 +179,7 @@ private struct HubDownload {
             let url = try resolveURL(repo: file.repo, revision: file.revision, path: file.remotePath)
             let what = "\(file.remotePath) of \(file.repo)"
             try await RetryPolicy().run {
-                try await transfer.fetch(url, to: target, using: session, what: what)
+                try await transfer.fetch(url, to: target, bytes: file.size, using: session, what: what)
                 try HubReply.verifySize(of: target, bytes: file.size, what: what)
             }
             do {
@@ -206,7 +220,7 @@ private struct HubDownload {
             guard entry.type == "file", let local = source.localPath(forRepoPath: entry.path) else { return nil }
             return PlannedFile(
                 repo: source.repo, revision: source.revision, remotePath: entry.path, localPath: local,
-                size: entry.byteCount, sha256: source.sha256[local])
+                size: entry.byteCount, sha256: source.sha256[local] ?? entry.lfs?.oid)
         }
         for required in source.entries {
             let present = files.contains { $0.localPath == required || $0.localPath.hasPrefix(required + "/") }
@@ -258,7 +272,7 @@ private struct ArchiveDownload {
             defer { session.finishTasksAndInvalidate() }
             let what = "the \(model.id.rawValue) archive"
             try await RetryPolicy().run {
-                try await transfer.fetch(url, to: tar, using: session, what: what)
+                try await transfer.fetch(url, to: tar, bytes: archive.bytes, using: session, what: what)
                 try HubReply.verifySize(of: tar, bytes: archive.bytes, what: what)
             }
         }
@@ -272,138 +286,12 @@ private struct ArchiveDownload {
             try? manager.removeItem(at: tar)
             throw EngineError("\(model.id.rawValue) download is not the published file: \(error)")
         }
-        try ModelArchive.extract(tar, into: partial)
+        try Tar.extract(tar, into: partial)
         try manager.removeItem(at: tar)
         for entry in archive.entries where !manager.fileExists(atPath: partial.appendingPathComponent(entry).path) {
             throw EngineError("\(archive.url) no longer contains \(entry); update Simple Voice")
         }
         try ModelStore.install(partial, at: destination, totalBytes: archive.bytes)
         Log.info("downloaded \(model.id.rawValue) (\(archive.bytes) bytes)")
-    }
-}
-
-/// Aggregates bytes across all files of one download and forwards throttled progress.
-private final class ByteCounter: @unchecked Sendable {
-    private let total: Int64
-    private let progress: ProgressSink
-    private let lock = NSLock()
-    private var finished: Int64 = 0
-    private var lastReport: ContinuousClock.Instant?
-
-    init(total: Int64, progress: ProgressSink) {
-        self.total = total
-        self.progress = progress
-    }
-
-    func finishFile(_ size: Int64) {
-        let done = lock.withLock {
-            finished += size
-            return finished
-        }
-        report(done, force: true)
-    }
-
-    func currentFile(written: Int64) {
-        let done = lock.withLock { finished + written }
-        report(done, force: false)
-    }
-
-    private func report(_ done: Int64, force: Bool) {
-        let now = ContinuousClock.now
-        let due = lock.withLock {
-            if !force, let lastReport, now - lastReport < .milliseconds(100) {
-                return false
-            }
-            lastReport = now
-            return true
-        }
-        guard due else { return }
-        let fraction = total > 0 ? Double(done) / Double(total) : 0
-        let message = "Downloading \(Self.megabytes(done)) of \(Self.megabytes(total)) MB"
-        let progress = self.progress
-        Task { await progress.report(min(fraction, 0.999), message) }
-    }
-
-    private static func megabytes(_ bytes: Int64) -> Int64 {
-        bytes / 1_000_000
-    }
-}
-
-/// One file at a time over a delegate-based session, which is what reports bytes as they arrive.
-private final class FileTransfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let counter: ByteCounter
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, any Error>?
-    private var destination: URL?
-    private var failure: (any Error)?
-    private var current: URLSessionDownloadTask?
-    private var what = "file"
-
-    init(counter: ByteCounter) {
-        self.counter = counter
-    }
-
-    /// A cancelled request (`cancel`) stops the transfer; the partial directory stays for a retry.
-    /// `what` names the file in failure messages.
-    func fetch(_ url: URL, to destination: URL, using session: URLSession, what: String) async throws {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let task = session.downloadTask(with: url)
-                lock.withLock {
-                    self.continuation = continuation
-                    self.destination = destination
-                    self.failure = nil
-                    self.current = task
-                    self.what = what
-                }
-                task.resume()
-            }
-        } onCancel: {
-            lock.withLock { current }?.cancel()
-        }
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didWriteData bytesWritten: Int64,
-        totalBytesWritten: Int64,
-        totalBytesExpectedToWrite: Int64
-    ) {
-        counter.currentFile(written: totalBytesWritten)
-    }
-
-    // The temporary file is deleted when this returns, so it is moved synchronously here.
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let (target, what) = lock.withLock { (destination, self.what) }
-        do {
-            guard let response = downloadTask.response as? HTTPURLResponse else {
-                throw DownloadFailure("\(what) came back without an HTTP reply", isTransient: true)
-            }
-            // A WAF challenge or error page must never be saved in place of a model file.
-            if let failure = HubReply.failure(for: response, what: what) { throw failure }
-            guard let target else { throw EngineError("download of \(what) has no destination") }
-            let manager = FileManager.default
-            try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if manager.fileExists(atPath: target.path) {
-                try manager.removeItem(at: target)
-            }
-            try manager.moveItem(at: location, to: target)
-        } catch {
-            lock.withLock { failure = error }
-        }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        let (continuation, failure) = lock.withLock {
-            let pending = (self.continuation, self.failure)
-            self.continuation = nil
-            return pending
-        }
-        if let problem = error ?? failure {
-            continuation?.resume(throwing: problem)
-        } else {
-            continuation?.resume()
-        }
     }
 }

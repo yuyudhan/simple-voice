@@ -13,6 +13,7 @@ import UIKit
 
 final class SessionController {
     let core: RustCore
+    private let speech: SpeechModels
     private let files = try? SharedFiles.open().get()
     private let recorder = Recorder()
     private let screen: ActivityScreen
@@ -41,9 +42,10 @@ final class SessionController {
     private static let meterSeconds: TimeInterval = 0.08
     private static let defaultMaxSeconds = 300
 
-    init(core: RustCore) {
+    init(core: RustCore, speech: SpeechModels) {
         let screen = ActivityScreen()
         self.core = core
+        self.speech = speech
         self.screen = screen
         card = RecordingCard(screen: screen)
     }
@@ -66,6 +68,11 @@ final class SessionController {
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             if raw == AVAudioSession.InterruptionType.began.rawValue { self?.endSession() }
+        }
+        center.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { [speech] _ in
+            Task { await speech.release() }
         }
         observeLock(center)
         observeMicrophone(center)
@@ -184,11 +191,17 @@ final class SessionController {
             return
         }
         notice = nil
+        prepareModel()
         extendSession()
         heartbeat?.invalidate()
         heartbeat = Timer.scheduledTimer(withTimeInterval: Self.heartbeatSeconds, repeats: true) { [weak self] _ in
             self?.settle()
         }
+    }
+
+    /// Again at every recording: a memory warning or another choice may have freed the model.
+    private func prepareModel() {
+        Task { [speech] in await speech.prepare() }
     }
 
     private func startRecording(_ request: KeyboardRequest) {
@@ -204,6 +217,7 @@ final class SessionController {
             reply(request.id, .error, message: error.localizedDescription)
             return
         }
+        prepareModel()
         recordingRequest = request.id
         recordingSince = Date()
         extendSession()
@@ -334,6 +348,7 @@ final class SessionController {
         heartbeat = nil
         endsAt = nil
         deliveringSince = nil
+        Task { [speech] in await speech.release() }
         publish()
     }
 

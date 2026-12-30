@@ -12,6 +12,11 @@ function hasDownload(model: ModelInfo): boolean {
     return model.provider !== "apple" && model.provider !== "groq";
 }
 
+export function formatSize(sizeMb: number | null): string | null {
+    if (sizeMb === null) return null;
+    return sizeMb >= 1000 ? `${(sizeMb / 1000).toFixed(1)} GB` : `${String(sizeMb)} MB`;
+}
+
 function StatusBadge({ model, fraction }: { model: ModelInfo; fraction: number | undefined }) {
     if (fraction !== undefined || model.status === "downloading") {
         const value = fraction ?? model.progress ?? 0;
@@ -51,7 +56,7 @@ export function ModelSide({ model, state, deletable }: SideProps) {
                         void state.download(model.id);
                     }}
                 >
-                    Download
+                    {["Download", formatSize(model.sizeMb)].filter(Boolean).join(" ")}
                 </Button>
             )}
             {downloadable && model.status === "ready" && deletable && (
