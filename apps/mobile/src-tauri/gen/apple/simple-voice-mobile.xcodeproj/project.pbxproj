@@ -18,6 +18,7 @@
 		29F273759A554766BE2ADE05 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F80F98ACA459347608574F /* Palette.swift */; };
 		2A99C4A993BAEA4B40FA517A /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F253A148A0620BB9F852F2F3 /* UIKit.framework */; };
 		3995753C267A3B8CE2801A97 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB2F6AFECB002D511D73EB34 /* main.mm */; };
+		4F278E57DCB1E00185DA17F1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 25DC7352598D03179529A09A /* PrivacyInfo.xcprivacy */; };
 		515C5A90D3870310FE39D4F1 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72B6A275461AC8F49E78AF5 /* Bridge.swift */; };
 		51DECCF143D0392D39BBCBB0 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4BA080979B8B5C7F6DEE73B9 /* SwiftUI.framework */; };
 		53672AA08B3B2C689C5D8F77 /* SimpleVoiceKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C05E627429728094994D7E63 /* SimpleVoiceKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -86,10 +87,12 @@
 		00AEAEED66416D2BC267BD16 /* simple-voice-mobile_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "simple-voice-mobile_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		01FE8C601D8CB432AA548DEF /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		0B0D744A7B571100142371EC /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
+		164A1FFF2200F538711495E8 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		19482B779773658C0808D516 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		1B6D2493CDE73F4369FC306B /* SimpleVoiceWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SimpleVoiceWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		205BE797F13FD7B3F10F641D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		24D625B059DEF8A4780A18B9 /* TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopBar.swift; sourceTree = "<group>"; };
+		25DC7352598D03179529A09A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2DEF758AE56668B1D5B09468 /* SessionActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionActivity.swift; sourceTree = "<group>"; };
 		308C5C408EB0A2F5385DB88C /* state.rs */ = {isa = PBXFileReference; path = state.rs; sourceTree = "<group>"; };
 		339ADE19EB6CA6386438017B /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
@@ -172,6 +175,7 @@
 			isa = PBXGroup;
 			children = (
 				B5267777DF00FBCC01DDD160 /* Info.plist */,
+				25DC7352598D03179529A09A /* PrivacyInfo.xcprivacy */,
 				D84540244E0884A6C72F38C0 /* simple-voice-mobile_iOS.entitlements */,
 			);
 			path = "simple-voice-mobile_iOS";
@@ -256,8 +260,17 @@
 				78DA3A0931ADAC03D0E1484D /* insights */,
 				3EC7477EF827C2545CE319A4 /* session */,
 				39278B3F9C1198BD313F49BF /* settings */,
+				704603C4487DD006B3537924 /* setup */,
 			);
 			path = features;
+			sourceTree = "<group>";
+		};
+		704603C4487DD006B3537924 /* setup */ = {
+			isa = PBXGroup;
+			children = (
+				164A1FFF2200F538711495E8 /* mod.rs */,
+			);
+			path = setup;
 			sourceTree = "<group>";
 		};
 		78DA3A0931ADAC03D0E1484D /* insights */ = {
@@ -360,20 +373,6 @@
 			path = SimpleVoiceKeyboard;
 			sourceTree = "<group>";
 		};
-		"TEMP_36BEEA12-B2A2-4D26-AF2C-FFA89E18F634" /* x86_64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = x86_64;
-			sourceTree = "<group>";
-		};
-		"TEMP_FAB3E9B8-60F3-419E-89F8-49E9D6DF738E" /* arm64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = arm64;
-			sourceTree = "<group>";
-		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -442,7 +441,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 				};
 			};
@@ -474,6 +473,7 @@
 			files = (
 				7761C7727C09C038E6295CD2 /* Assets.xcassets in Resources */,
 				76FCA9731528AA2A8C660FC1 /* LaunchScreen.storyboard in Resources */,
+				4F278E57DCB1E00185DA17F1 /* PrivacyInfo.xcprivacy in Resources */,
 				1B6E70DD668BAC511B6C909B /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

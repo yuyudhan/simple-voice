@@ -1,0 +1,94 @@
+# FilePath: .github/workflows/ios-archive.yml
+# Builds the unsigned iPhone archive (app, keyboard, widget) from the mobile branch. No signing key,
+# certificate or password is ever given to GitHub: the archive is downloaded, signed and uploaded to
+# TestFlight from a trusted Mac.
+name: iOS archive
+
+on:
+    push:
+        branches: [ankur/mobile]
+        paths:
+            - .github/workflows/ios-archive.yml
+            - apps/mobile/**
+            - crates/**
+            - src/**
+            - Cargo.lock
+            - bun.lock
+
+concurrency:
+    group: ios-archive-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+env:
+    CARGO_TERM_COLOR: always
+    SQLX_OFFLINE: "true"
+
+jobs:
+    archive:
+        name: unsigned archive
+        runs-on: macos-26
+        timeout-minutes: 90
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+
+            - name: Select Xcode
+              uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+
+            - name: Set up Rust
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: aarch64-apple-ios
+
+            - name: Cache cargo
+              uses: Swatinem/rust-cache@v2
+
+            - name: Set up bun
+              uses: oven-sh/setup-bun@v2
+
+            - name: Install the Tauri CLI
+              uses: taiki-e/install-action@v2
+              with:
+                  tool: tauri-cli@2.11.5
+
+            - name: Install JavaScript dependencies
+              run: bun install --frozen-lockfile
+
+            # Apple refuses a build number it has already seen, and the extensions must carry the
+            # app's. Tauri numbers only the app, so the Xcode project gets the same value here.
+            - name: Number the extensions like the app
+              working-directory: apps/mobile/src-tauri
+              run: |
+                  version=$(jq -r .version tauri.conf.json)
+                  sed -i '' \
+                      "s/CURRENT_PROJECT_VERSION = .*;/CURRENT_PROJECT_VERSION = $version.$GITHUB_RUN_NUMBER;/" \
+                      gen/apple/simple-voice-mobile.xcodeproj/project.pbxproj
+
+            - name: Build the unsigned archive
+              working-directory: apps/mobile
+              run: >-
+                  cargo tauri ios build --ci --no-sign --archive-only
+                  --build-number "$GITHUB_RUN_NUMBER"
+
+            # tar keeps the bundle's symlinks and executable bits, which the artifact upload drops.
+            - name: Pack the archive
+              working-directory: apps/mobile/src-tauri/gen/apple/build
+              run: |
+                  archive=$(find . -maxdepth 3 -name '*.xcarchive' -type d)
+                  tar -czf "$RUNNER_TEMP/simple-voice-ios-unsigned.tar.gz" "$archive"
+                  shasum -a 256 "$RUNNER_TEMP/simple-voice-ios-unsigned.tar.gz"
+
+            - name: Keep the archive
+              uses: actions/upload-artifact@v4
+              with:
+                  name: simple-voice-ios-unsigned
+                  path: ${{ runner.temp }}/simple-voice-ios-unsigned.tar.gz
+                  if-no-files-found: error
+                  retention-days: 14
