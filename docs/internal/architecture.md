@@ -1283,7 +1283,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   none can. `list_models` (`features/models/`) answers Groq first, then `PHONE_VOICE_MODELS` from
   the shared `sv_domain::catalog` with the phone's live status, in the desktop's `ModelInfo`, so
   `VoicePicker` (`apps/mobile/src/features/voice/`) shows the desktop's model rows. The phone
-  answers through the plugin (`src/speech.rs`; Swift `SpeechCommands.swift`, `SpeechModels.swift`):
+  answers through the plugin (`src/speech.rs`; Swift `SvNativePlugin.swift`, `SpeechModels.swift`):
   `speechReach`, `modelStatus`, `downloadModel`, `deleteModel`, `transcribe`. `voice_status` is the
   keyboard's status, which the setup step reads. On Android the list holds Groq alone.
 - **Keyboard setup.** `apps/mobile/src/features/setup/`: `setupSteps` lists the steps in order (voice
