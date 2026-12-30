@@ -32,7 +32,7 @@ pub extern "system" fn Java_dev_yuyudhan_simplevoice_mobile_keyboard_SvCore_init
 }
 
 /// `SvCore.status(online: Boolean): String` - `{line, ready, needsKey, maxSeconds, editMaxChars,
-/// keyboardStyle}`.
+/// keyboardStyle, fullKeyboard}`; `fullKeyboard` is the iPhone's.
 #[no_mangle]
 pub extern "system" fn Java_dev_yuyudhan_simplevoice_mobile_keyboard_SvCore_status<'local>(
     mut env: JNIEnv<'local>,

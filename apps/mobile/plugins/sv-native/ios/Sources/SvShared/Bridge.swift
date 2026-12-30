@@ -23,45 +23,6 @@ public enum Bridge {
     public static let aliveWindow: TimeInterval = 15
 }
 
-/// How much room the keyboard takes (MB-12), as Rust's `KeyboardStyle` serializes it: one short
-/// bar that leaves the screen to the app being typed in (the default, MB-14), or the full keyboard.
-public enum KeyboardStyle: String, Codable, Equatable {
-    case full, compact
-}
-
-/// One thing in the keyboard's top bar after the status line.
-public enum BarItem: Equatable {
-    /// Tap to dictate, tap again to stop and insert the text.
-    case mic
-    /// Stops the recording and throws it away: nothing is sent or typed.
-    case cancel
-    /// The globe key, shown only where iOS asks for one.
-    case nextKeyboard
-}
-
-/// How much room the keyboard takes right now: the full keyboard or the compact bar (the
-/// Android keyboard's `KeyboardSize`).
-public enum KeyboardSize: Equatable {
-    case full, compact
-
-    /// `style` is the user's setting (`nil` before the app wrote one): compact unless they chose
-    /// the full keyboard.
-    public static func of(style: KeyboardStyle?) -> KeyboardSize {
-        style == .full ? .full : .compact
-    }
-
-    /// The full keyboard types with its key rows; the compact bar has none.
-    public var showsKeyRows: Bool { self == .full }
-
-    /// The top bar after the status line, start to end.
-    public var barItems: [BarItem] {
-        switch self {
-        case .full: return [.mic]
-        case .compact: return [.mic, .cancel, .nextKeyboard]
-        }
-    }
-}
-
 /// What the keyboard's top bar shows, written by the app whenever it changes.
 public struct SharedStatus: Codable, Equatable {
     public var line: String
@@ -71,8 +32,8 @@ public struct SharedStatus: Codable, Equatable {
     public var session: Session?
     public var recording: Recording?
     public var updatedAt: Double
-    /// `nil` in a status written before the setting existed, which shows the compact bar.
-    public var keyboardStyle: KeyboardStyle?
+    /// The "Full keyboard" switch; `nil` in a status written before it existed.
+    public var fullKeyboard: Bool?
 
     public struct Session: Codable, Equatable {
         /// Milliseconds since 1970.
@@ -95,7 +56,7 @@ public struct SharedStatus: Codable, Equatable {
 
     public init(
         line: String, ready: Bool, needsKey: Bool, maxSeconds: Int, session: Session?,
-        recording: Recording?, updatedAt: Double, keyboardStyle: KeyboardStyle? = nil
+        recording: Recording?, updatedAt: Double, fullKeyboard: Bool? = nil
     ) {
         self.line = line
         self.ready = ready
@@ -104,7 +65,7 @@ public struct SharedStatus: Codable, Equatable {
         self.session = session
         self.recording = recording
         self.updatedAt = updatedAt
-        self.keyboardStyle = keyboardStyle
+        self.fullKeyboard = fullKeyboard
     }
 
     /// The app is running a session the keyboard can record through right now.

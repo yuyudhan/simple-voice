@@ -180,8 +180,8 @@ struct NativeStatus: Decodable {
     let needsKey: Bool
     let maxSeconds: Int
     let sessionMinutes: Int
-    /// The keyboard size setting; an older core without it keeps the full keyboard.
-    let keyboardStyle: KeyboardStyle?
+    /// The "Full keyboard" switch; an older core without it leaves the switch on.
+    let fullKeyboard: Bool?
 }
 
 /// Rust's `Dictation`: `text`, `noSpeech` or `failed`.

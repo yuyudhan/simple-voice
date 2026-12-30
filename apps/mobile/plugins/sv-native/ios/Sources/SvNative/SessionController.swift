@@ -268,7 +268,7 @@ final class SessionController {
             session: endsAt.map { SharedStatus.Session(endsAt: ms($0), aliveAt: ms(now)) },
             recording: recordingSince.map { SharedStatus.Recording(startedAt: ms($0)) },
             updatedAt: ms(now),
-            keyboardStyle: status?.keyboardStyle
+            fullKeyboard: status?.fullKeyboard
         )
         files?.writeStatus(shared)
         if let endsAt {

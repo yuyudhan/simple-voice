@@ -1,9 +1,9 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceKeyboard/KeyboardViewController.swift
 // The Simple Voice keyboard for iPhone. By default it is one short bar (MB-14): a mic that has the
 // Simple Voice app record and transcribe, then inserts the text at the cursor, and a cancel key
-// that throws the recording away. The user can pick the full keyboard for typing and fixes. The
-// typing rules match the Android keyboard (KeyboardService.kt); the mic flow lives in
-// DictationController.
+// that throws the recording away. One button opens the full keyboard, for English or developers,
+// and folds it again (MB-16). The typing rules match the Android keyboard (KeyboardService.kt); the
+// mic flow lives in DictationController, the Developer keys in DeveloperTyping.
 
 import UIKit
 
@@ -12,7 +12,10 @@ final class KeyboardViewController: UIInputViewController {
     private var topBar: TopBar?
     private var keys: KeysView?
     private var barKeys: BarKeysView?
+    private var sizeKey: BarKeysView?
+    private var developerKeys: DeveloperKeysView?
     private var dictation: DictationController?
+    private lazy var developer = DeveloperTyping(host: self)
     private var heightConstraint: NSLayoutConstraint?
     /// The keys' own height, so they never stretch with a briefly taller keyboard.
     private var contentHeight: NSLayoutConstraint?
@@ -27,8 +30,13 @@ final class KeyboardViewController: UIInputViewController {
     private var autoSpace = false
     /// The letters before the cursor that suggestions would replace.
     private var currentWord = ""
-    /// The user's keyboard size setting, from the app's status (MB-12).
-    private var keyboardStyle: KeyboardStyle?
+    /// Ctrl was tapped and waits for the next key.
+    private var controlHeld = false {
+        didSet { developerKeys?.set(controlHeld: controlHeld) }
+    }
+    /// The app's "Full keyboard" switch, from its status (MB-12).
+    private var fullKeyboard: Bool?
+    private var choice = KeyboardChoice(from: .standard)
     /// The keyboard is on screen and iOS has connected `textDocumentProxy` to the text field.
     /// Reading the proxy (or `needsInputModeSwitchKey`) outside that time crashes on iOS 27: in
     /// `viewWillAppear` it still points at the previous field, which is gone.
@@ -60,11 +68,15 @@ final class KeyboardViewController: UIInputViewController {
         let topBar = TopBar(palette: palette, delegate: self)
         let keys = KeysView(palette: palette, delegate: self, inputController: self)
         let barKeys = BarKeysView(palette: palette, delegate: self, inputController: self)
-        root.embed(topBar: topBar, keys: keys, barKeys: barKeys)
+        let sizeKey = BarKeysView(palette: palette, delegate: self, inputController: self)
+        let developerKeys = DeveloperKeysView(palette: palette, delegate: self)
+        root.embed(topBar: topBar, keys: keys, barKeys: barKeys, sizeKey: sizeKey, developerKeys: developerKeys)
         root.apply(palette)
         self.topBar = topBar
         self.keys = keys
         self.barKeys = barKeys
+        self.sizeKey = sizeKey
+        self.developerKeys = developerKeys
         dictation = DictationController(host: self)
 
         // Apple's documented way to size a custom keyboard: one height constraint on the
@@ -89,7 +101,10 @@ final class KeyboardViewController: UIInputViewController {
         shift = .off
         lastWasSpace = false
         autoSpace = false
+        controlHeld = false
         isFieldConnected = false
+        // Another app's keyboard may have been opened or folded since.
+        choice = KeyboardChoice(from: .standard)
         resize()
         keys?.set(layer: layer, shift: shift)
         dictation?.prepare()
@@ -100,6 +115,8 @@ final class KeyboardViewController: UIInputViewController {
     /// the height is right turns that visible jump into a short fade.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        // The Developer keys take one row or two by the width, which a split view changes.
+        if let root, heightConstraint?.constant != root.preferredHeight { updateHeight() }
         guard abs(view.bounds.height - (root?.preferredHeight ?? 0)) < 1 else { return }
         reveal()
     }
@@ -122,6 +139,8 @@ final class KeyboardViewController: UIInputViewController {
         isFieldConnected = false
         keys?.finishTouches()
         barKeys?.finishTouches()
+        sizeKey?.finishTouches()
+        developerKeys?.finishTouches()
         dictation?.disappear()
         super.viewWillDisappear(animated)
     }
@@ -155,12 +174,14 @@ final class KeyboardViewController: UIInputViewController {
         topBar?.apply(palette)
         keys?.apply(palette)
         barKeys?.apply(palette)
+        sizeKey?.apply(palette)
+        developerKeys?.apply(palette)
         updateHeight()
     }
 
-    /// Shows the size the setting asks for, and asks iOS for its height.
+    /// Shows the view the user left the keyboard in, and asks iOS for its height.
     private func resize() {
-        root?.set(size: KeyboardSize.of(style: keyboardStyle))
+        root?.set(size: .of(fullKeyboard: fullKeyboard, choice: choice), canOpen: fullKeyboard != false)
         updateSuggestions()
         updateHeight()
     }
@@ -171,6 +192,20 @@ final class KeyboardViewController: UIInputViewController {
         contentHeight?.constant = root.preferredHeight
     }
 
+    private var isDeveloper: Bool { root?.size == .full(.developer) }
+
+    /// Opens, folds or switches the full keyboard, and remembers it for the next field.
+    private func choose(isOpen: Bool, mode: TypingMode) {
+        choice = KeyboardChoice(isOpen: isOpen, mode: mode)
+        choice.save(to: .standard)
+        controlHeld = false
+        layer = .letters
+        shift = .off
+        keys?.set(layer: layer, shift: shift)
+        resize()
+        updateContext()
+    }
+
     // MARK: Typing
 
     private func handleKey(_ key: Key) {
@@ -179,8 +214,12 @@ final class KeyboardViewController: UIInputViewController {
         let wasAutoSpace = autoSpace
         lastWasSpace = false
         autoSpace = false
+        let withControl = controlHeld
+        if !key.keepsControl { controlHeld = false }
         var textChanged = true
         switch key {
+        case .text(let value, _) where withControl && ControlCharacter.of(value) != nil:
+            developer.control(value)
         case .text(let value, _):
             let text = shift == .off ? value : value.uppercased()
             // "word ," → "word, ": punctuation joins the word a suggestion or dictation ended.
@@ -213,6 +252,26 @@ final class KeyboardViewController: UIInputViewController {
         case .cancel:
             dictation?.cancelTapped()
             textChanged = false
+        case .openKeyboard:
+            choose(isOpen: true, mode: choice.mode)
+            return
+        case .foldKeyboard:
+            choose(isOpen: false, mode: choice.mode)
+            return
+        case .mode(let mode):
+            choose(isOpen: true, mode: mode)
+            return
+        case .escape:
+            developer.escape()
+        case .tab:
+            proxy.insertText("\t")
+        case .control:
+            controlHeld.toggle()
+            textChanged = false
+        case .shortcut(let letter):
+            developer.control(letter)
+        case .arrow(let direction):
+            developer.move(direction)
         case .switchLayer(let next, _):
             layer = next
             shift = .off
@@ -229,7 +288,8 @@ final class KeyboardViewController: UIInputViewController {
     private func typeSpace(afterSpace: Bool) {
         let proxy = textDocumentProxy
         let before = Array((proxy.documentContextBeforeInput ?? "").suffix(2))
-        if afterSpace && before.count == 2 && (before[0].isLetter || before[0].isNumber) && before[1] == " " {
+        let endsWord = before.count == 2 && (before[0].isLetter || before[0].isNumber) && before[1] == " "
+        if afterSpace && !isDeveloper && endsWord {
             proxy.deleteBackward()
             proxy.insertText(". ")
             return
@@ -256,6 +316,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func wantsCapital() -> Bool {
+        // Commands and code start in lower case.
+        guard !isDeveloper else { return false }
         let proxy = textDocumentProxy
         let before = proxy.documentContextBeforeInput ?? ""
         switch proxy.autocapitalizationType ?? .sentences {
@@ -283,8 +345,8 @@ final class KeyboardViewController: UIInputViewController {
         let before = String((proxy.documentContextBeforeInput ?? "").suffix(Self.wordLookback))
         currentWord = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
         let midWord = proxy.documentContextAfterInput?.first?.isLetter == true
-        // The compact bar types nothing, so it never offers suggestions.
-        let typing = root?.size.showsKeyRows == true
+        // The compact bar types nothing, and code is not misspelled English.
+        let typing = root?.size == .full(.english)
         guard typing, currentWord.count >= 2, !midWord else {
             topBar?.setSuggestions([])
             return
@@ -328,6 +390,12 @@ extension KeyboardViewController: KeyButtonDelegate {
     }
 }
 
+extension KeyboardViewController: DeveloperTypingHost {
+    func showNotice(_ line: String) {
+        topBar?.showNotice(line)
+    }
+}
+
 extension KeyboardViewController: TopBarDelegate {
     func micTapped() {
         dictation?.micTapped()
@@ -352,9 +420,9 @@ extension KeyboardViewController: DictationHost {
         topBar?.setStatus(line, tone: tone)
     }
 
-    func useKeyboardStyle(_ style: KeyboardStyle?) {
-        guard style != keyboardStyle else { return }
-        keyboardStyle = style
+    func useFullKeyboard(_ allowed: Bool?) {
+        guard allowed != fullKeyboard else { return }
+        fullKeyboard = allowed
         resize()
     }
 

@@ -16,6 +16,11 @@ final class KeyButton: UIControl {
     let key: Key
     weak var delegate: KeyButtonDelegate?
 
+    /// Ctrl is on until the next key.
+    var isHeld = false {
+        didSet { if isHeld != oldValue { refresh() } }
+    }
+
     private let face = UIView()
     private let label = UILabel()
     private let icon = UIImageView()
@@ -49,7 +54,16 @@ final class KeyButton: UIControl {
         face.layer.borderWidth = 1
         addSubview(face)
         label.textAlignment = .center
-        label.font = .systemFont(ofSize: key.isFunction ? 15 : 22)
+        if key.isFunction {
+            // Words follow the user's text size as far as the key has room.
+            let font = UIFont.systemFont(ofSize: 15)
+            label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, maximumPointSize: 20)
+            label.adjustsFontForContentSizeCategory = true
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.6
+        } else {
+            label.font = .systemFont(ofSize: 22)
+        }
         face.addSubview(label)
         icon.contentMode = .center
         face.addSubview(icon)
@@ -84,7 +98,7 @@ final class KeyButton: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
         face.frame = bounds.insetBy(dx: 3, dy: 5)
-        label.frame = face.bounds
+        label.frame = face.bounds.insetBy(dx: 2, dy: 0)
         icon.frame = face.bounds
         // Tucked into the corner, clear of the letter's glyph on narrow phone keys.
         hint.frame = CGRect(x: 0, y: 1, width: face.bounds.width - 3, height: 11)
@@ -96,9 +110,9 @@ final class KeyButton: UIControl {
         UIDevice.current.playInputClick()
         longPressed = false
         switch key {
-        case .backspace:
+        case _ where key.repeats:
             delegate?.keyTapped(key)
-            schedule(after: Self.repeatDelay) { [weak self] in self?.repeatBackspace() }
+            schedule(after: Self.repeatDelay) { [weak self] in self?.repeatKey() }
         case .space:
             dragStartX = touches.first?.location(in: self).x ?? 0
             dragSteps = 0
@@ -128,11 +142,9 @@ final class KeyButton: UIControl {
         super.touchesEnded(touches, with: event)
         let consumed = longPressed || dragging
         finishTouch()
-        // Backspace acted on touch down; the globe key is driven by the system's input-mode list.
-        switch key {
-        case .backspace, .nextKeyboard: return
-        default: if !consumed { delegate?.keyTapped(key) }
-        }
+        // A repeating key acted on touch down; the system's input-mode list drives the globe key.
+        guard !key.repeats, key != .nextKeyboard, !consumed else { return }
+        delegate?.keyTapped(key)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -154,7 +166,7 @@ final class KeyButton: UIControl {
         timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in action() }
     }
 
-    private func repeatBackspace() {
+    private func repeatKey() {
         delegate?.keyTapped(key)
         timer = Timer.scheduledTimer(withTimeInterval: Self.repeatInterval, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -177,12 +189,12 @@ final class KeyButton: UIControl {
 
     private func refresh() {
         // Only caps lock fills the key with the accent; one-letter shift just fills the arrow.
-        let locked = key == .shift && shift == .locked
+        let locked = isHeld || (key == .shift && shift == .locked)
         let idle = locked ? palette.accent : key.isFunction ? palette.functionKey : palette.key
         let down = key.isFunction ? palette.key : palette.functionKey
         face.backgroundColor = pressed ? down : idle
         face.layer.borderColor = palette.border.cgColor
-        label.textColor = palette.text
+        label.textColor = locked && !pressed ? palette.onAccent : palette.text
         hint.textColor = palette.muted.withAlphaComponent(0.7)
         icon.tintColor = locked && !pressed ? palette.onAccent : palette.text
 
@@ -207,7 +219,13 @@ final class KeyButton: UIControl {
         case .nextKeyboard: return "globe"
         case .returnKey: return returnAction.symbol
         case .cancel: return "xmark"
-        case .text, .space, .switchLayer: return ""
+        case .openKeyboard: return "keyboard"
+        case .foldKeyboard: return "chevron.down"
+        case .arrow(.left): return "arrow.left"
+        case .arrow(.right): return "arrow.right"
+        case .arrow(.up): return "arrow.up"
+        case .arrow(.down): return "arrow.down"
+        default: return ""
         }
     }
 
@@ -216,7 +234,13 @@ final class KeyButton: UIControl {
         case .text(let text, _): return shift == .off ? text : text.uppercased()
         case .space: return "space"
         case .switchLayer(_, let label): return label
-        case .shift, .backspace, .returnKey, .nextKeyboard, .cancel: return nil
+        case .mode(.english): return "Eng"
+        case .mode(.developer): return "Dev"
+        case .escape: return "Esc"
+        case .tab: return "Tab"
+        case .control: return "Ctrl"
+        case .shortcut(let letter): return "^" + letter
+        default: return nil
         }
     }
 
@@ -235,6 +259,18 @@ final class KeyButton: UIControl {
         case .nextKeyboard: return "Next keyboard"
         case .switchLayer(_, let label): return label
         case .cancel: return "Cancel recording"
+        case .openKeyboard: return "Open full keyboard"
+        case .foldKeyboard: return "Fold keyboard"
+        case .mode(.english): return "English mode"
+        case .mode(.developer): return "Developer mode"
+        case .escape: return "Escape"
+        case .tab: return "Tab"
+        case .control: return isHeld ? "Control on" : "Control"
+        case .shortcut(let letter): return "Control " + letter
+        case .arrow(.left): return "Left arrow"
+        case .arrow(.right): return "Right arrow"
+        case .arrow(.up): return "Up arrow"
+        case .arrow(.down): return "Down arrow"
         }
     }
 }

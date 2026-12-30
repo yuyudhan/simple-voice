@@ -31,11 +31,16 @@ final class TopBar: UIView {
     private let cells = (0..<3).map { _ in SuggestionCell() }
     private let dividers = (0..<2).map { _ in UIView() }
     private let mic = UIButton(type: .custom)
+    /// The status line, which a notice covers for a moment.
+    private var line = ""
+    private var notice: String?
+    private var noticeTimer: Timer?
     private var tone = Tone.ready
     private var micState = MicState.disabled
     private var words: [String] = []
 
     private static let micSize: CGFloat = 38
+    private static let noticeSeconds: TimeInterval = 2.5
     private static let symbolConfig = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
 
     init(palette: Palette, delegate: TopBarDelegate) {
@@ -86,15 +91,13 @@ final class TopBar: UIView {
             cell.pressedColour = palette.functionKey
         }
         for divider in dividers { divider.backgroundColor = palette.border }
-        setStatusColours()
         setMicLook()
+        showBar()
     }
 
     func setStatus(_ line: String, tone: Tone) {
-        statusText.text = line
-        status.accessibilityLabel = line
+        self.line = line
         self.tone = tone
-        setStatusColours()
         // While recording, the meter replaces the dot and shows the voice being heard.
         let recording = tone == .recording
         dot.isHidden = recording
@@ -104,6 +107,19 @@ final class TopBar: UIView {
             setNeedsLayout()
         }
         showBar()
+    }
+
+    /// Shows `text` in place of the status or suggestions for a moment, and speaks it to VoiceOver.
+    /// A recording, a dictation being sent and Retry keep the bar.
+    func showNotice(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text)
+        notice = text
+        showBar()
+        noticeTimer?.invalidate()
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: Self.noticeSeconds, repeats: false) { [weak self] _ in
+            self?.notice = nil
+            self?.showBar()
+        }
     }
 
     /// The microphone's latest level, from 0 to 1.
@@ -160,12 +176,20 @@ final class TopBar: UIView {
     /// Recording, sending and Retry keep the status; suggestions wait until they are done.
     private func showBar() {
         let pinned = tone == .recording || tone == .working || tone == .retry
-        let showWords = !words.isEmpty && !pinned
+        let shownNotice = pinned ? nil : notice
+        statusText.text = shownNotice ?? line
+        status.accessibilityLabel = shownNotice ?? line
+        setStatusColours(noticed: shownNotice != nil)
+        let showWords = !words.isEmpty && !pinned && shownNotice == nil
         suggestions.isHidden = !showWords
         status.isHidden = showWords
     }
 
-    private func setStatusColours() {
+    private func setStatusColours(noticed: Bool) {
+        guard !noticed else {
+            dot.backgroundColor = palette.muted
+            return
+        }
         switch tone {
         case .ready: dot.backgroundColor = palette.success
         case .blocked: dot.backgroundColor = palette.danger

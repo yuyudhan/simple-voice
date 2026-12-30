@@ -124,8 +124,8 @@ final class KeysView: UIView {
     }
 }
 
-/// The keys beside the top bar (`KeyLayout.barKeys`): the compact bar's keys, or the way back to
-/// it from a full keyboard it opened. Square keys in one row, rebuilt only when the size changes.
+/// The keys beside the top bar: before it the one that opens and folds the key rows, after it
+/// `KeyLayout.barKeys`. Square keys in one row, rebuilt only when the size changes.
 final class BarKeysView: UIView {
     private weak var delegate: KeyButtonDelegate?
     private weak var inputController: UIInputViewController?

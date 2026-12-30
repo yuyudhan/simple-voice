@@ -37,6 +37,8 @@ const SESSION_OPTIONS: SelectOption<string>[] = [5, 10, 15, 30, 60].map((minutes
 
 /** Only the iPhone runs voice models itself, and only its keyboard needs a session. */
 const IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
+/** Its keyboard still opens in the chosen size; the iPhone one has a button for that. */
+const IS_ANDROID = navigator.userAgent.includes("Android");
 
 /** Keyboard setup, Style (shared with the desktop app), the Groq key, keyboard size and appearance. */
 export function MobileSettings({
@@ -107,19 +109,34 @@ export function MobileSettings({
             <StylePage />
             <div className="svm-settings__group">
                 <SettingsGroup title="Keyboard">
-                    <SettingRow
-                        title="Keyboard size"
-                        description="Compact is one short bar: the mic to dictate and a cancel button, so the app you type in keeps most of the screen. Full adds the letter keys."
-                    >
-                        <Segmented
-                            label="Keyboard size"
-                            value={settings.keyboardStyle}
-                            options={KEYBOARD_OPTIONS}
-                            onChange={(keyboardStyle) => {
-                                void update({ keyboardStyle });
-                            }}
-                        />
-                    </SettingRow>
+                    {IS_ANDROID ? (
+                        <SettingRow
+                            title="Keyboard size"
+                            description="Compact is one short bar: the mic to dictate and a cancel button, so the app you type in keeps most of the screen. Full adds the letter keys."
+                        >
+                            <Segmented
+                                label="Keyboard size"
+                                value={settings.keyboardStyle}
+                                options={KEYBOARD_OPTIONS}
+                                onChange={(keyboardStyle) => {
+                                    void update({ keyboardStyle });
+                                }}
+                            />
+                        </SettingRow>
+                    ) : (
+                        <SettingRow
+                            title="Full keyboard"
+                            description="A button on the voice bar opens the letter keys, for English or for developers, and folds them away. Off keeps only the voice bar."
+                        >
+                            <Toggle
+                                label="Full keyboard"
+                                checked={settings.fullKeyboard}
+                                onChange={(fullKeyboard) => {
+                                    void update({ fullKeyboard });
+                                }}
+                            />
+                        </SettingRow>
+                    )}
                 </SettingsGroup>
             </div>
             <div className="svm-settings__group">

@@ -17,23 +17,50 @@ enum Key: Equatable {
     case switchLayer(Layer, label: String)
     /// Stops the recording and throws it away: nothing is sent or typed (MB-14).
     case cancel
+    /// Opens the letter keys from the voice bar, and folds them back into it (MB-16).
+    case openKeyboard, foldKeyboard
+    /// Goes to this mode of the full keyboard.
+    case mode(TypingMode)
+    case escape
+    case tab
+    /// Held for the next key, which it turns into a Ctrl shortcut.
+    case control
+    /// Ctrl with this letter, in one tap.
+    case shortcut(String)
+    case arrow(ArrowDirection)
 
     var isFunction: Bool {
         switch self {
         case .text, .space: return false
-        case .shift, .backspace, .returnKey, .nextKeyboard, .switchLayer, .cancel: return true
+        default: return true
+        }
+    }
+
+    /// Acts on touch down and again while held.
+    var repeats: Bool {
+        switch self {
+        case .backspace, .arrow: return true
+        default: return false
+        }
+    }
+
+    /// Leaves a held Ctrl waiting, so it also reaches a letter on another layer.
+    var keepsControl: Bool {
+        switch self {
+        case .shift, .switchLayer, .control: return true
+        default: return false
         }
     }
 
     /// Share of the row's width, in letter-key units.
     var weight: CGFloat {
         switch self {
-        case .text, .cancel: return 1
         case .space: return 4
         case .returnKey: return 1.8
         case .shift, .backspace: return 1.5
         case .nextKeyboard: return 1.1
         case .switchLayer: return 1.4
+        default: return 1
         }
     }
 }
@@ -121,14 +148,23 @@ enum KeyLayout {
         }
     }
 
-    /// The keys after the top bar's mic, in `KeyboardSize.barItems` order (MB-14): the compact
-    /// bar's cancel and globe keys; the mic itself belongs to the top bar.
+    /// The Developer keys, split evenly where they take two rows. Return is on the letter rows.
+    static let developer: [Key] =
+        [.escape, .tab, .control, .arrow(.left), .arrow(.up), .arrow(.down), .arrow(.right)]
+        + ["C", "V", "X", "Z", "S", "Q", "D"].map(Key.shortcut)
+
+    /// The keys after the top bar's mic, in `KeyboardSize.barItems` order: the compact bar's
+    /// cancel and globe keys (MB-14), or the full keyboard's other mode (MB-16); the mic itself
+    /// belongs to the top bar.
     static func barKeys(_ size: KeyboardSize) -> [Key] {
         size.barItems.compactMap { item in
             switch item {
             case .mic: return nil
             case .cancel: return .cancel
             case .nextKeyboard: return .nextKeyboard
+            case .mode:
+                guard case .full(let mode) = size else { return nil }
+                return .mode(mode.other)
             }
         }
     }

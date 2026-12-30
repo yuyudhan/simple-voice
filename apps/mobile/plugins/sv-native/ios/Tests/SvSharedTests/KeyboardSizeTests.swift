@@ -1,7 +1,6 @@
 // FilePath: apps/mobile/plugins/sv-native/ios/Tests/SvSharedTests/KeyboardSizeTests.swift
-// The keyboard size as the iPhone keyboard reads it from the app's status file (MB-12) and the
-// short bar it draws by default (MB-14), mirroring the Android keyboard's KeyboardSizeTest.kt.
-// Run with `swift test` on a Mac.
+// The view the iPhone keyboard opens in: the short voice bar by default (MB-14), the view the user
+// left it in (MB-16), and never the letter keys once the app's switch is off (MB-12).
 
 import Foundation
 import XCTest
@@ -9,39 +8,44 @@ import XCTest
 @testable import SvShared
 
 final class KeyboardSizeTests: XCTestCase {
-    func testOnlyTheFullStyleShowsTheFullKeyboard() {
-        XCTAssertEqual(KeyboardSize.of(style: .full), .full)
-        XCTAssertEqual(KeyboardSize.of(style: .compact), .compact)
+    private let suite = "KeyboardSizeTests"
+
+    override func tearDown() {
+        UserDefaults().removePersistentDomain(forName: suite)
     }
 
-    func testNoStatusYetShowsTheCompactBar() {
-        XCTAssertEqual(KeyboardSize.of(style: nil), .compact)
+    func testANewKeyboardIsTheVoiceBar() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let choice = KeyboardChoice(from: defaults)
+        XCTAssertEqual(KeyboardSize.of(fullKeyboard: nil, choice: choice), .compact)
+        XCTAssertEqual(KeyboardSize.of(fullKeyboard: true, choice: choice), .compact)
     }
 
-    func testTheCompactBarHasNoKeyRows() {
-        XCTAssertFalse(KeyboardSize.compact.showsKeyRows)
-        XCTAssertTrue(KeyboardSize.full.showsKeyRows)
+    func testTheLastViewAndModeAreRemembered() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        KeyboardChoice(isOpen: true, mode: .developer).save(to: defaults)
+        let choice = KeyboardChoice(from: defaults)
+        XCTAssertEqual(KeyboardSize.of(fullKeyboard: true, choice: choice), .full(.developer))
+        KeyboardChoice(isOpen: false, mode: .developer).save(to: defaults)
+        XCTAssertEqual(KeyboardChoice(from: defaults), KeyboardChoice(isOpen: false, mode: .developer))
     }
 
-    func testTheCompactBarHoldsOnlyTheMicCancelAndTheKeyboardSwitch() {
-        XCTAssertEqual(KeyboardSize.compact.barItems, [.mic, .cancel, .nextKeyboard])
+    func testTheSwitchOffKeepsTheVoiceBar() {
+        let open = KeyboardChoice(isOpen: true, mode: .english)
+        XCTAssertEqual(KeyboardSize.of(fullKeyboard: false, choice: open), .compact)
     }
 
-    func testTheFullKeyboardKeepsTheMicAloneInTheBar() {
-        XCTAssertEqual(KeyboardSize.full.barItems, [.mic])
+    func testTheMicIsInEveryView() {
+        for size in [KeyboardSize.compact, .full(.english), .full(.developer)] {
+            XCTAssertEqual(size.barItems.first, .mic)
+        }
     }
 
-    func testTheStatusCarriesTheStyleRustWrites() throws {
-        let json = #"{"line":"Groq Whisper · online","ready":true,"needsKey":false,"maxSeconds":300,"updatedAt":1,"keyboardStyle":"full"}"#
-        let status = try JSONDecoder().decode(SharedStatus.self, from: Data(json.utf8))
-        XCTAssertEqual(status.keyboardStyle, .full)
-        XCTAssertEqual(KeyboardSize.of(style: status.keyboardStyle), .full)
-    }
-
-    func testAStatusFromBeforeTheSettingShowsTheCompactBar() throws {
-        let json = #"{"line":"Groq Whisper · online","ready":true,"needsKey":false,"maxSeconds":300,"updatedAt":1}"#
-        let status = try JSONDecoder().decode(SharedStatus.self, from: Data(json.utf8))
-        XCTAssertNil(status.keyboardStyle)
-        XCTAssertEqual(KeyboardSize.of(style: status.keyboardStyle), .compact)
+    func testTheStatusCarriesTheSwitchRustWrites() throws {
+        let json = #"{"line":"Groq Whisper","ready":true,"needsKey":false,"maxSeconds":300,"updatedAt":1"#
+        let off = try JSONDecoder().decode(SharedStatus.self, from: Data((json + #","fullKeyboard":false}"#).utf8))
+        XCTAssertEqual(off.fullKeyboard, false)
+        let older = try JSONDecoder().decode(SharedStatus.self, from: Data((json + "}").utf8))
+        XCTAssertNil(older.fullKeyboard)
     }
 }

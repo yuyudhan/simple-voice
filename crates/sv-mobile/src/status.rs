@@ -25,8 +25,10 @@ pub struct KeyboardStatus {
     pub max_seconds: u32,
     /// The longest selection edit mode accepts, so the keyboard can refuse before recording.
     pub edit_max_chars: usize,
-    /// The full keyboard or the compact bar (MB-12); both keyboards follow it.
+    /// Android: the full keyboard or the compact bar (MB-12).
     pub keyboard_style: KeyboardStyle,
+    /// iPhone: the voice bar offers the full keyboard (MB-12).
+    pub full_keyboard: bool,
 }
 
 pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatus {
@@ -41,6 +43,7 @@ pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatu
                 max_seconds: 0,
                 edit_max_chars: EDIT_MAX_CHARS,
                 keyboard_style: KeyboardStyle::default(),
+                full_keyboard: true,
             };
         }
     };
@@ -65,6 +68,7 @@ pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatu
         max_seconds: settings.max_recording_seconds,
         edit_max_chars: EDIT_MAX_CHARS,
         keyboard_style: settings.keyboard_style,
+        full_keyboard: settings.full_keyboard,
     }
 }
 
@@ -103,9 +107,11 @@ mod tests {
         let db = Db::open_at(dir.path()).await.unwrap();
         let compact = keyboard_status(&db, &reach(true, false)).await;
         assert_eq!(compact.keyboard_style, KeyboardStyle::Compact);
+        assert!(compact.full_keyboard);
 
         let patch = sv_domain::SettingsPatch {
             keyboard_style: Some(KeyboardStyle::Full),
+            full_keyboard: Some(false),
             ..Default::default()
         };
         db.update_settings(patch).await.unwrap();
@@ -113,6 +119,7 @@ mod tests {
         assert_eq!(full.keyboard_style, KeyboardStyle::Full);
         let json = serde_json::to_value(&full).unwrap();
         assert_eq!(json["keyboardStyle"], "full");
+        assert_eq!(json["fullKeyboard"], false);
     }
 
     struct Phone(Reach);

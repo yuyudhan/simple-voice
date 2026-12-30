@@ -265,8 +265,10 @@ pub struct Settings {
     pub apple_speech_offline: bool,
     /// iPhone: how long a recording session stays available in the background (MB-7).
     pub session_minutes: u32,
-    /// Phones: the full keyboard or the compact bar (MB-12).
+    /// Android: the full keyboard or the compact bar (MB-12).
     pub keyboard_style: KeyboardStyle,
+    /// iPhone: the voice bar has a button that opens the full keyboard (MB-12, MB-16).
+    pub full_keyboard: bool,
     /// Built-in vocabulary packs used beside the personal dictionary; stored without
     /// duplicates in [`VocabularyPack::ALL`] order. Empty turns built-in vocabulary off.
     pub vocabulary_packs: Vec<VocabularyPack>,
@@ -330,6 +332,7 @@ impl Default for Settings {
             apple_speech_offline: true,
             session_minutes: 15,
             keyboard_style: KeyboardStyle::Compact,
+            full_keyboard: true,
             vocabulary_packs: default_vocabulary_packs(),
             database_dir: String::new(),
         }
@@ -432,6 +435,7 @@ pub struct SettingsPatch {
     pub apple_speech_offline: Option<bool>,
     pub session_minutes: Option<u32>,
     pub keyboard_style: Option<KeyboardStyle>,
+    pub full_keyboard: Option<bool>,
     pub vocabulary_packs: Option<Vec<VocabularyPack>>,
 }
 

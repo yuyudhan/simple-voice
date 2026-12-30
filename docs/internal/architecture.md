@@ -1350,7 +1350,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   long press for caps lock), digits on a long press of the top row and `!`/`?` on comma/full stop,
   two spaces for ". ", punctuation after a suggestion or dictation joins the word, a drag along
   the space bar moves the cursor.
-  `SvCore.status(online)` → `{line, ready, needsKey, maxSeconds, editMaxChars, keyboardStyle}`; online means a
+  `SvCore.status(online)` → `{line, ready, needsKey, maxSeconds, editMaxChars, keyboardStyle, fullKeyboard}`; online means a
   validated connection (`NET_CAPABILITY_VALIDATED`). `KeyboardStatus` adds the `RECORD_AUDIO` check,
   which Android can take back at any time ("Only this time" lapses about a minute after leaving
   the app): the bar says "No Groq key · tap here to add it", then "Microphone off · tap here to
@@ -1373,17 +1373,32 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   pasted. A failure with an `id` shows "Not sent · tap to retry", which re-sends the kept
   `files/audio/edit-*.wav` with the same selection. A new recording or a blocked mic tap drops a
   waiting retry and its WAV; a new keyboard process deletes every `edit-*.wav` left behind.
-- **Keyboard size** (MB-12, MB-14, both phones). `Settings::keyboard_style` (`full` | `compact`,
-  default `compact`) reaches the keyboards in the status (`KeyboardStatus.keyboard_style`,
-  `keyboardStyle` in JSON; Android reads it through `SvCore.status`, the iPhone from
-  `status.json`, which the app rewrites on every settings change). `KeyboardSize.of(style)` picks
-  `FULL` only for `full`; anything else, including a status without the field (an older core or
-  app), is `COMPACT`: the top bar alone, with no key rows. The bar is listed once per platform
-  (Android `KeyLayout.bar`: status, globe, cancel, mic; iPhone `KeyboardSize.barItems` in
-  SvShared: status, mic, cancel, and the globe only where iOS asks for it). Cancel stops the
-  recording and deletes its audio: on Android `Recording.cancel` drops the take before anything
-  reaches the core, on the iPhone the keyboard sends the app a `cancel` request, which discards the
-  recording. Either way nothing is sent or inserted, and the status says "Cancelled".
+- **Keyboard size, Android** (MB-12, MB-14). `Settings::keyboard_style` (`full` | `compact`, default
+  `compact`) reaches the keyboard through `SvCore.status` (`KeyboardStatus.keyboard_style`).
+  `KeyboardSize.of(style)` picks `FULL` only for `full`; anything else is `COMPACT`: the top bar
+  alone (`KeyLayout.bar`: status, globe, cancel, mic), with no key rows.
+- **Keyboard views, iPhone** (MB-12, MB-14, MB-16). `Settings::full_keyboard` (default on) reaches the
+  keyboard as `fullKeyboard` in `status.json`, which the app rewrites on every settings change; a
+  status without it, or none the keyboard can read, counts as on. The view itself (`KeyboardChoice`
+  in SvShared: open or folded, English or Developer) is the keyboard's own and stays in its
+  `UserDefaults`, which works without Full Access. `KeyboardSize.of(fullKeyboard:choice:)` joins the
+  two: `compact` is the top bar alone, `full(mode)` adds the letter rows, and Developer adds
+  `KeyLayout.developer` above them, in one row from 616 pt of width and two below. The key that
+  opens and folds the rows leads the bar in every view; `KeyboardSize.barItems` lists what follows
+  the status.
+- **Developer keys, iPhone** (MB-17). A keyboard extension has only `insertText`, `deleteBackward` and
+  `adjustTextPosition`: no key presses. `DeveloperTyping` inserts the control character for Ctrl and
+  Escape and looks at the text before the cursor 0.15 s later. In a writing field it deletes a
+  character that landed there; a field with autocorrection off may be a terminal, where that would
+  press Delete, so the bar only says what was sent. With text selected it inserts nothing but a
+  paste. Arrows move by characters; iOS shows the keyboard only the cursor's paragraph, so up and
+  down first leave the line, then find the column. In a field with autocorrection off, no text or a
+  cursor that will not move means a terminal, which gets `ESC [ A` to `ESC [ D`. A key that did
+  nothing says why on the bar.
+- **Cancel** (MB-14) stops the recording and deletes its audio: on Android `Recording.cancel` drops the
+  take before anything reaches the core, on the iPhone the keyboard sends the app a `cancel`
+  request, which discards the recording. Either way nothing is sent or inserted, and the status
+  says "Cancelled".
 - **Tablets** (MB-13). Android key and bar sizes are resources: `res/values/dimens.xml` for
   phones, `res/values-sw600dp/dimens.xml` for tablets (taller keys, side margins); the manifest
   declares every screen size and a resizeable activity. The iPhone keyboard uses taller rows and
@@ -1402,7 +1417,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       the iOS 27 SDK refuses to launch apps without the scene life cycle.
     - _Keyboard ↔ app_ (`apps/mobile/plugins/sv-native/ios/Sources/SvShared/Bridge.swift`, compiled
       into the plugin and both extensions): App Group files `SimpleVoice/status.json` (line, ready,
-      needsKey, maxSeconds, keyboardStyle, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
+      needsKey, maxSeconds, fullKeyboard, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
       `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`), plus the
       level in shared `UserDefaults`. Each write is followed by a Darwin notification

@@ -97,8 +97,10 @@ export interface Settings {
     appleSpeechOffline: boolean;
     /** iPhone: minutes a recording session stays available in the background. */
     sessionMinutes: number;
-    /** Phones: the full keyboard or the compact bar. */
+    /** Android: the full keyboard or the compact bar. */
     keyboardStyle: KeyboardStyle;
+    /** iPhone: the voice bar has a button that opens the full keyboard. */
+    fullKeyboard: boolean;
     /** Smart Select re-runs a dictation whose result looks unclear on the route's other model. */
     smartRetry: boolean;
     /** Download the Dictionary names model (Parakeet's booster) without a click when Parakeet may
