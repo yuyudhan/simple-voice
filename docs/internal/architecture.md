@@ -1408,8 +1408,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
 - **iPhone.** A keyboard cannot use the microphone, so the app records for it (MB-7). The first
   mic tap queues `startSession` and opens the app (`simplevoice://session`); the app starts a
   session: the audio engine runs in the background (`UIBackgroundModes: audio`) for
-  `sessionMinutes` after the last dictation, shown as a Live Activity with a Stop button. Later
-  taps never leave the keyboard.
+  `sessionMinutes` after the last dictation. Later taps never leave the keyboard.
     - _Targets_ (`gen/apple/project.yml`, regenerated with `xcodegen generate`, never with
       `tauri ios init`): the app, `SimpleVoiceKeyboard` (UIKit keyboard extension,
       `RequestsOpenAccess`) and `SimpleVoiceWidget` (the Live Activity). All three share the App
@@ -1421,7 +1420,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
       `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`), plus the
       level in shared `UserDefaults`. Each write is followed by a Darwin notification
-      (`dev.yuyudhan.simplevoice.request|reply|status|endSession`). A session is live while
+      (`dev.yuyudhan.simplevoice.request|reply|status|stopRecording`). A session is live while
       `endsAt` is ahead and the 5-second heartbeat `aliveAt` is under 15 s old. A `text` reply not
       acknowledged within 2 s goes to the clipboard and the row is marked not pasted (D-15).
     - _Swift ↔ Rust_ (`tauri-plugin-sv-native`): Rust registers the Swift plugin and hands it a
@@ -1433,9 +1432,20 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       files. The phone fetches them by itself while online when Apple Speech may run next: chosen,
       nothing chosen yet, or standing in for Groq offline (`appleSpeechOffline`). The simulator has
       no Apple Speech.
-    - _Live Activity_: "Simple Voice · ready · m:ss left" or "Recording · model · m:ss"; Stop is an
-      `EndSessionIntent` (`LiveActivityIntent`, compiled into the app and the widget) that posts
-      `endSession`.
+    - _End of a session_ (`SvShared/SessionRules.swift`): its time is up or the phone is locked, and
+      nothing is being recorded or on its way to the keyboard. A lock is
+      `protectedDataWillBecomeUnavailable`, which iOS sends about 10 seconds after locking and only
+      with a passcode set. The app ends a recording 5 seconds past `maxSeconds` itself, in case the
+      keyboard is gone. When iOS stops the audio engine (another microphone), the app starts it again
+      or ends the session; otherwise it would be suspended with the session open.
+    - _Live Activity_ (`SvShared/RecordingCard.swift`): "Recording" with the time spoken and a round
+      stop button, only while something records. iOS requires none: that rule is for
+      `AudioRecordingIntent`, which the app does not use. iOS lets an app put one up only while it is
+      open, so a recording started from the keyboard in another app may show only iOS's own
+      microphone indicator. At the app's start, and whenever nothing records, every activity of the
+      app is ended, also those of an earlier run. An activity not updated for 30 seconds is stale and
+      says "Recording ended". Stop is a `StopRecordingIntent` (`LiveActivityIntent`, compiled into
+      the app and the widget) that posts `stopRecording`; the recording is transcribed as usual.
     - _Signing_: a free Personal Team cannot provision the App Group, so the shared values fall
       back to a shared keychain access group (`$(AppIdentifierPrefix)dev.yuyudhan.simplevoice.shared`,
       named in each target's `SVKeychainGroup` Info.plist key; `SvShared/SharedStore.swift`).

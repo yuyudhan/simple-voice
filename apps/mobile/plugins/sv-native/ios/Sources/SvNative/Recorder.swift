@@ -25,7 +25,10 @@ final class Recorder {
     private var writer: WavWriter?
     private var converter: AVAudioConverter?
     private var peak: Float = 0
-    private(set) var running = false
+    private var started = false
+
+    /// False too when iOS stopped the engine by itself.
+    var running: Bool { started && engine.isRunning }
 
     /// The loudest sample since the last read, 0 to 1.
     var level: Float {
@@ -45,10 +48,28 @@ final class Recorder {
     /// Starts the audio session and the engine. Must run while the app is in the foreground.
     func start() throws {
         guard !running else { return }
+        dropEngine()
         let audio = AVAudioSession.sharedInstance()
         // Mixing keeps music playing; the app holds the microphone, not the speaker.
         try audio.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
         try audio.setActive(true)
+        try startEngine()
+    }
+
+    /// Goes on with the microphone in use now, after iOS stopped the engine; a recording continues.
+    func restart() throws {
+        dropEngine()
+        try startEngine()
+    }
+
+    private func dropEngine() {
+        guard started else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        started = false
+    }
+
+    private func startEngine() throws {
         // A new engine reads the microphone in use now. One kept from an earlier session can hold the
         // format of a headset since unplugged, and installTap raises on the mismatch.
         engine = AVAudioEngine()
@@ -71,16 +92,14 @@ final class Recorder {
             input.removeTap(onBus: 0)
             throw error
         }
-        running = true
+        started = true
     }
 
     /// Stops the engine and gives the microphone back.
     func stop() {
         _ = finish()
-        guard running else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        running = false
+        guard started else { return }
+        dropEngine()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

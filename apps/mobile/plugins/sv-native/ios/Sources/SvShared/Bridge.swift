@@ -16,7 +16,7 @@ public enum Bridge {
         public static let request = "dev.yuyudhan.simplevoice.request"
         public static let reply = "dev.yuyudhan.simplevoice.reply"
         public static let status = "dev.yuyudhan.simplevoice.status"
-        public static let endSession = "dev.yuyudhan.simplevoice.endSession"
+        public static let stopRecording = "dev.yuyudhan.simplevoice.stopRecording"
     }
 
     /// A session whose heartbeat is older than this is gone (the app was closed or killed).

@@ -47,8 +47,8 @@ targets:
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
-      # The Live Activity's Stop button runs in the app's process, so the app compiles it too.
-      - path: SimpleVoiceWidget/EndSessionIntent.swift
+      # The recording card's stop button runs in the app's process, so the app compiles it too.
+      - path: SimpleVoiceWidget/StopRecordingIntent.swift
     info:
       path: simple-voice-mobile_iOS/Info.plist
       properties:
@@ -143,7 +143,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: SimpleVoiceKeyboard/SimpleVoiceKeyboard.entitlements
         APPLICATION_EXTENSION_API_ONLY: true
         GENERATE_INFOPLIST_FILE: false
-  # The session's Live Activity (MB-7).
+  # The recording's Live Activity (MB-7).
   SimpleVoiceWidget:
     type: app-extension
     platform: iOS

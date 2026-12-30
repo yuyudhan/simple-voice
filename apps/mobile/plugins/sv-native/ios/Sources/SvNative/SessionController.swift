@@ -15,7 +15,8 @@ final class SessionController {
     let core: RustCore
     private let files = try? SharedFiles.open().get()
     private let recorder = Recorder()
-    private let activity = LiveActivity()
+    private let screen: ActivityScreen
+    private let card: RecordingCard
     private let network = NWPathMonitor()
 
     private(set) var online = true
@@ -27,6 +28,9 @@ final class SessionController {
     private var sessionWanted = false
     private var recordingRequest: String?
     private var recordingSince: Date?
+    /// Since when a finished recording waits for its text.
+    private var deliveringSince: Date?
+    private var locked = false
     private var heartbeat: Timer?
     private var meter: Timer?
     /// Text replies waiting for the keyboard's `ack`, by history id.
@@ -35,23 +39,43 @@ final class SessionController {
     private static let heartbeatSeconds: TimeInterval = 5
     private static let ackSeconds: TimeInterval = 2
     private static let meterSeconds: TimeInterval = 0.08
+    private static let defaultMaxSeconds = 300
 
     init(core: RustCore) {
+        let screen = ActivityScreen()
         self.core = core
+        self.screen = screen
+        card = RecordingCard(screen: screen)
     }
 
     func start() {
         DarwinNote.observe(Bridge.Note.request) { [weak self] in self?.handleRequests() }
-        DarwinNote.observe(Bridge.Note.endSession) { [weak self] in self?.endSession() }
+        DarwinNote.observe(Bridge.Note.stopRecording) { [weak self] in
+            guard let self, let request = self.recordingRequest else { return }
+            self.finishRecording(for: request)
+        }
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
+            self.locked = false
+            // A session whose time ran out while the app was suspended ends before anything uses it.
+            self.settle()
             self.handleRequests()
             if self.sessionWanted { self.startSession() }
         }
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             if raw == AVAudioSession.InterruptionType.began.rawValue { self?.endSession() }
+        }
+        observeLock(center)
+        observeMicrophone(center)
+        // iOS keeps the card of an app the user closes, so it goes before the app does.
+        center.addObserver(
+            forName: UIApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.endSession()
+            self.screen.waitForRemovals()
         }
         network.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
@@ -64,7 +88,41 @@ final class SessionController {
         }
         network.start(queue: DispatchQueue(label: "dev.yuyudhan.simplevoice.network"))
         refreshStatus()
+        // Also takes down a card an earlier run left behind.
+        publish()
         handleRequests()
+    }
+
+    /// iOS says when a locked phone's files close, about 10 seconds after it locks. It says nothing on
+    /// a phone without a passcode, where the session runs until its time is up.
+    private func observeLock(_ center: NotificationCenter) {
+        let closing = UIApplication.protectedDataWillBecomeUnavailableNotification
+        center.addObserver(forName: closing, object: nil, queue: .main) { [weak self] _ in
+            self?.locked = true
+            self?.settle()
+        }
+        let open = UIApplication.protectedDataDidBecomeAvailableNotification
+        center.addObserver(forName: open, object: nil, queue: .main) { [weak self] _ in
+            self?.locked = false
+        }
+    }
+
+    /// iOS stops the engine when another microphone takes over or its audio service restarts. Left
+    /// alone, the app would be suspended with the session still open.
+    private func observeMicrophone(_ center: NotificationCenter) {
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) {
+            [weak self] _ in
+            guard let self, self.endsAt != nil, !self.recorder.running else { return }
+            do {
+                try self.recorder.restart()
+            } catch {
+                self.endSession()
+            }
+        }
+        let reset = AVAudioSession.mediaServicesWereResetNotification
+        center.addObserver(forName: reset, object: nil, queue: .main) { [weak self] _ in
+            self?.endSession()
+        }
     }
 
     /// Asks Rust for the status line, then rewrites the status file.
@@ -94,8 +152,11 @@ final class SessionController {
 
     private func startSession() {
         if endsAt != nil {
-            extendSession()
-            return
+            if recorder.running {
+                extendSession()
+                return
+            }
+            endSession()
         }
         // The engine may only start in the foreground. The keyboard posts its request just before
         // opening the app, so it usually arrives while the app is still in the background.
@@ -126,7 +187,7 @@ final class SessionController {
         extendSession()
         heartbeat?.invalidate()
         heartbeat = Timer.scheduledTimer(withTimeInterval: Self.heartbeatSeconds, repeats: true) { [weak self] _ in
-            self?.tick()
+            self?.settle()
         }
     }
 
@@ -155,22 +216,30 @@ final class SessionController {
     }
 
     private func stopRecording(_ request: KeyboardRequest) {
+        finishRecording(for: request.id)
+    }
+
+    /// Turns the recording into text for `requestId`.
+    private func finishRecording(for requestId: String) {
         guard let recording = endRecording() else {
-            reply(request.id, .error, message: "Nothing was recording")
+            reply(requestId, .error, message: "Nothing was recording")
             return
         }
+        deliveringSince = Date()
         let ask = NativeAsk.dictate(wavPath: recording.url.path, durationMs: recording.durationMs)
-        core.ask(ask, as: Dictation.self) { [weak self] answer in self?.deliver(answer, to: request.id) }
+        core.ask(ask, as: Dictation.self) { [weak self] answer in self?.deliver(answer, to: requestId) }
     }
 
     private func cancelRecording() {
         guard recordingRequest != nil else { return }
         recorder.discard()
         _ = endRecording()
+        settle()
     }
 
     private func retry(_ request: KeyboardRequest) {
         guard let id = request.historyId else { return }
+        deliveringSince = Date()
         core.ask(.retry(historyId: id), as: Dictation.self) { [weak self] answer in
             self?.deliver(answer, to: request.id)
         }
@@ -191,6 +260,8 @@ final class SessionController {
     }
 
     private func deliver(_ answer: Dictation?, to requestId: String) {
+        deliveringSince = nil
+        defer { settle() }
         guard let answer else {
             reply(requestId, .error, message: "Simple Voice could not read the result")
             return
@@ -217,6 +288,7 @@ final class SessionController {
             if historyId > 0 {
                 self.core.ask(.notInserted(historyId: historyId), as: Bool.self) { _ in }
             }
+            self.settle()
         }
     }
 
@@ -232,12 +304,22 @@ final class SessionController {
         publish()
     }
 
-    private func tick() {
+    /// Ends the session, or a recording nobody stopped, when SessionRules says so.
+    private func settle() {
         guard let endsAt else { return }
-        if Date() >= endsAt, recordingRequest == nil {
-            endSession()
-        } else {
-            publish()
+        // A text the keyboard has not taken yet still has to reach the clipboard.
+        let waiting = deliveringSince ?? (unacknowledged.isEmpty ? nil : Date())
+        let moment = SessionMoment(
+            endsAt: endsAt,
+            recordingSince: recordingSince,
+            deliveringSince: waiting,
+            maxSeconds: status?.maxSeconds ?? Self.defaultMaxSeconds,
+            locked: locked
+        )
+        switch moment.step() {
+        case .keep: publish()
+        case .finishRecording: if let recordingRequest { finishRecording(for: recordingRequest) }
+        case .end: endSession()
         }
     }
 
@@ -251,11 +333,11 @@ final class SessionController {
         heartbeat?.invalidate()
         heartbeat = nil
         endsAt = nil
-        activity.end()
+        deliveringSince = nil
         publish()
     }
 
-    /// Writes the status file and updates the Live Activity.
+    /// Writes the status file and shows the card while something records.
     private func publish() {
         let now = Date()
         let line = notice ?? status?.line ?? "Starting Simple Voice…"
@@ -264,17 +346,14 @@ final class SessionController {
             line: line,
             ready: notice == nil && (status?.ready ?? false),
             needsKey: status?.needsKey ?? false,
-            maxSeconds: status?.maxSeconds ?? 300,
+            maxSeconds: status?.maxSeconds ?? Self.defaultMaxSeconds,
             session: endsAt.map { SharedStatus.Session(endsAt: ms($0), aliveAt: ms(now)) },
             recording: recordingSince.map { SharedStatus.Recording(startedAt: ms($0)) },
             updatedAt: ms(now),
             fullKeyboard: status?.fullKeyboard
         )
         files?.writeStatus(shared)
-        if let endsAt {
-            let model = line.components(separatedBy: " · ").first ?? line
-            activity.show(endsAt: endsAt, recordingSince: recordingSince, model: model)
-        }
+        card.show(recordingSince: recordingSince, now: now)
     }
 
     private static var audioDirectory: URL {

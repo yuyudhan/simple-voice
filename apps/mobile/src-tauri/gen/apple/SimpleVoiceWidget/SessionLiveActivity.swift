@@ -1,6 +1,7 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceWidget/SessionLiveActivity.swift
-// The session's Live Activity (MB-7): on the Lock Screen and in the Dynamic Island it says
-// the microphone is held for Simple Voice, how long is left, and offers Stop.
+// The recording's Live Activity (MB-7): on the Lock Screen and in the Dynamic Island it says that
+// Simple Voice records, for how long, and offers to stop. A card the app no longer updates says
+// only that the recording has ended.
 
 import ActivityKit
 import SwiftUI
@@ -16,120 +17,134 @@ struct SimpleVoiceWidgets: WidgetBundle {
 struct SessionLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SessionActivityAttributes.self) { context in
-            LockScreenView(state: context.state)
-                .activityBackgroundTint(Signal.background)
-                .activitySystemActionForegroundColor(Signal.text)
+            LockScreenCard(face: context.face)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: context.state.recordingSince == nil ? "mic.fill" : "waveform")
-                        .foregroundStyle(Signal.accent)
-                        .font(.title2)
+                    MicMark(face: context.face).font(.title3)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    StateText(state: context.state)
+                    CardText(face: context.face)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    StopButton(iconOnly: true)
+                    if case .recording = context.face { StopButton() }
                 }
             } compactLeading: {
-                Image(systemName: context.state.recordingSince == nil ? "mic.fill" : "waveform")
-                    .foregroundStyle(Signal.accent)
+                MicMark(face: context.face)
             } compactTrailing: {
-                Clock(state: context.state)
-                    .frame(maxWidth: 44)
-                    .monospacedDigit()
+                if case let .recording(since) = context.face {
+                    Clock(since: since).font(.caption).frame(maxWidth: 40)
+                }
             } minimal: {
-                Image(systemName: "mic.fill")
-                    .foregroundStyle(Signal.accent)
+                MicMark(face: context.face)
             }
         }
     }
 }
 
-private struct LockScreenView: View {
-    let state: SessionActivityAttributes.ContentState
+extension ActivityViewContext where Attributes == SessionActivityAttributes {
+    fileprivate var face: CardFace { CardFace.of(recordingSince: state.recordingSince, isStale: isStale) }
+}
+
+private struct LockScreenCard: View {
+    @Environment(\.colorScheme) private var scheme
+    let face: CardFace
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: state.recordingSince == nil ? "mic.fill" : "waveform")
-                .font(.title2)
-                .foregroundStyle(Signal.accent)
-                .frame(width: 36, height: 36)
-            StateText(state: state)
+            MicMark(face: face).font(.title3)
+            CardText(face: face)
             Spacer(minLength: 8)
-            StopButton(iconOnly: false)
+            if case .recording = face { StopButton() }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .activityBackgroundTint(Signal.of(scheme).panel)
+        .activitySystemActionForegroundColor(Signal.of(scheme).text)
     }
 }
 
-/// "Simple Voice · ready" with the time left, or "Recording" with the time spoken.
-private struct StateText: View {
-    let state: SessionActivityAttributes.ContentState
+private struct MicMark: View {
+    @Environment(\.colorScheme) private var scheme
+    let face: CardFace
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(state.recordingSince == nil ? "Simple Voice · ready" : "Recording · \(state.model)")
-                .font(.headline)
-                .foregroundStyle(Signal.text)
-            // A timer Text fills its width, so "left" is joined to it rather than laid beside it.
-            (Clock.text(state) + Text(state.recordingSince == nil ? " left" : ""))
-                .monospacedDigit()
-                .font(.subheadline)
-                .foregroundStyle(Signal.muted)
+        if face == .over {
+            Image(systemName: "mic.slash").foregroundStyle(Signal.of(scheme).muted)
+        } else {
+            Image(systemName: "mic.fill").foregroundStyle(Signal.of(scheme).accent)
         }
     }
 }
 
-/// Counts down to the session's end, or up from the start of a recording.
-private struct Clock: View {
-    let state: SessionActivityAttributes.ContentState
+/// "Recording" over the time spoken, or that it has ended.
+private struct CardText: View {
+    @Environment(\.colorScheme) private var scheme
+    let face: CardFace
 
     var body: some View {
-        Self.text(state)
-    }
-
-    static func text(_ state: SessionActivityAttributes.ContentState) -> Text {
-        if let since = state.recordingSince {
-            let start = Date(timeIntervalSince1970: since / 1000)
-            return Text(timerInterval: start ... start.addingTimeInterval(3600), countsDown: false)
-        }
-        let ends = Date(timeIntervalSince1970: state.endsAt / 1000)
-        // Read once: a range whose end is before its start stops the widget.
-        let now = Date()
-        return Text(timerInterval: now ... max(ends, now), countsDown: true)
-    }
-}
-
-/// Ends the session. The Dynamic Island's side region is narrow, so there it is a round icon.
-private struct StopButton: View {
-    let iconOnly: Bool
-
-    var body: some View {
-        Button(intent: EndSessionIntent()) {
-            if iconOnly {
-                Image(systemName: "stop.fill")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 30, height: 30)
-            } else {
-                Label("Stop", systemImage: "stop.fill")
-                    .font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 0) {
+            switch face {
+            case let .recording(since):
+                Text("Recording").font(.subheadline.weight(.semibold)).foregroundStyle(Signal.of(scheme).text)
+                Clock(since: since).font(.footnote).foregroundStyle(Signal.of(scheme).muted)
+            case .over:
+                Text("Recording ended").font(.subheadline).foregroundStyle(Signal.of(scheme).muted)
             }
         }
-        .foregroundStyle(Signal.onAccent)
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(iconOnly ? .circle : .capsule)
-        .tint(Signal.accent)
-        .accessibilityLabel("End dictation session")
     }
 }
 
-/// Signal tokens (src/styles/tokens.css), dark variants: the Lock Screen backdrop is dark.
-private enum Signal {
-    static let background = Color(red: 0x11 / 255, green: 0x11 / 255, blue: 0x13 / 255)
-    static let text = Color(red: 0xED / 255, green: 0xED / 255, blue: 0xF0 / 255)
-    static let muted = Color(red: 0xA2 / 255, green: 0xA2 / 255, blue: 0xAB / 255)
-    static let accent = Color(red: 0xFF / 255, green: 0x6A / 255, blue: 0x2E / 255)
-    static let onAccent = Color(red: 0x1A / 255, green: 0x0B / 255, blue: 0x04 / 255)
+/// Counts up from the start of the recording.
+private struct Clock: View {
+    let since: Date
+
+    var body: some View {
+        Text(timerInterval: since ... since.addingTimeInterval(3600), countsDown: false).monospacedDigit()
+    }
+}
+
+private struct StopButton: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(intent: StopRecordingIntent()) {
+            Image(systemName: "stop.fill")
+                .font(.footnote)
+                .foregroundStyle(Signal.of(scheme).text)
+                .frame(width: 36, height: 36)
+                .background(Signal.of(scheme).control, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stop recording")
+    }
+}
+
+/// Signal tokens (src/styles/tokens.css). The Dynamic Island is always dark.
+private struct Signal {
+    /// `--panel`
+    let panel: Color
+    /// Light `--surface-hover`, dark `--border-strong`, like the keyboard's function keys.
+    let control: Color
+    let text: Color
+    let muted: Color
+    let accent: Color
+
+    static func of(_ scheme: ColorScheme) -> Signal { scheme == .dark ? dark : light }
+
+    private static let light = Signal(
+        panel: rgb(0xFFFFFF), control: rgb(0xEBEBED), text: rgb(0x151518), muted: rgb(0x62626B), accent: rgb(0xF0521A)
+    )
+
+    private static let dark = Signal(
+        panel: rgb(0x1A1A1D), control: rgb(0x3A3A41), text: rgb(0xEDEDF0), muted: rgb(0xA2A2AB), accent: rgb(0xFF6A2E)
+    )
+
+    private static func rgb(_ hex: UInt32) -> Color {
+        Color(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        )
+    }
 }

@@ -111,8 +111,8 @@ On iPhone, add the keyboard under Settings → General → Keyboard → Keyboard
 Simple Voice, then turn on Allow Full Access (the App Group needs it). The first mic tap opens
 the app, which asks for the microphone and starts a session; go back with the "◀" link at the
 top left. The simulator records from the Mac's microphone, so `say "…"` near the Mac works as
-test speech. The Live Activity's Stop button can also be triggered with
-`xcrun simctl spawn booted notifyutil -p dev.yuyudhan.simplevoice.endSession`.
+test speech. The recording card's stop button can also be triggered with
+`xcrun simctl spawn booted notifyutil -p dev.yuyudhan.simplevoice.stopRecording`.
 
 `.github/workflows/ios-simulator.yml` runs on every push to a `*/mobile` branch: it opens the
 release build in an iPhone simulator and walks through setup and the mic in the real keyboard
