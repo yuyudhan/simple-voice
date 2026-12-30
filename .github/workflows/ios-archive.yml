@@ -6,7 +6,7 @@ name: iOS archive
 
 on:
     push:
-        branches: [ankur/mobile]
+        branches: ["*/mobile"]
         paths:
             - .github/workflows/ios-archive.yml
             - apps/mobile/**
@@ -29,7 +29,7 @@ env:
 jobs:
     archive:
         name: unsigned archive
-        runs-on: macos-26
+        runs-on: macos-15
         timeout-minutes: 90
         steps:
             - name: Checkout
