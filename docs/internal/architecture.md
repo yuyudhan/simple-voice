@@ -1006,8 +1006,9 @@ Model ids (the only ones the helper knows):
 
 `download_model`, `delete_model` and `preload` accept every id except `apple-intelligence`
 (`delete_model` unloads first). `language` (optional everywhere) is a language code such as
-`en` or `hi`, or a full locale such as `en-GB`; only `apple-speech` and `tinyasr` use it (its assets are per
-locale; default `en-US`). Downloaded files live in `<models-dir>/<model-id>/`, downloaded into
+`en` or `hi`, or a full locale such as `en-GB`; `apple-speech` (its assets are per
+locale; default `en-US`), `parakeet-tdt-v3` (keeps it to that script) and `tinyasr` (skips its own
+language detection) use it. Downloaded files live in `<models-dir>/<model-id>/`, downloaded into
 `<model-id>.partial/` and renamed into place when complete. `languages` (allowed ISO 639-1
 codes: the registry bases of the selected tags, so `hi-Latn` arrives as `hi`) and `prompt` (the
 vocabulary prompt) only reach `whisper-*` models: they pick the most likely allowed language and

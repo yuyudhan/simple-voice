@@ -14,7 +14,8 @@ public enum Gzip {
     /// The only header flag supported: a zero-terminated file name follows the header.
     private static let nameFlag: UInt8 = 8
 
-    /// The unpacked bytes of a gzip file, with or without a stored file name.
+    /// The unpacked bytes of a gzip file, with or without a stored file name. The stored CRC-32 is
+    /// not compared: callers check the whole file's SHA-256 first.
     public static func unpack(_ file: Data) throws -> Data {
         let bytes = [UInt8](file.prefix(headerBytes))
         guard file.count > headerBytes + trailerBytes, bytes[0] == 0x1f, bytes[1] == 0x8b, bytes[2] == 8 else {

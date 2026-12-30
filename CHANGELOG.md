@@ -27,6 +27,7 @@ Release notes for each version are also on the
   language it heard as one you don't speak; Groq now does that in the first of your languages
   that is not English (Hindi, for most people). Nothing to do after updating: your languages stay
   as they are.
+- The saved Groq key shows its last four characters in Settings, so you can tell which key it is.
 
 ## v0.5.2 - 2026-12-09
 

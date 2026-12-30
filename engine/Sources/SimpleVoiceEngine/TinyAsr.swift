@@ -178,6 +178,7 @@ private final class TinyAsrRuntime: @unchecked Sendable {
                 let chunk = audio[start..<min(start + Self.chunkSamples, audio.count)]
                 tinyasr_file_push(recording, UnsafeBufferPointer(rebasing: chunk).baseAddress, chunk.count)
                 try drain()
+                try Task.checkCancellation()
             }
         }
         tinyasr_file_finish(recording)
@@ -201,8 +202,13 @@ private final class TinyAsrRuntime: @unchecked Sendable {
     }
 
     private static func read(_ file: String, in directory: URL) throws -> Data {
+        let url = directory.appendingPathComponent(file)
         do {
-            return try Gzip.unpack(Data(contentsOf: directory.appendingPathComponent(file)))
+            // Again after the download: with a damaged model TinyASR loads and hears nothing.
+            guard try ModelArchive.sha256Hex(of: url) == TinyAsrPack.checksums[file] else {
+                throw EngineError("the file is damaged")
+            }
+            return try Gzip.unpack(Data(contentsOf: url))
         } catch {
             throw damaged(file, describe(error))
         }
