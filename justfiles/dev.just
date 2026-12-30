@@ -30,18 +30,20 @@ build: deps-present
 engine MODE='debug':
     bash engine/build.sh {{MODE}}
 
-# Build the debug engine helper only when it (or, on macOS, the llama.framework it links, which
-# the app bundle embeds) is missing, so cargo-based gates can compile.
+# Build the debug engine helper only when it (or, on macOS, the llama.framework the app bundle
+# embeds or the TinyASR library the helper links) is missing, so the gates can compile.
 [private]
 engine-present:
     #!/usr/bin/env bash
     set -euo pipefail
-    framework_missing=false
-    if [ "$(uname -s)" = "Darwin" ] && [ ! -d "src-tauri/binaries/llama.framework" ]; then
-        framework_missing=true
+    library_missing=false
+    if [ "$(uname -s)" = "Darwin" ]; then
+        if [ ! -d "src-tauri/binaries/llama.framework" ] || [ ! -f "src-tauri/binaries/libsv_tinyasr.a" ]; then
+            library_missing=true
+        fi
     fi
-    if [ ! -x "{{engine_bin}}" ] || $framework_missing; then
-        echo "engine helper or llama.framework missing in src-tauri/binaries - building (debug)"
+    if [ ! -x "{{engine_bin}}" ] || $library_missing; then
+        echo "engine helper or a library it links missing in src-tauri/binaries - building (debug)"
         bash engine/build.sh debug
     fi
 

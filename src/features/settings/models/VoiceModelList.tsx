@@ -4,7 +4,7 @@
 // info button. Selecting a row makes it the active model. Every model runs on this Mac; only the
 // one-time download uses the network.
 import { useId, useState } from "react";
-import { Apple, AudioWaveform, Brain, Cloud, Info, Languages, Users } from "lucide-react";
+import { Apple, AudioWaveform, Brain, Cloud, Info, Languages, Send, Users } from "lucide-react";
 import type { ModelInfo, ModelProvider } from "../../../lib/api";
 import { isPhone } from "../../../lib/platform";
 import { useSettings } from "../../../app/SettingsContext";
@@ -25,6 +25,12 @@ export function ProviderMark({ provider }: { provider: ModelProvider }) {
             return (
                 <span className="sv-provider sv-provider--nvidia" aria-label="NVIDIA Canary">
                     N
+                </span>
+            );
+        case "telegram":
+            return (
+                <span className="sv-provider sv-provider--telegram" aria-label="Telegram TinyASR">
+                    <Send size={14} strokeWidth={1.8} />
                 </span>
             );
         case "apple":

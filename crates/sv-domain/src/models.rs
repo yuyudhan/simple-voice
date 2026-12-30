@@ -21,6 +21,8 @@ pub const WHISPER_HINGLISH: &str = "whisper-hinglish";
 /// Indic (Hinglish): Bodhan AI / AI4Bharat's Indic-Transcribe-Flex, writing Hindi and
 /// Hindi-English speech in Roman letters (the model itself, no transliteration step).
 pub const INDIC_HINGLISH: &str = "indic-hinglish";
+/// TinyASR (Telegram): tiny on-device models that run on the CPU.
+pub const TINY_ASR: &str = "tinyasr";
 pub const APPLE_INTELLIGENCE: &str = "apple-intelligence";
 /// The downloadable local language model (formatting, edit mode, learning, meetings).
 pub const LOCAL_LLM: &str = "qwen3-4b-instruct";
@@ -77,6 +79,7 @@ pub const LOCAL_TRANSCRIPTION_MODELS: &[&str] = &[
     WHISPER_TURBO,
     WHISPER_HINGLISH,
     INDIC_HINGLISH,
+    TINY_ASR,
 ];
 
 /// Voice models the phone app offers to run on the phone, in the order it lists them.
@@ -86,6 +89,17 @@ pub const PHONE_VOICE_MODELS: &[&str] = &[APPLE_SPEECH];
 /// the dictionary booster (`PARAKEET_VOCABULARY`) is downloaded.
 pub fn boosts_dictionary(model: &str) -> bool {
     matches!(model, PARAKEET_TDT_V3 | PARAKEET_TDT_V2 | FLUID_SPEECH_PICO)
+}
+
+/// Models that take the Dictionary's names with a recording: Parakeet TDT through its booster,
+/// TinyASR in its own decoder.
+pub fn takes_dictionary(model: &str) -> bool {
+    boosts_dictionary(model) || model == TINY_ASR
+}
+
+/// Models that pick the spoken language themselves among the dictation languages.
+pub fn detects_language(model: &str) -> bool {
+    matches!(model, WHISPER_TURBO | WHISPER_HINGLISH | TINY_ASR)
 }
 
 /// Model ids with files the helper downloads and deletes on request.
@@ -98,6 +112,7 @@ pub const DOWNLOADABLE_MODELS: &[&str] = &[
     WHISPER_TURBO,
     WHISPER_HINGLISH,
     INDIC_HINGLISH,
+    TINY_ASR,
     LOCAL_LLM,
     DIARIZER,
     TRANSLATOR,
@@ -113,6 +128,7 @@ pub fn model_name(id: &str) -> Option<&'static str> {
         WHISPER_TURBO => Some("Whisper Turbo"),
         WHISPER_HINGLISH => Some("Hinglish Whisper"),
         INDIC_HINGLISH => Some("Indic (Hinglish)"),
+        TINY_ASR => Some("TinyASR"),
         PARAKEET_TDT_V3 => Some("Parakeet TDT v3"),
         PARAKEET_TDT_V2 => Some("Parakeet TDT v2"),
         PARAKEET_FLASH => Some("Flash Dictation (Beta)"),
@@ -160,6 +176,8 @@ pub enum ModelProvider {
     Parakeet,
     /// NVIDIA Canary attention encoder-decoder models (Indic-Transcribe-Flex).
     Canary,
+    /// Telegram's TinyASR.
+    Telegram,
     Apple,
     Whisper,
     /// Groq's servers; only the phone app lists it beside the on-device models.
@@ -240,6 +258,16 @@ mod tests {
         assert!(DOWNLOADABLE_MODELS.contains(&INDIC_HINGLISH));
         assert_eq!(model_name(INDIC_HINGLISH), Some("Indic (Hinglish)"));
         assert!(!boosts_dictionary(INDIC_HINGLISH));
+    }
+
+    #[test]
+    fn tinyasr_hears_the_dictionary_without_parakeets_booster() {
+        assert!(LOCAL_TRANSCRIPTION_MODELS.contains(&TINY_ASR));
+        assert!(DOWNLOADABLE_MODELS.contains(&TINY_ASR));
+        assert!(takes_dictionary(TINY_ASR) && !boosts_dictionary(TINY_ASR));
+        assert!(takes_dictionary(PARAKEET_TDT_V3));
+        assert!(!takes_dictionary(WHISPER_TURBO));
+        assert!(detects_language(TINY_ASR) && !detects_language(PARAKEET_TDT_V3));
     }
 
     #[test]

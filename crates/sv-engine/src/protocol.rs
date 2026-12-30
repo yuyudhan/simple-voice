@@ -92,12 +92,13 @@ pub struct TimedSegment {
 pub struct TranscribeOptions<'a> {
     /// Pins recognition to this ISO 639-1 language.
     pub language: Option<&'a str>,
-    /// Allowed ISO 639-1 languages; Whisper models detect among these. Empty = any.
+    /// Allowed ISO 639-1 languages; Whisper models and TinyASR detect among these. Empty = any.
     pub languages: &'a [String],
     /// Whisper conditioning prompt (`sv_text::whisper_prompt`); empty = none.
     pub prompt: &'a str,
-    /// Personal dictionary names Parakeet TDT rescores its transcript against, once the
-    /// `parakeet-vocabulary` model is downloaded (`Vocabulary::boost_terms`); empty = none.
+    /// Personal dictionary names (`Vocabulary::boost_terms`); empty = none. TinyASR's decoder
+    /// leans towards them; Parakeet TDT rescores its transcript against them once the
+    /// `parakeet-vocabulary` model is downloaded.
     pub vocabulary: &'a [String],
     /// Return timed `segments` (meetings); also allows hours of audio instead of a dictation.
     pub timestamps: bool,

@@ -25,6 +25,8 @@ members = [
     "apps/mobile/src-tauri",
     "apps/mobile/plugins/sv-native",
 ]
+# The Apple engine's static library, with a lock file and a large git dependency of its own.
+exclude = ["engine/tinyasr"]
 
 [workspace.package]
 version = "0.5.3"

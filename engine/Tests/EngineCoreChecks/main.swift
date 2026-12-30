@@ -23,6 +23,7 @@ await checkSplitEncoder()
 checkIndicPack()
 checkIndicDecoding()
 checkModelFolder()
+checkTinyAsr()
 await checkHubTransfer()
 
 if failures.isEmpty {

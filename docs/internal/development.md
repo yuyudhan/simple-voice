@@ -278,6 +278,32 @@ fallbacks drop), so its FLEURS WER moves by several points between identical run
 Turbo wrote Devanagari for 81–100% of Hinglish clips even with the Hinglish lead; the
 wrong-script retry hands such results to Hinglish Whisper.
 
+### TinyASR
+
+The December 2026 run that added TinyASR, on an M4 Mac mini with a release build of the helper and
+warm models. WER is against the reference as written; skeleton WER (in brackets) is the fair
+number where a model writes Hindi in Roman letters, as Apple Speech and Indic (Hinglish) do.
+
+| Clips | TinyASR | Parakeet TDT v3 | Whisper Turbo | Apple Speech | Indic (Hinglish) |
+| --- | --- | --- | --- | --- | --- |
+| English, 100 FLEURS | 10.4% | 5.8% | 6.5% | 8.6% | 9.4% |
+| Indian English, 49 Common Voice speakers | 10.2% | 4.1% | 10.8% | 6.6% | 7.7% |
+| Hindi, 100 FLEURS | 12.8% (8.9%) | unusable | 37.1% (26.1%) | (16.5%) | (14.8%) |
+| Hinglish, 80 MUCS lecture clips | 35.1% (31.7%) | unusable | 55.3% (45.7%) | (28.1%) | (34.5%) |
+| Names, 16 `say` clips, no dictionary | 28.8% | 18.5% | 18.5% | 27.4% | 16.4% |
+| Names with the dictionary | 13.0% | 6.8% | 2.7% | 22.6% | 13.0% |
+| English, one 6 minute recording | 15.0% in 2.0 s | 7.4% in 1.3 s | 23.0% in 16.5 s | 13.2% in 4.4 s | 15.0% in 18.9 s |
+| Median time, English clip | 0.05 s | 0.06 s | 0.6 s | 0.15 s | 0.38 s |
+
+English rows give TinyASR and Whisper English alone. With English and Hindi both selected, TinyASR
+took 5 of the 49 Indian English clips and 8 of the 16 name clips for Hindi (names with the
+dictionary: 17.1%).
+
+TinyASR returned nothing for 17 of the 80 MUCS clips, loud speech that starts with the recording.
+Silence in front brought most back but cost Indian English about two points when always added, so
+the helper adds it only after an empty result: Hinglish fell from 44.9% to 35.1%, English did not
+change.
+
 ## Permissions during development
 
 macOS remembers Microphone, Accessibility, Speech Recognition and Screen & System Audio Recording

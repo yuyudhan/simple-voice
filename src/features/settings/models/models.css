@@ -220,6 +220,7 @@
 }
 
 /* Models that run on this Mac with no vendor colour: a neutral hairline mark. */
+.sv-provider--telegram,
 .sv-provider--whisper,
 .sv-provider--llm,
 .sv-provider--diarizer,

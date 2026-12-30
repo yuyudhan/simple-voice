@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use sv_domain::languages::model_languages;
 use sv_domain::models::{
-    boosts_dictionary, GROQ_WHISPER, SMART_SELECT, WHISPER_HINGLISH, WHISPER_TURBO,
+    detects_language, takes_dictionary, GROQ_WHISPER, SMART_SELECT, WHISPER_HINGLISH, WHISPER_TURBO,
 };
 use sv_domain::{
     AppError, AppResult, RetryReason, Settings, TranscriptQuality, TranscriptionProvider,
@@ -414,22 +414,26 @@ pub(super) async fn engine_transcribe(
 ) -> AppResult<EngineTranscript> {
     // Models know only spoken languages: script variants go as their base.
     let languages = model_languages(&settings.languages);
-    // Whisper detects among the allowed languages and is primed with the dictionary; Parakeet
-    // TDT takes the dictionary's names for its audio-backed booster; the others take neither.
+    // Whisper and TinyASR detect among the allowed languages. Whisper is primed with the
+    // dictionary; Parakeet TDT's audio-backed booster and TinyASR's decoder take its names.
     let whisper = model == WHISPER_TURBO || model == WHISPER_HINGLISH;
     let prompt = if whisper {
         sv_text::whisper_prompt(&settings.languages, vocabulary)
     } else {
         String::new()
     };
-    let boost = if boosts_dictionary(model) {
+    let boost = if takes_dictionary(model) {
         vocabulary.boost_terms()
     } else {
         Vec::new()
     };
     let options = TranscribeOptions {
         language: engine_language(settings, model),
-        languages: if whisper { &languages } else { &[] },
+        languages: if detects_language(model) {
+            &languages
+        } else {
+            &[]
+        },
         prompt: &prompt,
         vocabulary: &boost,
         timestamps: false,

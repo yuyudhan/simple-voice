@@ -322,12 +322,12 @@ transcript and meetings are the only users of `Recorder::start_with`.
 // Settings.transcriptionModel. GROQ_WHISPER_MODELS (["whisper-large-v3-turbo",
 // "whisper-large-v3"]), DEFAULT_GROQ_WHISPER_MODEL, DEFAULT_GROQ_CHAT_MODEL ("qwen/qwen3.8-27b"),
 // GROQ_LLM_PREFIX ("groq:"), groq_llm_id(model) / groq_chat_model(id), display_name(id)
-// ("Groq · <model>" for a groq: id). LOCAL_TRANSCRIPTION_MODELS (the six voice models the helper
+// ("Groq · <model>" for a groq: id). LOCAL_TRANSCRIPTION_MODELS (the voice models the helper
 // runs), DOWNLOADABLE_MODELS (those plus LOCAL_LLM and DIARIZER: what download_model /
 // delete_model accept). model_name(id) also names "groq" ("Groq") and the removed "custom"
 // ("Custom endpoint (removed)") for history. ModelKind = Transcription | PostProcessing (any
-// language model) | Diarization; ModelProvider = Parakeet | Apple | Whisper | Groq (listed by the
-// phone app only) | Llm | Diarizer;
+// language model) | Diarization; ModelProvider = Parakeet | Canary | Telegram | Apple |
+// Whisper | Groq (listed by the phone app only) | Llm | Diarizer | Translator;
 // ModelStatus = Ready | NotDownloaded | Downloading | Unsupported. ModelInfo adds license and
 // source (Option<String>, None for models built into macOS) and streaming (bool: the helper
 // accepts it for stream_start).
@@ -953,7 +953,7 @@ Events (unsolicited, no id):
 | `download_model`     | `model`, `language`?                                                                                                                              | `{"status": "ready"}` after progress events                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `delete_model`       | `model`                                                                                                                                           | `{}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `preload`            | `model`                                                                                                                                           | `{}` (loads into memory so the first use is fast; `qwen3-4b-instruct` takes ~2.5 GB and is unloaded after 60 idle minutes)                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `transcribe`         | `model`, `wavPath` (16 kHz mono 16-bit PCM), `language`?, `languages`?, `prompt`?, `vocabulary`?: [s], `timestamps`?                              | `{"text": s, "language"?: s, "quality"?: {"avgLogprob"?, "compressionRatio"?, "noSpeechProb"?, "confidence"?}, "segments"?: [{"startMs", "endMs", "text"}], "dictionaryFixes"?: n}`; `segments` only with `timestamps: true` (Parakeet TDT: sentence-sized from token timings, split at ≥ 0.8 s pauses, ≤ 15 s; Parakeet Flash: token start times; Whisper: decoder segments, Hinglish in 30 s windows; Apple Speech: final-result time ranges). `vocabulary` (dictionary names) is read by Parakeet TDT only, once `parakeet-vocabulary` is downloaded; `dictionaryFixes` is then the names it wrote in from the audio. Cancellable |
+| `transcribe`         | `model`, `wavPath` (16 kHz mono 16-bit PCM), `language`?, `languages`?, `prompt`?, `vocabulary`?: [s], `timestamps`?                              | `{"text": s, "language"?: s, "quality"?: {"avgLogprob"?, "compressionRatio"?, "noSpeechProb"?, "confidence"?}, "segments"?: [{"startMs", "endMs", "text"}], "dictionaryFixes"?: n}`; `segments` only with `timestamps: true` (Parakeet TDT: sentence-sized from token timings, split at ≥ 0.8 s pauses, ≤ 15 s; Parakeet Flash: token start times; Whisper: decoder segments, Hinglish in 30 s windows; Apple Speech: final-result time ranges). `vocabulary` (dictionary names) is read by TinyASR, and by Parakeet TDT once `parakeet-vocabulary` is downloaded; `dictionaryFixes` is then the names it wrote in from the audio. Cancellable |
 | `stream_start`       | `model`, `language`?, `overlay`?: bool                                                                                                            | `{"streamId": n}`; fails for models that do not stream ("<model> does not support live transcription"); ends any running stream; `overlay` shows the hypothesis in the pill while it records                                                                                                                                                                                                                                                                                                                                  |
 | `stream_finish`      | `streamId`                                                                                                                                        | `{"text": s, "language"?: s}` from the model's own flush. Cancellable                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `stream_cancel`      | `streamId`                                                                                                                                        | `{}` (idempotent)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -1000,6 +1000,7 @@ Model ids (the only ones the helper knows):
 | `whisper-large-v3-turbo` | voice                        | no      | argmaxinc/whisperkit-coreml                                                                                                     |
 | `whisper-hinglish`       | voice                        | no      | vbhar/whisperkit-hindi2hinglish-prime-coreml                                                                                    |
 | `indic-hinglish`         | voice, Hindi as Roman Hinglish, macOS 15+ | no | Indic-Transcribe-Flex (Bodhan AI / AI4Bharat, Canary-1B-v2 fine-tune) in FluidAudio's Canary Core ML int4 layout; Indic Open Model License v1.0; public HF repo pinned by revision, built by `scripts/models/indic-flex/publish.sh` |
+| `tinyasr` | voice, one of en, es, it, pt, hi, mr, ur per recording | no | 69,862,280 B (Apache-2.0, its Silero VAD part MIT; TelegramMessenger/TinyASR, pinned revision, every file pinned by SHA-256), run on the CPU by the `tinyasr` Rust library |
 | `apple-speech`           | voice, macOS 26+             | yes     | macOS assets per locale; `SpeechTranscriber` has no server path                                                                 |
 | `apple-intelligence`     | text, macOS 26+              | —       | built into macOS (Foundation Models); never downloads                                                                           |
 | `qwen3-4b-instruct`      | text, any Apple Silicon Mac  | —       | 2,497,281,120 B (Apache-2.0; unsloth/Qwen3-4B-Instruct-2507-GGUF, Q4_K_M, pinned revision), run by llama.cpp (MIT) on Metal     |
@@ -1008,13 +1009,15 @@ Model ids (the only ones the helper knows):
 
 `download_model`, `delete_model` and `preload` accept every id except `apple-intelligence`
 (`delete_model` unloads first). `language` (optional everywhere) is a language code such as
-`en` or `hi`, or a full locale such as `en-GB`; only `apple-speech` uses it (its assets are per
-locale; default `en-US`). Downloaded files live in `<models-dir>/<model-id>/`, downloaded into
+`en` or `hi`, or a full locale such as `en-GB`; `apple-speech` (its assets are per
+locale; default `en-US`), `parakeet-tdt-v3` (keeps it to that script) and `tinyasr` (skips its own
+language detection) use it. Downloaded files live in `<models-dir>/<model-id>/`, downloaded into
 `<model-id>.partial/` and renamed into place when complete. `languages` (allowed ISO 639-1
 codes: the registry bases of the selected tags, so `hi-Latn` arrives as `hi`) and `prompt` (the
 vocabulary prompt) only reach `whisper-*` models: they pick the most likely allowed language and
-condition on the prompt. `quality` is Whisper's token-weighted `avgLogprob` / `noSpeechProb` and
-maximum `compressionRatio`, or Parakeet TDT's `confidence`; absent for Parakeet Flash and Apple
+condition on the prompt. `tinyasr` reads `languages` too: it picks one of them for the whole
+recording and fails when it knows none. `quality` is Whisper's token-weighted `avgLogprob` / `noSpeechProb` and
+maximum `compressionRatio`, or Parakeet TDT's `confidence`; absent for Parakeet Flash, TinyASR and Apple
 Speech.
 
 ### Smart Select (`src-tauri/src/features/models/smart_select.rs`)
@@ -1022,7 +1025,7 @@ Speech.
 Each local transcription model in the catalog declares what it covers (`CatalogEntry.covers`):
 a list of registry tags (Parakeet TDT v2: `en`; Parakeet TDT v3: its 25 languages; Indic
 (Hinglish) and Hinglish Whisper: `en`, `hi-Latn`) or every language in its own script (Whisper Turbo: every registry tag
-that is not a romanised variant). Models without coverage (Parakeet Flash, Apple Speech, the
+that is not a romanised variant). Models without coverage (Parakeet Flash, TinyASR, Apple Speech, the
 language models, the diarizer) are never Smart Select candidates. The dictation languages rank
 every candidate that covers at least one selected tag: most selected tags covered first, ties
 to the higher accuracy, then the smaller download. The plan and the preloaded model are the top

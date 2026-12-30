@@ -111,6 +111,7 @@ Local models are stored under the `--models-dir` the app passes (by default
 | `whisper-large-v3-turbo` | `argmaxinc/whisperkit-coreml` at commit `0f63a780`, folder `openai_whisper-large-v3-v20240930_turbo/`; tokenizer from `openai/whisper-large-v3` at commit `06f233fe` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder`, `TextDecoderContextPrefill` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (1.64 GB) |
 | `whisper-hinglish` | `vbhar/whisperkit-hindi2hinglish-prime-coreml` at commit `ecc2db74` (Apache-2.0 Core ML conversion of `Oriserve/Whisper-Hindi2Hinglish-Prime`), folder `Oriserve_Whisper-Hindi2Hinglish-Prime_fp16/`; tokenizer from `openai/whisper-large-v3` at commit `06f233fe` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (3.1 GB) |
 | `indic-hinglish` | `simple-voice/indic-transcribe-flex-coreml` at revision `9fd3d003` (`flex-ecba9bac9013` plus `DecoderKV`; Indic Open Model License v1.0 Core ML conversion of `bodhan-ai/indic-transcribe-flex` at `ecba9bac`, built by `scripts/models/indic-flex/publish.sh` and `indic_kv.py`) | `Preprocessor`, `EncoderInt4`, `DecoderKV` (`.mlmodelc`), `vocab.json`, `Indic_Open_Model_License.md`, `NOTICE.md` (675 MB) |
+| `tinyasr` | `TelegramMessenger/TinyASR` at commit `0b8ad96c`, folder `models/` (Apache-2.0; Silero VAD MIT) | `en-es-it-pt.tzf.gz`, `hi-mr-ur.tzf.gz`, `silero_vad.onnx.gz`, `tinylid.bin.gz`, each checked against its SHA-256 (70 MB) |
 | `parakeet-vocabulary` | `FluidInference/parakeet-ctc-110m-coreml` at commit `accdafd8` (CC-BY-4.0 Core ML conversion of `nvidia/parakeet-tdt_ctc-110m`) | `MelSpectrogram`, `AudioEncoder` (`.mlmodelc`), `vocab.json`, `tokenizer.json` (103 MB) |
 
 - Every Hugging Face source is pinned to a commit in `ModelCatalog.swift`. `download_model` lists
@@ -138,6 +139,18 @@ Local models are stored under the `--models-dir` the app passes (by default
   `<model-id>.partial/` (kept for a retry when interrupted), must match its pinned SHA-256
   (otherwise the tar is deleted and the download fails), and is unpacked with `/usr/bin/tar`
   dropping its single top folder; then the same marker and rename apply.
+- TinyASR (`TinyAsr.swift`, `EngineCore/TinyAsrPack.swift`) is Telegram's Rust library, linked as
+  the static library `engine/tinyasr` builds (its C headers are in `Sources/CTinyASR`). It is
+  pinned to a commit at which it is Apache-2.0; the crates.io package is still GPL-3.0 and must
+  not be used. Cargo fetches the whole repository, about 2 GB because it holds every model, on the
+  first build. `engine/build.sh` hides every symbol of the library but `tinyasr_*` and `tinylid_*`:
+  FluidAudio's prebuilt NemoTextProcessing carries its own Rust runtime, and Swift's native build
+  system (Xcode 26) fails to link two. A pack hears exactly one language per recording: a pinned
+  `language` is used as is, else the bundled `tinylid` picks among `languages`; when no pack knows any of them the request
+  fails and names the ones that work. `vocabulary` biases its decoder directly. It can return
+  nothing for clear speech that begins with the recording, so an empty result is decoded again
+  behind 0.3 s and then 0.5 s of silence. Both packs loaded take about 270 MB, up to 510 MB while
+  transcribing. Adding a published pack is one `TinyAsrPack.all` entry, its checksum and size.
 - Fluid Speech packs (`FluidSpeechPack.swift`, today Fluid Speech Pico) are Parakeet TDT v3's
   contract with the encoder as one `Encoder.mlmodelc` or pieces `Encoder-1…N` (`hidden_out` →
   `hidden_in`, each also taking `mel_length`; Pico has four). `SplitEncoder`, an `MLModel`

@@ -39,7 +39,8 @@ struct FluidSpeechPack: Sendable {
                 encoderPieces: 4
             )
         case .parakeetTdtV3, .parakeetTdtV2, .parakeetFlash, .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish,
-            .appleSpeech, .appleIntelligence, .qwen3Instruct, .speakerDiarization, .madlad, .parakeetVocabulary:
+            .tinyAsr, .appleSpeech, .appleIntelligence, .qwen3Instruct, .speakerDiarization, .madlad,
+            .parakeetVocabulary:
             nil
         }
     }

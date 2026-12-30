@@ -8,7 +8,7 @@
 use crate::languages::{model_language, Language};
 use crate::models::{
     APPLE_INTELLIGENCE, APPLE_SPEECH, DIARIZER, FLUID_SPEECH_PICO, INDIC_HINGLISH, LOCAL_LLM,
-    PARAKEET_FLASH, PARAKEET_TDT_V2, PARAKEET_TDT_V3, PARAKEET_VOCABULARY, TRANSLATOR,
+    PARAKEET_FLASH, PARAKEET_TDT_V2, PARAKEET_TDT_V3, PARAKEET_VOCABULARY, TINY_ASR, TRANSLATOR,
     WHISPER_HINGLISH, WHISPER_TURBO,
 };
 use crate::{ModelKind, ModelProvider, Settings};
@@ -136,6 +136,19 @@ pub const CATALOG: &[CatalogEntry] = &[
         languages: "Hindi, Hinglish (romanised) and English",
         size_mb: Some(698),
         covers: Some(Coverage::Tags(&["en", "hi-Latn"])),
+    },
+    // Not a Smart Select candidate: it runs only when chosen (docs/internal/development.md has the
+    // measurements the speed and accuracy bars come from).
+    CatalogEntry {
+        id: TINY_ASR,
+        kind: ModelKind::Transcription,
+        provider: ModelProvider::Telegram,
+        subtitle: "Smallest download, runs on the CPU. Hears one language per recording",
+        speed: 95,
+        accuracy: 78,
+        languages: "English, Hindi and Marathi (Devanagari), Urdu, Spanish, Italian, Portuguese",
+        size_mb: Some(70),
+        covers: None,
     },
     CatalogEntry {
         id: APPLE_SPEECH,

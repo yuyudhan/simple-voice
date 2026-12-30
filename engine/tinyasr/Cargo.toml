@@ -1,0 +1,31 @@
+# FilePath: engine/tinyasr/Cargo.toml
+# TinyASR (https://github.com/dkaraush/tinyasr) as the static library the Swift helper links.
+# A workspace of its own: its repository also holds gigabytes of models, which only an engine
+# build should have to fetch. Pinned by commit, Apache-2.0 there; the crates.io package is still
+# GPL-3.0 and must not be used.
+
+[package]
+name = "sv-tinyasr"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84", features = [
+    "c-api",
+] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[workspace]

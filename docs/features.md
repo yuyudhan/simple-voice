@@ -34,6 +34,10 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
       offline with nothing leaving your Mac.
     - **Whisper** on-device models: Hinglish Whisper (Hindi and Hinglish, written in Roman script)
       and Whisper Turbo (99 languages).
+    - **TinyASR**, Telegram's tiny model: a 70 MB download that runs on the processor and writes a
+      sentence in about a tenth of a second, in English, Hindi, Marathi, Urdu, Spanish, Italian or
+      Portuguese. It hears one language per recording, so mixed Hindi and English comes out less
+      accurately than plain Hindi, and it writes Hindi in Devanagari.
     - **Apple Speech**, on macOS 26 and later, always on-device (never Apple's servers).
 - **Groq (optional).** Off until you turn it on. Add your own Groq API key in Settings (it is
   checked with Groq, then kept by Simple Voice on your Mac, readable only by you) and pick, each on its own:

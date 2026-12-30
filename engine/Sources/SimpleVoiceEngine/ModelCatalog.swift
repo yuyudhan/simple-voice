@@ -3,6 +3,7 @@
 // loader needs, or the pinned archive a publisher hosts itself, plus the licence, provenance,
 // pinned revision and size shown before download.
 
+import EngineCore
 import Foundation
 
 /// The files of one Hugging Face repository folder that a local model needs.
@@ -15,6 +16,8 @@ struct HubSource: Sendable {
     /// Commit the files are listed and fetched from, so a download is exactly what the catalog
     /// describes and was tested against, never whatever a branch has moved to since.
     let revision: String
+    /// Lowercase hex SHA-256 by path inside the model directory, checked after each transfer.
+    var sha256: [String: String] = [:]
 
     /// Maps a repository path to its path inside the model directory, or nil when not needed.
     func localPath(forRepoPath repoPath: String) -> String? {
@@ -271,6 +274,24 @@ struct HubModel: Sendable {
                         + "ecba9bac9013c0340fe814b336897ee51ed80be9)",
                     revision: Self.indicRevision,
                     downloadBytes: 674_849_088
+                ))
+        case .tinyAsr:
+            HubModel(
+                id: id,
+                sources: [
+                    HubSource(
+                        repo: "TelegramMessenger/TinyASR",
+                        subdirectory: "models",
+                        entries: TinyAsrPack.checksums.keys.sorted(),
+                        revision: "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+                        sha256: TinyAsrPack.checksums
+                    )
+                ],
+                catalog: ModelCatalog(
+                    license: "Apache-2.0 (Silero VAD part: MIT)",
+                    source: "https://huggingface.co/TelegramMessenger/TinyASR",
+                    revision: "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+                    downloadBytes: TinyAsrPack.downloadBytes
                 ))
         case .appleSpeech, .appleIntelligence:
             nil
