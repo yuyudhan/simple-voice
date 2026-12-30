@@ -170,13 +170,14 @@ jobs:
                       xcodebuild test-without-building -project KeyboardUITests.xcodeproj \
                           -scheme KeyboardUITests -destination "id=$DEVICE" \
                           -derivedDataPath "$RUNNER_TEMP/ui-tests" \
-                          -parallel-testing-enabled NO -only-testing:"KeyboardUITests/$1" \
-                          -resultBundlePath "$RESULTS/$1.xcresult"
+                          -parallel-testing-enabled NO -only-testing:"$1" \
+                          -resultBundlePath "$RESULTS/${1##*/}.xcresult"
                   }
                   failed=0
-                  run_tests SetupUITests || failed=1
+                  run_tests SvSharedTests || failed=1
+                      run_tests KeyboardUITests/SetupUITests || failed=1
                   xcrun simctl privacy "$DEVICE" grant microphone dev.yuyudhan.simplevoice.mobile
-                  run_tests MicrophoneUITests || failed=1
+                  run_tests KeyboardUITests/MicrophoneUITests || failed=1
                   exit "$failed"
 
             # A crash of any of the three processes fails the run, whatever the tests saw.

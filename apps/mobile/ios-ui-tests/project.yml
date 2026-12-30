@@ -27,11 +27,23 @@ targets:
         sources: [Tests]
         dependencies:
             - target: KeyboardHost
+    # The unit tests of what the app and the keyboard share, as a framework so they import it.
+    SvShared:
+        type: framework
+        platform: iOS
+        sources: [../plugins/sv-native/ios/Sources/SvShared]
+    SvSharedTests:
+        type: bundle.unit-test
+        platform: iOS
+        sources: [../plugins/sv-native/ios/Tests/SvSharedTests]
+        dependencies:
+            - target: SvShared
 schemes:
     KeyboardUITests:
         build:
             targets:
                 KeyboardHost: all
                 KeyboardUITests: [test]
+                SvSharedTests: [test]
         test:
-            targets: [KeyboardUITests]
+            targets: [KeyboardUITests, SvSharedTests]

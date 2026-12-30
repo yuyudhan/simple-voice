@@ -25,6 +25,8 @@ export interface SetupStep {
     done: boolean;
     /** The phone action that does the step; the Groq key has none, it is typed into a field. */
     action: { label: string; run: () => Promise<unknown>; disabled: boolean } | null;
+    /** Only the opened keyboard can tell that this step is done: show a field to open it in. */
+    needsKeyboardOpen?: boolean;
 }
 
 function microphoneHelp(setup: KeyboardSetup): string {
@@ -69,10 +71,12 @@ export function setupSteps(setup: KeyboardSetup | null, groqKeyPresent: boolean)
             id: "fullAccess",
             icon: ShieldCheck,
             title: "Allow Full Access",
-            description:
-                "The keyboard needs it to send your voice to the app. It turns on in the same Keyboards page.",
+            description: setup.enabled
+                ? "Turn it on in the same Keyboards page. iPhone tells only the keyboard, so then tap the field below and switch to Simple Voice (hold the globe key): this step turns to Done."
+                : "The keyboard needs it to send your voice to the app. It turns on in the same Keyboards page.",
             done: setup.fullAccess,
             action: { ...openSettings, disabled: false },
+            needsKeyboardOpen: setup.enabled && !setup.fullAccess,
         });
     }
     if (setup.selected !== null) {

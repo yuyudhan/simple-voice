@@ -31,7 +31,8 @@ final class SetupUITests: XCTestCase {
         phone.expectStatus("Allow Full Access for Simple Voice")
     }
 
-    func test3_withoutAKeyTheMicSaysSoAndOpensTheApp() {
+    /// iPhone tells only the keyboard about Full Access, so the app's own step has a field to open it in.
+    func test3_fullAccessTurnsToDoneInTheApp() {
         phone.openKeyboardsPage()
         phone.openRow("Simple Voice")
         phone.turnOn("Allow Full Access")
@@ -39,6 +40,16 @@ final class SetupUITests: XCTestCase {
             let allow = alert.buttons["Allow"].firstMatch
             if allow.waitForExistence(timeout: 5) { allow.tap() }
         }
+        phone.app.activate()
+        phone.openTab("Settings")
+        let check = phone.app.textFields["Check Full Access"].firstMatch
+        XCTAssertTrue(check.waitForExistence(timeout: 30), "no field:\n\(phone.app.debugDescription)")
+        phone.scroll(to: check, in: phone.app)
+        check.tap()
+        XCTAssertTrue(check.waitForNonExistence(timeout: 30), "not done:\n\(phone.app.debugDescription)")
+    }
+
+    func test4_withoutAKeyTheMicSaysSoAndOpensTheApp() {
         phone.host.terminate()
 
         phone.openKeyboard()
@@ -49,7 +60,7 @@ final class SetupUITests: XCTestCase {
         phone.expectStatus("Add your Groq key in the Simple Voice app")
     }
 
-    func test4_theKeyScreenSavesAKey() {
+    func test5_theKeyScreenSavesAKey() {
         phone.app.activate()
         phone.openTab("Settings")
         let field = phone.app.secureTextFields["Groq API key"].firstMatch
@@ -62,7 +73,7 @@ final class SetupUITests: XCTestCase {
         phone.expectStatus("Groq Whisper · online")
     }
 
-    func test5_withoutTheMicrophoneTheMicSaysSo() {
+    func test6_withoutTheMicrophoneTheMicSaysSo() {
         phone.openKeyboard()
         phone.mic.tap()
         let refuse = phone.springboard.alerts.buttons.element(boundBy: 0)

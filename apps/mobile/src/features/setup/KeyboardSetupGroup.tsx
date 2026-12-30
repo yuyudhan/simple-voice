@@ -1,6 +1,7 @@
 // FilePath: apps/mobile/src/features/setup/KeyboardSetupGroup.tsx
 import { useGroqKey } from "../../../../../src/features/settings/groq/useGroqKey";
 import { Badge, Button, SettingRow, SettingsGroup } from "../../../../../src/ui";
+import { KeyboardCheckField } from "./KeyboardCheckField";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
 import { setupSteps } from "./setupSteps";
 import { useKeyboardSetup } from "./useKeyboardSetup";
@@ -40,34 +41,45 @@ export function KeyboardSetupGroup({
     return (
         <div className="svm-settings__group">
             <SettingsGroup title={next ? "Set up the keyboard" : "Keyboard · ready"}>
-                {steps.map(({ id, icon: Icon, title, description, done, action }) => (
-                    <SettingRow
-                        key={id}
-                        title={
-                            <span className="svm-setup__title">
-                                <Icon aria-hidden="true" /> {title}
-                            </span>
-                        }
-                        description={description}
-                    >
-                        {done ? (
-                            <Badge tone="success">Done</Badge>
-                        ) : (
-                            <Button
-                                variant={id === next?.id ? "primary" : "secondary"}
-                                size="sm"
-                                loading={action !== null && busy}
-                                disabled={action?.disabled}
-                                onClick={() => {
-                                    if (action) run(action.run);
-                                    else scrollToKey();
-                                }}
-                            >
-                                {action ? action.label : "Go to key"}
-                            </Button>
-                        )}
-                    </SettingRow>
-                ))}
+                {steps.map(
+                    ({ id, icon: Icon, title, description, done, action, needsKeyboardOpen }) => (
+                        <SettingRow
+                            key={id}
+                            title={
+                                <span className="svm-setup__title">
+                                    <Icon aria-hidden="true" /> {title}
+                                </span>
+                            }
+                            description={
+                                needsKeyboardOpen ? (
+                                    <>
+                                        {description}
+                                        <KeyboardCheckField />
+                                    </>
+                                ) : (
+                                    description
+                                )
+                            }
+                        >
+                            {done ? (
+                                <Badge tone="success">Done</Badge>
+                            ) : (
+                                <Button
+                                    variant={id === next?.id ? "primary" : "secondary"}
+                                    size="sm"
+                                    loading={action !== null && busy}
+                                    disabled={action?.disabled}
+                                    onClick={() => {
+                                        if (action) run(action.run);
+                                        else scrollToKey();
+                                    }}
+                                >
+                                    {action ? action.label : "Go to key"}
+                                </Button>
+                            )}
+                        </SettingRow>
+                    ),
+                )}
                 <SettingRow
                     title="Setup guide"
                     description="The same steps one at a time, as on first launch."

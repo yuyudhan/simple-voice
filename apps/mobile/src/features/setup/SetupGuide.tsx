@@ -13,6 +13,7 @@ import {
 } from "../../../../../src/features/settings/groq/useGroqKey";
 import { Badge, BrandMark, Button } from "../../../../../src/ui";
 import "../../../../../src/features/onboarding/Onboarding.css";
+import { KeyboardCheckField } from "./KeyboardCheckField";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
 import { setupSteps, type SetupStep, type SetupStepId } from "./setupSteps";
 import { useKeyboardSetup } from "./useKeyboardSetup";
@@ -78,6 +79,11 @@ function StepBody({ step, busy, run, groq }: StepProps) {
                 {step.id === "groqKey" && (
                     <div className="sv-onb__panel-foot">
                         <GroqKeyField groq={groq} />
+                    </div>
+                )}
+                {step.needsKeyboardOpen && (
+                    <div className="sv-onb__panel-foot">
+                        <KeyboardCheckField />
                     </div>
                 )}
                 {!step.done && action?.disabled && (
