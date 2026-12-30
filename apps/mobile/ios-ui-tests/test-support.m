@@ -43,7 +43,22 @@ static void catch_crashes(const char *folder) {
 @interface StandInMicrophone : NSObject
 @property(nonatomic, copy) AVAudioNodeTapBlock tap;
 @property(nonatomic) dispatch_source_t timer;
+@property(nonatomic) AVAudioPlayer *silence;
 @end
+
+/// One second of silence as a 16 kHz mono PCM16 WAV.
+static NSData *silent_wav(void) {
+    const uint32_t rate = 16000, bytes = rate * 2;
+    struct __attribute__((packed)) {
+        char riff[4]; uint32_t size; char wave[4], fmt[4]; uint32_t fmt_size;
+        uint16_t pcm, channels; uint32_t rate, bytes_per_second; uint16_t block, bits;
+        char data[4]; uint32_t data_size;
+    } header = {{'R', 'I', 'F', 'F'}, 36 + bytes, {'W', 'A', 'V', 'E'}, {'f', 'm', 't', ' '}, 16,
+                1, 1, rate, rate * 2, 2, 16, {'d', 'a', 't', 'a'}, bytes};
+    NSMutableData *wav = [NSMutableData dataWithBytes:&header length:sizeof header];
+    [wav increaseLengthBy:bytes];
+    return wav;
+}
 
 @implementation StandInMicrophone
 
@@ -92,12 +107,19 @@ static void catch_crashes(const char *folder) {
     });
     self.timer = timer;
     dispatch_resume(timer);
+    // iOS suspends a background app that neither records nor plays, as the real microphone would.
+    if (!self.silence) {
+        self.silence = [[objc_getClass("AVAudioPlayer") alloc] initWithData:silent_wav() error:NULL];
+        self.silence.numberOfLoops = -1;
+    }
+    if (![self.silence play]) NSLog(@"test-support: the silence did not play");
 }
 
 - (void)turnOff {
     if (!self.timer) return;
     dispatch_source_cancel(self.timer);
     self.timer = nil;
+    [self.silence stop];
 }
 
 @end
