@@ -49,6 +49,9 @@ final class SetupUITests: XCTestCase {
         // Apple's keyboard may open first; its globe key goes on to ours, as the step says to do.
         let next = phone.app.buttons["Next keyboard"].firstMatch
         for _ in 0 ..< 5 where !phone.appMic.exists {
+            // iOS explains its own keyboard once, over the globe key.
+            let tip = phone.app.buttons["Continue"].firstMatch
+            if tip.exists { tip.tap() }
             if next.waitForExistence(timeout: 5) { next.tap() }
             if phone.appMic.waitForExistence(timeout: 5) || !check.exists { break }
         }
