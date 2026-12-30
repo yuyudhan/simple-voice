@@ -186,6 +186,9 @@ jobs:
                   sleep 10
                   find ~/Library/Logs/DiagnosticReports \
                       \( -name 'Simple Voice*' -o -name 'SimpleVoice*' \) -exec cp {} "$RESULTS/" \;
+                  xcrun simctl spawn "$DEVICE" log show --last 40m --info --style compact --predicate \
+                      'process BEGINSWITH "Simple Voice" OR process BEGINSWITH "SimpleVoice"' \
+                      >"$RESULTS/device.log" || true
                   xcrun simctl io "$DEVICE" screenshot "$RESULTS/last-screen.png" || true
                   shopt -s nullglob
                   reports=("$RESULTS"/*.ips)

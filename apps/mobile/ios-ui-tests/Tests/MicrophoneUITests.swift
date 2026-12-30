@@ -11,18 +11,18 @@ final class MicrophoneUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
     func test1_theMicRecordsOrSaysWhyNot() {
-        // Twice: a session that failed to start must not break the next one.
-        for attempt in 1 ... 2 {
+        let stop = phone.host.buttons["Stop dictating"].firstMatch
+        // The first tap opens the app to start a session. Without an audio input it fails, and
+        // the next tap must then try again.
+        for attempt in 1 ... 3 where !stop.exists {
             phone.openKeyboard()
             phone.mic.tap()
-            _ = phone.app.wait(for: .runningForeground, timeout: 20)
-            Thread.sleep(forTimeInterval: 4)
+            if stop.waitForExistence(timeout: 6) { break }
+            print("KEYBOARD AFTER TAP \(attempt):\n\(phone.host.debugDescription)")
             XCTAssertTrue(phone.isRunning(phone.app), "the app stopped on attempt \(attempt)")
         }
-        phone.openKeyboard()
-        phone.mic.tap()
-        let stop = phone.host.buttons["Stop dictating"].firstMatch
-        if stop.waitForExistence(timeout: 5) {
+        if stop.exists {
+            print("RECORDING")
             Thread.sleep(forTimeInterval: 2)
             stop.tap()
             let text = phone.host.textFields["field"]
