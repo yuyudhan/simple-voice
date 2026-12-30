@@ -36,7 +36,7 @@ fail() {
 subject="${lines[0]}"
 [ -n "${subject// /}" ] || fail "commit subject is empty"
 all=$(printf '%s\n' "${lines[@]}")
-if printf '%s\n' "$all" | grep -qiE 'co-authored-by|generated (with|by)|claude|chatgpt|copilot|codex|anthropic|(ai|coding) assistant|🤖'; then
+if grep -qiE 'co-authored-by|generated (with|by)|claude|chatgpt|copilot|codex|anthropic|(ai|coding) assistant|🤖' <<<"$all"; then
     fail "commit messages must not credit a tool or assistant"
 fi
 
@@ -50,7 +50,7 @@ case "$subject" in
 esac
 
 # The first token must be non-ASCII (an emoji), followed by one space and a capitalised word.
-if ! printf '%s' "$subject" | LC_ALL=C grep -qE $'^[\x80-\xff]+ [A-Z][a-z]+( |$)'; then
+if ! LC_ALL=C grep -qE $'^[\x80-\xff]+ [A-Z][a-z]+( |$)' <<<"$subject"; then
     fail "subject must start with an emoji, one space, then a capitalised imperative verb"
 fi
 
