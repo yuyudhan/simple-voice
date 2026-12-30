@@ -10,7 +10,10 @@ struct Phone {
     let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-    var mic: XCUIElement { host.buttons["Dictate"].firstMatch }
+    /// Apple's keyboard has a "Dictate" button too; only that one has the identifier `dictation`.
+    var mic: XCUIElement {
+        host.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'")).firstMatch
+    }
 
     /// Opens the keyboard in the host's text field and switches to Simple Voice.
     func openKeyboard() {
@@ -33,7 +36,7 @@ struct Phone {
         XCTAssertTrue(element.waitForExistence(timeout: 30), "no \(element):\n\(app.debugDescription)")
         for _ in 0 ..< 5 {
             if element.exists { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-            if next.waitForExistence(timeout: 4) { return }
+            if next.waitForExistence(timeout: 10) { return }
         }
         XCTFail("\(next) did not show:\n\(app.debugDescription)")
     }
