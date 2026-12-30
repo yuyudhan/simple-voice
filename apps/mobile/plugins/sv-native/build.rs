@@ -22,11 +22,13 @@ fn main() {
 fn link_speech_engine() {
     let root =
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default()).join("../../../..");
-    for folder in [
+    for source in [
         "engine/Sources/EngineCore",
         "engine/Sources/SimpleVoiceEngine/Speech",
+        "engine/Sources/SimpleVoiceEngine/AppleSpeech.swift",
+        "engine/Sources/SimpleVoiceEngine/Streaming.swift",
     ] {
-        rerun_if_changed(&root.join(folder));
+        rerun_if_changed(&root.join(source));
     }
     let triple = std::env::var("TARGET").unwrap_or_default();
     let folder = root.join("target/tinyasr").join(&triple);

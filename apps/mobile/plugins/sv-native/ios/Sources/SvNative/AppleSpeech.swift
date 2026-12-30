@@ -5,6 +5,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import SpeechEngine
 
 enum AppleSpeech {
     static let id = "apple-speech"
@@ -62,10 +63,19 @@ enum AppleSpeech {
             text: heard.trimmingCharacters(in: .whitespacesAndNewlines), language: spoken)
     }
 
+    /// The words as they are spoken, nil before iOS 26.
+    static func live(language: String?) -> LiveWords? {
+        guard #available(iOS 26, *) else { return nil }
+        return LiveWords(appleSpeech: {
+            guard let transcriber = await transcriber(language, live: true) else { throw SpeechError.unsupported }
+            return transcriber
+        })
+    }
+
     /// The phone's own region when it speaks `language` (English in India stays Indian English),
     /// else Apple's region for that language.
     @available(iOS 26, *)
-    private static func transcriber(_ language: String?) async -> SpeechTranscriber? {
+    private static func transcriber(_ language: String?, live: Bool = false) async -> SpeechTranscriber? {
         guard SpeechTranscriber.isAvailable else { return nil }
         var wanted = Locale.current
         if let language, wanted.language.languageCode?.identifier != language {
@@ -74,7 +84,9 @@ enum AppleSpeech {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
             return nil
         }
-        return SpeechTranscriber(locale: locale, preset: .transcription)
+        guard live else { return SpeechTranscriber(locale: locale, preset: .transcription) }
+        return SpeechTranscriber(
+            locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
     }
 }
 

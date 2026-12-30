@@ -116,6 +116,15 @@ public actor PhoneModels {
         return (result.text, result.language)
     }
 
+    /// The words of a recording as it goes on; nil for a model that only hears finished recordings.
+    public nonisolated func live(_ model: String, language: String?) -> LiveWords? {
+        guard let (id, _) = try? Self.find(model), id.streams else { return nil }
+        return LiveWords { [parakeet] in
+            let (models, version) = try await parakeet.tdtModels(id)
+            return try await SlidingWindowLive.start(models: models, version: version, language: language)
+        }
+    }
+
     /// Frees the model's memory, once a transcription under way has its text.
     public func release() async {
         if uses > 0 {

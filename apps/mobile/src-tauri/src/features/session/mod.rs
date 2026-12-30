@@ -3,6 +3,8 @@
 //! it and asks Rust, through the sv-native bridge, for the status line and for each dictation.
 //! On Android the bridge carries nothing and this module stays idle.
 
+use std::path::Path;
+
 use serde::Serialize;
 use serde_json::Value;
 use sv_domain::AppResult;
@@ -16,6 +18,10 @@ use crate::state::AppState;
 
 /// Not inserted because no keyboard confirmed it; the app copied it instead (D-15).
 const COPIED_INSTEAD: &str = "The text field closed first; the text was copied";
+
+/// Someone may talk for a long while, with pauses: the app stops only a recording that was
+/// forgotten (D-13). About 58 MB of sound.
+const LONGEST_RECORDING_SECONDS: u32 = 30 * 60;
 
 /// Rust's answer to Swift's `status`: the keyboard line plus the session length.
 #[derive(Serialize)]
@@ -66,6 +72,10 @@ async fn answer(app: &AppHandle, request: NativeRequest) -> Value {
             duration_ms,
         } => dictate(app, &state, recording(wav_path, duration_ms)).await,
         NativeRequest::Retry { history_id } => retry(app, &state, history_id).await,
+        NativeRequest::Recover {
+            audio_dir,
+            started_ms,
+        } => recover(app, &state, &audio_dir, started_ms).await,
         NativeRequest::NotInserted { history_id } => not_inserted(app, &state, history_id).await,
     };
     result.unwrap_or_else(|error| {
@@ -79,7 +89,8 @@ async fn answer(app: &AppHandle, request: NativeRequest) -> Value {
 
 async fn status(app: &AppHandle, state: &AppState) -> AppResult<Value> {
     let db = state.db()?;
-    let status = sv_mobile::keyboard_status(db, &Phone(app)).await;
+    let mut status = sv_mobile::keyboard_status(db, &Phone(app)).await;
+    status.max_seconds = LONGEST_RECORDING_SECONDS;
     let session_minutes = db.settings().await?.session_minutes;
     to_json(&NativeStatus {
         status,
@@ -115,6 +126,20 @@ async fn retry(app: &AppHandle, state: &AppState, id: i64) -> AppResult<Value> {
         },
     };
     to_json(&dictation)
+}
+
+/// Takes in the recordings an earlier run left; answers the newest one's history id or null.
+async fn recover(
+    app: &AppHandle,
+    state: &AppState,
+    audio_dir: &str,
+    started_ms: i64,
+) -> AppResult<Value> {
+    let newest = sv_mobile::recover(state.db()?, Path::new(audio_dir), started_ms).await?;
+    if newest.is_some() {
+        events::emit(app, events::HISTORY_CHANGED, ());
+    }
+    to_json(&newest)
 }
 
 async fn not_inserted(app: &AppHandle, state: &AppState, id: i64) -> AppResult<Value> {

@@ -64,6 +64,8 @@ private struct DownloadProgress: Encodable {
 actor SpeechModels {
     private let models = PhoneModels(directory: SpeechModels.directory)
     private var chosen: String?
+    /// The one language each model is told, by model id.
+    private var languages: [String: String] = [:]
     /// Apple Speech's own download, started without being asked; one at a time.
     private var fetching: Task<Void, Never>?
 
@@ -71,6 +73,7 @@ actor SpeechModels {
     /// Speech when Rust wants it; `installed` runs once that finished.
     func ready(_ args: ReachArgs, online: Bool, installed: @escaping @Sendable () -> Void) async -> [String] {
         chosen = args.chosen
+        languages = args.models.reduce(into: [:]) { $0[$1.model] = $1.language }
         var ready: [String] = []
         for model in args.models {
             let status = await status(model.model, language: model.language).status
@@ -87,6 +90,13 @@ actor SpeechModels {
         let done: Void? = try? await AppleSpeech.download(language: language) { _ in }
         fetching = nil
         if done != nil { installed() }
+    }
+
+    /// Shows what is said while it is said; nil for a voice that only hears finished recordings.
+    func live(_ model: String) -> LiveWords? {
+        let language = languages[model]
+        return model == AppleSpeech.id
+            ? AppleSpeech.live(language: language) : models.live(model, language: language)
     }
 
     /// Loads the chosen model, so a session's first dictation does not wait for it.

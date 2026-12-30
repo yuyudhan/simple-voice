@@ -14,6 +14,10 @@ pub enum NativeRequest {
     /// Re-run a failed dictation from its kept audio; answered with a `Dictation`.
     #[serde(rename_all = "camelCase")]
     Retry { history_id: i64 },
+    /// At launch: take in the recordings an earlier run left in `audio_dir`; answered with the
+    /// history id of the newest one that is not written down, or null.
+    #[serde(rename_all = "camelCase")]
+    Recover { audio_dir: String, started_ms: i64 },
     /// The text went to the clipboard because no keyboard confirmed inserting it (D-15).
     #[serde(rename_all = "camelCase")]
     NotInserted { history_id: i64 },
@@ -58,6 +62,15 @@ mod tests {
                 duration_ms: 900,
             }
         );
+        let recover = r#"{"id":9,"kind":"recover","audioDir":"/audio","startedMs":5}"#;
+        assert_eq!(
+            serde_json::from_str::<Envelope>(recover).unwrap().request,
+            NativeRequest::Recover {
+                audio_dir: "/audio".to_owned(),
+                started_ms: 5,
+            }
+        );
+
         let status: Envelope = serde_json::from_str(r#"{"id":8,"kind":"status"}"#).unwrap();
         assert_eq!(status.request, NativeRequest::Status);
     }

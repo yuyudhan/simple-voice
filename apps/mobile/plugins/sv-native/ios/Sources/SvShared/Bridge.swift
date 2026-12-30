@@ -34,6 +34,10 @@ public struct SharedStatus: Codable, Equatable {
     public var updatedAt: Double
     /// The "Full keyboard" switch; `nil` in a status written before it existed.
     public var fullKeyboard: Bool?
+    /// The history row of the last dictation that was not written down, for Retry (MB-5).
+    public var unsentId: Int64?
+    /// When a text went to the clipboard because no keyboard took it (D-15), in milliseconds.
+    public var copiedAt: Double?
 
     public struct Session: Codable, Equatable {
         /// Milliseconds since 1970.
@@ -48,9 +52,12 @@ public struct SharedStatus: Codable, Equatable {
 
     public struct Recording: Codable, Equatable {
         public var startedAt: Double
+        /// The request it answers, so a keyboard opened again takes it over.
+        public var requestId: String?
 
-        public init(startedAt: Double) {
+        public init(startedAt: Double, requestId: String? = nil) {
             self.startedAt = startedAt
+            self.requestId = requestId
         }
     }
 
@@ -155,6 +162,7 @@ public final class SharedFiles {
     private static let status = "status.json"
     private static let reply = "reply.json"
     private static let level = "level"
+    private static let liveWords = "live-words"
     private static let keyboardSeen = "keyboard-seen"
     private static let requestPrefix = "request-"
 
@@ -201,6 +209,13 @@ public final class SharedFiles {
             return Float(text) ?? 0
         }
         set { store.write(Self.level, Data(String(newValue).utf8)) }
+    }
+
+    /// The end of what was said so far in the recording under way; empty when its voice only hears
+    /// finished recordings. Display only (LT-3).
+    public var liveWords: String {
+        get { store.read(Self.liveWords).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        set { store.write(Self.liveWords, Data(newValue.utf8)) }
     }
 
     private func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
