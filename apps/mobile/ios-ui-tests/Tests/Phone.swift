@@ -60,17 +60,22 @@ struct Phone {
         XCTAssertTrue(element.exists && element.isHittable, "not on the page:\n\(container.debugDescription)")
     }
 
-    /// Opens a row of the Settings page shown, scrolling down to it.
+    /// Opens a row of the Settings page shown, scrolling down to it. Only rows count: a page's title
+    /// and back button often carry the same words.
     func openRow(_ start: String) {
-        let row = settings.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ AND elementType IN %@", start, [
-                XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue,
-                XCUIElement.ElementType.staticText.rawValue,
-            ])
-        ).firstMatch
-        _ = row.waitForExistence(timeout: 15)
-        scroll(to: row, in: settings)
-        row.tap()
+        let row = settings.cells.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        _ = row.waitForExistence(timeout: 10)
+        let shown = settings.frame.insetBy(dx: 0, dy: 60)
+        for _ in 0 ..< 15 where !(row.exists && !row.frame.isEmpty && shown.contains(row.frame)) {
+            settings.swipeUp()
+        }
+        guard row.exists else {
+            XCTFail("no \(start) row:\n\(settings.debugDescription)")
+            return
+        }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 2)
         print("SETTINGS AFTER \(start):\n\(settings.debugDescription)")
     }
 
