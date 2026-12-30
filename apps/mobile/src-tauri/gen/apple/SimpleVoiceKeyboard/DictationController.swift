@@ -28,8 +28,6 @@ final class DictationController {
         /// The app was asked to start a session; mic taps still work in case it never did.
         case opening
         case starting
-        /// `start` got no answer in time.
-        case stalled
         case recording(since: Date)
         case working(String)
         /// A message shown for a moment, then the status line returns.
@@ -37,6 +35,7 @@ final class DictationController {
     }
 
     private weak var host: DictationHost?
+    private let open: () -> Result<SharedFiles, StorageFault>
     private var storage: Result<SharedFiles, StorageFault>
     private var files: SharedFiles? { try? storage.get() }
     private var status: SharedStatus? {
@@ -53,7 +52,8 @@ final class DictationController {
     /// Looks again while the keyboard shows that it cannot reach the app.
     private var recheck: Timer?
 
-    private static let startTimeout: TimeInterval = 3
+    /// A running app answers in a fraction of a second; one that stays silent is gone.
+    private static let startTimeout: TimeInterval = 2
     private static let noticeSeconds: TimeInterval = 2.5
     /// As long as the desktop pill shows a finished dictation.
     private static let doneSeconds: TimeInterval = 1.2
@@ -61,9 +61,13 @@ final class DictationController {
     private static let recheckInterval: TimeInterval = 1
     private static let defaultMaxSeconds = 300
 
-    init(host: DictationHost) {
+    init(
+        host: DictationHost,
+        open: @escaping () -> Result<SharedFiles, StorageFault> = { SharedFiles.open() }
+    ) {
         self.host = host
-        storage = SharedFiles.open()
+        self.open = open
+        storage = open()
     }
 
     /// The keyboard is about to show: read the app's latest state, for the keyboard's size.
@@ -83,7 +87,7 @@ final class DictationController {
 
     /// Opens the shared storage afresh: Full Access may have changed since the last look.
     private func connect() {
-        storage = SharedFiles.open()
+        storage = open()
         status = files?.readStatus()
     }
 
@@ -115,7 +119,7 @@ final class DictationController {
             return
         case .starting, .working:
             return
-        case .idle, .opening, .stalled, .notice:
+        case .idle, .opening, .notice:
             break
         }
         // Access, the key or the session may have changed since the bar last did.
@@ -136,7 +140,10 @@ final class DictationController {
         send(.start)
         setPhase(.starting)
         timeout = timer(after: Self.startTimeout) { controller in
-            if controller.phase == .starting { controller.setPhase(.stalled) }
+            guard controller.phase == .starting else { return }
+            // The app must not record for this tap once it is open: the user is not back yet.
+            controller.send(.cancel)
+            controller.openSession()
         }
     }
 
@@ -144,7 +151,7 @@ final class DictationController {
     /// A recording already stopped is on its way and cannot be called back.
     func cancelTapped() {
         switch phase {
-        case .starting, .stalled, .recording:
+        case .starting, .recording:
             send(.cancel)
             notice(.quiet("Cancelled"))
         case .idle, .opening, .working, .notice:
@@ -156,7 +163,7 @@ final class DictationController {
     func statusTapped() {
         guard let id = retryId, let files else { return }
         switch phase {
-        case .idle, .notice, .opening, .stalled:
+        case .idle, .notice, .opening:
             break
         case .starting, .recording, .working:
             return
@@ -214,7 +221,7 @@ final class DictationController {
         lastReply = reply
         switch reply.kind {
         case .recording:
-            guard phase == .starting || phase == .stalled else { return }
+            guard phase == .starting else { return }
             setPhase(.recording(since: Date(timeIntervalSince1970: reply.at / 1000)))
         case .text:
             let text = reply.text ?? ""
@@ -235,6 +242,8 @@ final class DictationController {
             notice(.error(reply.message ?? "Dictation failed"))
         case .sessionEnded:
             setPhase(.idle)
+        case .openApp:
+            if phase == .starting { openSession() }
         }
     }
 
@@ -296,9 +305,6 @@ final class DictationController {
         case .starting:
             host.showStatus(.starting)
             host.showMic(.busy)
-        case .stalled:
-            host.showStatus(.error("Simple Voice didn't answer · tap the mic to retry"))
-            host.showMic(.idle)
         case .recording(let since):
             let seconds = max(Int(Date().timeIntervalSince(since)), 0)
             // The watchdog stops and transcribes a recording left running (D-13).

@@ -10,14 +10,26 @@ use serde_json::Value;
 use sv_domain::AppResult;
 use sv_mobile::{Delivery, Dictation, KeyboardStatus, Recording};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_sv_native::{NativeBridge, NativeRequest};
+use tauri_plugin_sv_native::{NativeBridge, NativeRequest, ReadySession};
 
 use crate::events;
-use crate::features::models::speech::Phone;
+use crate::features::models::speech::{native, Phone};
 use crate::state::AppState;
 
 /// Not inserted because no keyboard confirmed it; the app copied it instead (D-15).
 const COPIED_INSTEAD: &str = "The text field closed first; the text was copied";
+
+/// How long the keyboard can still record without opening the app.
+#[tauri::command]
+pub(crate) async fn get_ready_session(app: AppHandle) -> AppResult<ReadySession> {
+    native(&app, |bridge| bridge.ready_session()).await
+}
+
+/// Lets go of the microphone now.
+#[tauri::command]
+pub(crate) async fn end_ready_session(app: AppHandle) -> AppResult<()> {
+    native(&app, |bridge| bridge.end_ready_session()).await
+}
 
 /// Someone may talk for a long while, with pauses: the app stops only a recording that was
 /// forgotten (D-13). About 58 MB of sound.

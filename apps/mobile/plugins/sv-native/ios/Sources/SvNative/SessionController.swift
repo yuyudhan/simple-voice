@@ -24,14 +24,19 @@ final class SessionController {
     private var status: NativeStatus?
     /// Overrides the status line while the session cannot start (microphone refused).
     private var notice: String?
-    private var endsAt: Date?
+    private lazy var ready = ReadySession(microphone: recorder)
+    /// The length the open session was given, to follow a change in Settings.
+    private var minutesGiven: Int?
+    /// The keyboard opened the app this time, so the user wants to go back.
+    private var openedByKeyboard = false
     /// The keyboard asked for a session while the app was still coming to the foreground.
     private var sessionWanted = false
     private var recordingRequest: String?
     private var recordingSince: Date?
     /// Since when a finished recording waits for its text.
     private var deliveringSince: Date?
-    private var locked = false
+    /// Keeps the app running for the moments it has no microphone.
+    private var awake = UIBackgroundTaskIdentifier.invalid
     private var heartbeat: Timer?
     private var meter: Timer?
     /// Text replies waiting for the keyboard's `ack`, by history id.
@@ -41,6 +46,7 @@ final class SessionController {
     private static let ackSeconds: TimeInterval = 2
     private static let meterSeconds: TimeInterval = 0.05
     private static let defaultMaxSeconds = 300
+    private static let defaultMinutes = 15
 
     init(core: RustCore, speech: SpeechModels) {
         let screen = ActivityScreen()
@@ -59,22 +65,20 @@ final class SessionController {
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            self.locked = false
             // A session whose time ran out while the app was suspended ends before anything uses it.
             self.settle()
             self.handleRequests()
             if self.sessionWanted { self.startSession() }
         }
-        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            if raw == AVAudioSession.InterruptionType.began.rawValue { self?.endSession() }
+        let background = UIApplication.didEnterBackgroundNotification
+        center.addObserver(forName: background, object: nil, queue: .main) { [weak self] _ in
+            self?.openedByKeyboard = false
         }
         center.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { [speech] _ in
             Task { await speech.release() }
         }
-        observeLock(center)
         observeMicrophone(center)
         // iOS keeps the card of an app the user closes, so it goes before the app does.
         center.addObserver(
@@ -94,42 +98,78 @@ final class SessionController {
             }
         }
         network.start(queue: DispatchQueue(label: "dev.yuyudhan.simplevoice.network"))
+        restoreSession()
         refreshStatus()
         // Also takes down a card an earlier run left behind.
         publish()
         handleRequests()
     }
 
-    /// iOS says when a locked phone's files close, about 10 seconds after it locks. It says nothing on
-    /// a phone without a passcode, where the session runs until its time is up.
-    private func observeLock(_ center: NotificationCenter) {
-        let closing = UIApplication.protectedDataWillBecomeUnavailableNotification
-        center.addObserver(forName: closing, object: nil, queue: .main) { [weak self] _ in
-            self?.locked = true
-            self?.settle()
-        }
-        let open = UIApplication.protectedDataDidBecomeAvailableNotification
-        center.addObserver(forName: open, object: nil, queue: .main) { [weak self] _ in
-            self?.locked = false
-        }
+    /// iOS closed the app, or it was updated, before its session was over.
+    private func restoreSession() {
+        guard AVAudioApplication.shared.recordPermission == .granted,
+            let left = files?.takeSession()
+        else { return }
+        ready.restore(until: Date(timeIntervalSince1970: left.endsAt / 1000))
+        guard ready.isOpen else { return }
+        startHeartbeat()
+        settle()
     }
 
-    /// iOS stops the engine when another microphone takes over or its audio service restarts. Left
-    /// alone, the app would be suspended with the session still open.
+    /// iOS takes the microphone for a call or Siri, when another app records, and when its audio
+    /// service restarts. The session waits and takes it back.
     private func observeMicrophone(_ center: NotificationCenter) {
+        let interruption = AVAudioSession.interruptionNotification
+        center.addObserver(forName: interruption, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            switch raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
+            case .began: self?.microphoneLost()
+            case .ended: self?.tryMicrophone()
+            default: break
+            }
+        }
         center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) {
             [weak self] _ in
-            guard let self, self.endsAt != nil, !self.recorder.running else { return }
+            guard let self, self.ready.isOpen, !self.ready.isCut else { return }
             do {
-                try self.recorder.restart()
+                try self.ready.ensureMicrophone()
             } catch {
-                self.endSession()
+                self.microphoneLost()
             }
         }
         let reset = AVAudioSession.mediaServicesWereResetNotification
         center.addObserver(forName: reset, object: nil, queue: .main) { [weak self] _ in
-            self?.endSession()
+            self?.microphoneLost()
+            self?.tryMicrophone()
         }
+    }
+
+    /// What was said until now is kept and written down. Without the microphone iOS suspends the app
+    /// within seconds, so a background task gives the text and the next tries their time.
+    private func microphoneLost() {
+        guard ready.isOpen else { return }
+        ready.lost()
+        if awake == .invalid {
+            awake = UIApplication.shared.beginBackgroundTask(withName: "Wait for the microphone") {
+                [weak self] in self?.endAwake()
+            }
+        }
+        if let recordingRequest { finishRecording(for: recordingRequest) }
+        publish()
+    }
+
+    /// Takes the microphone back if iOS lets go of it; else the next heartbeat tries again.
+    private func tryMicrophone() {
+        guard ready.isCut, (try? ready.ensureMicrophone()) != nil else { return }
+        notice = nil
+        endAwake()
+        publish()
+    }
+
+    private func endAwake() {
+        guard awake != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(awake)
+        awake = .invalid
     }
 
     /// Asks Rust for the status line, then rewrites the status file.
@@ -137,6 +177,7 @@ final class SessionController {
         core.ask(.status, as: NativeStatus.self) { [weak self] status in
             guard let self else { return }
             if let status { self.status = status }
+            if let given = self.minutesGiven, given != self.minutes { self.extendSession() }
             self.publish()
         }
     }
@@ -147,7 +188,9 @@ final class SessionController {
         guard let files else { return }
         for request in files.takeRequests() {
             switch request.kind {
-            case .startSession: startSession()
+            case .startSession:
+                openedByKeyboard = true
+                startSession()
             case .start: startRecording(request)
             case .stop: stopRecording(request)
             case .cancel: cancelRecording()
@@ -158,12 +201,10 @@ final class SessionController {
     }
 
     private func startSession() {
-        if endsAt != nil {
-            if recorder.running {
-                extendSession()
-                return
-            }
-            endSession()
+        if (try? ready.ensureMicrophone()) != nil {
+            notice = nil
+            extendSession()
+            return
         }
         // The engine may only start in the foreground. The keyboard posts its request just before
         // opening the app, so it usually arrives while the app is still in the background.
@@ -184,15 +225,19 @@ final class SessionController {
             return
         }
         do {
-            try recorder.start()
+            try ready.open(until: sessionEnd)
         } catch {
-            notice = error.localizedDescription
+            notice = Recorder.isTaken(error) ? Recorder.takenMessage : error.localizedDescription
             publish()
             return
         }
         notice = nil
         prepareModel()
         extendSession()
+        startHeartbeat()
+    }
+
+    private func startHeartbeat() {
         heartbeat?.invalidate()
         heartbeat = Timer.scheduledTimer(withTimeInterval: Self.heartbeatSeconds, repeats: true) { [weak self] _ in
             self?.settle()
@@ -205,8 +250,15 @@ final class SessionController {
     }
 
     private func startRecording(_ request: KeyboardRequest) {
-        guard endsAt != nil, recorder.running else {
-            reply(request.id, .error, message: "Open Simple Voice to start a session")
+        do {
+            try ready.ensureMicrophone()
+        } catch {
+            // During a call the open app gets no microphone either.
+            if Recorder.isTaken(error) {
+                reply(request.id, .error, message: Recorder.takenMessage)
+            } else {
+                reply(request.id, .openApp)
+            }
             return
         }
         if recordingRequest != nil { recorder.discard() }
@@ -316,41 +368,54 @@ final class SessionController {
 
     // MARK: Session
 
+    private var minutes: Int { status?.sessionMinutes ?? Self.defaultMinutes }
+
+    private var sessionEnd: Date { ReadySession.end(minutes: minutes) }
+
     private func extendSession() {
-        let minutes = TimeInterval(status?.sessionMinutes ?? 15)
-        endsAt = Date().addingTimeInterval(minutes * 60)
+        ready.extend(until: sessionEnd)
+        minutesGiven = minutes
         publish()
+    }
+
+    /// For the app's screens.
+    var report: ReadyReport {
+        ReadyReport(
+            until: ready.isCut ? nil : ready.endsAt.map { $0.timeIntervalSince1970 * 1000 },
+            untilStopped: ready.endsAt == ReadySession.untilStopped,
+            openedByKeyboard: openedByKeyboard,
+            problem: notice
+        )
     }
 
     /// Ends the session, or a recording nobody stopped, when SessionRules says so.
     private func settle() {
-        guard let endsAt else { return }
+        guard let endsAt = ready.endsAt else { return }
         // A text the keyboard has not taken yet still has to reach the clipboard.
         let waiting = deliveringSince ?? (unacknowledged.isEmpty ? nil : Date())
         let moment = SessionMoment(
             endsAt: endsAt,
             recordingSince: recordingSince,
             deliveringSince: waiting,
-            maxSeconds: status?.maxSeconds ?? Self.defaultMaxSeconds,
-            locked: locked
+            maxSeconds: status?.maxSeconds ?? Self.defaultMaxSeconds
         )
         switch moment.step() {
-        case .keep: publish()
+        case .keep:
+            tryMicrophone()
+            publish()
         case .finishRecording: if let recordingRequest { finishRecording(for: recordingRequest) }
         case .end: endSession()
         }
     }
 
     func endSession() {
-        if let request = recordingRequest {
-            recorder.discard()
-            _ = endRecording()
-            reply(request, .sessionEnded)
-        }
-        recorder.stop()
+        // What was said is still written down; if the app closes first, at its next start.
+        if let recordingRequest { finishRecording(for: recordingRequest) }
+        ready.close()
+        endAwake()
         heartbeat?.invalidate()
         heartbeat = nil
-        endsAt = nil
+        minutesGiven = nil
         deliveringSince = nil
         Task { [speech] in await speech.release() }
         publish()
@@ -366,8 +431,8 @@ final class SessionController {
             ready: notice == nil && (status?.ready ?? false),
             needsKey: status?.needsKey ?? false,
             maxSeconds: status?.maxSeconds ?? Self.defaultMaxSeconds,
-            session: endsAt.map { SharedStatus.Session(endsAt: ms($0), aliveAt: ms(now)) },
-            recording: recordingSince.map { SharedStatus.Recording(startedAt: ms($0)) },
+            session: ready.endsAt.map { SharedStatus.Session(endsAt: ms($0), aliveAt: ms(now)) },
+            recording: recordingSince.map { SharedStatus.Recording(startedAt: ms($0), requestId: recordingRequest) },
             updatedAt: ms(now),
             fullKeyboard: status?.fullKeyboard
         )

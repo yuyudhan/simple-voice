@@ -48,6 +48,22 @@ final class SvNativePlugin: Plugin {
         DispatchQueue.main.async { self.session?.refreshStatus() }
     }
 
+    // MARK: The session, for the app's screens
+
+    @objc func readySession(_ invoke: Invoke) {
+        DispatchQueue.main.async {
+            let none = ReadyReport(until: nil, untilStopped: false, openedByKeyboard: false, problem: nil)
+            invoke.resolve(self.session?.report ?? none)
+        }
+    }
+
+    @objc func endReadySession(_ invoke: Invoke) {
+        DispatchQueue.main.async {
+            self.session?.endSession()
+            invoke.resolve()
+        }
+    }
+
     // MARK: Keyboard setup (the Settings tab's checklist)
 
     private static let keyboardId = "dev.yuyudhan.simplevoice.mobile.keyboard"
@@ -157,6 +173,16 @@ final class SvNativePlugin: Plugin {
             }
         }
     }
+}
+
+/// How the session stands; mirrors `ReadySession` in the plugin's Rust code.
+struct ReadyReport: Encodable {
+    /// Milliseconds since 1970; nil when the keyboard cannot record right now.
+    let until: Double?
+    let untilStopped: Bool
+    let openedByKeyboard: Bool
+    /// Why the microphone did not start.
+    let problem: String?
 }
 
 @_cdecl("init_plugin_sv_native")

@@ -39,6 +39,16 @@ targets:
         sources: [../plugins/sv-native/ios/Tests/SvSharedTests]
         dependencies:
             - target: SvShared
+    # The keyboard's own code, compiled in as it is in the keyboard.
+    KeyboardTests:
+        type: bundle.unit-test
+        platform: iOS
+        sources:
+            - path: KeyboardTests
+            - path: ../src-tauri/gen/apple/SimpleVoiceKeyboard
+              excludes: ["*.plist", "*.entitlements"]
+            - path: ../plugins/sv-native/ios/Sources/SvShared
+            - path: ../../../engine/Sources/EngineCore/RecordingMotion.swift
 schemes:
     KeyboardUITests:
         build:
@@ -46,5 +56,6 @@ schemes:
                 KeyboardHost: all
                 KeyboardUITests: [test]
                 SvSharedTests: [test]
+                KeyboardTests: [test]
         test:
-            targets: [KeyboardUITests, SvSharedTests]
+            targets: [KeyboardUITests, SvSharedTests, KeyboardTests]

@@ -102,8 +102,9 @@ public struct KeyboardRequest: Codable, Equatable {
     }
 }
 
+/// `openApp`: the app cannot record from where it is, so the keyboard has to open it.
 public enum ReplyKind: String, Codable {
-    case recording, text, noSpeech, failed, error, sessionEnded
+    case recording, text, noSpeech, failed, error, sessionEnded, openApp
 }
 
 /// The app's answer to the latest request. `failed` carries the history row to retry.
@@ -171,6 +172,15 @@ public final class SharedFiles {
     public func writeStatus(_ status: SharedStatus) {
         write(status, Self.status)
         DarwinNote.post(Bridge.Note.status)
+    }
+
+    /// The session an earlier run of the app left open, only once: were it still there while the app
+    /// starts the microphone, a crash in that start would repeat at every launch.
+    public func takeSession() -> SharedStatus.Session? {
+        guard var status = readStatus(), let session = status.session else { return nil }
+        status.session = nil
+        writeStatus(status)
+        return session
     }
 
     public func readReply() -> KeyboardReply? { read(KeyboardReply.self, Self.reply) }

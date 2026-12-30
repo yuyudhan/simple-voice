@@ -12,7 +12,7 @@ use sv_domain::models::{
     is_groq_model_id, GROQ_WHISPER, GROQ_WHISPER_MODELS, LOCAL_LLM, LOCAL_TRANSCRIPTION_MODELS,
     PHONE_VOICE_MODELS, SMART_SELECT,
 };
-use sv_domain::settings::FN_KEY_ACCELERATOR;
+use sv_domain::settings::{FN_KEY_ACCELERATOR, SESSION_UNTIL_STOPPED};
 use sv_domain::{AppError, AppResult, Settings, SettingsPatch};
 
 use crate::db::Db;
@@ -173,9 +173,11 @@ fn validate(settings: &Settings) -> AppResult<()> {
             "Maximum recording length must be between 10 seconds and 30 minutes",
         ));
     }
-    if !(MIN_SESSION_MINUTES..=MAX_SESSION_MINUTES).contains(&settings.session_minutes) {
+    if settings.session_minutes != SESSION_UNTIL_STOPPED
+        && !(MIN_SESSION_MINUTES..=MAX_SESSION_MINUTES).contains(&settings.session_minutes)
+    {
         return Err(AppError::invalid(
-            "Session length must be between 5 and 60 minutes",
+            "Staying ready must be between 5 and 60 minutes, or until stopped",
         ));
     }
     if !(MIN_PASTED_TEXT_SECONDS..=MAX_PASTED_TEXT_SECONDS).contains(&settings.pasted_text_seconds)
@@ -388,6 +390,7 @@ mod tests {
             languages: Some(vec!["en".to_owned(), " HI-latn".to_owned()]),
             fallback_language: Some("EN".to_owned()),
             max_recording_seconds: Some(600),
+            session_minutes: Some(SESSION_UNTIL_STOPPED),
             pasted_text_seconds: Some(5),
             learn_from_edits: Some(true),
             escape_cancels: Some(true),
@@ -417,6 +420,7 @@ mod tests {
         assert_eq!(stored.languages, vec!["en", "hi-Latn"]);
         assert_eq!(stored.fallback_language, "en");
         assert_eq!(stored.max_recording_seconds, 600);
+        assert_eq!(stored.session_minutes, SESSION_UNTIL_STOPPED);
         assert_eq!(stored.pasted_text_seconds, 5);
         assert!(stored.learn_from_edits);
         assert!(stored.escape_cancels);
@@ -451,6 +455,10 @@ mod tests {
             },
             SettingsPatch {
                 max_recording_seconds: Some(5),
+                ..SettingsPatch::default()
+            },
+            SettingsPatch {
+                session_minutes: Some(61),
                 ..SettingsPatch::default()
             },
             SettingsPatch {

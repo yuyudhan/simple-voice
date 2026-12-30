@@ -1408,7 +1408,9 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
 - **iPhone.** A keyboard cannot use the microphone, so the app records for it (MB-7). The first
   mic tap queues `startSession` and opens the app (`simplevoice://session`); the app starts a
   session: the audio engine runs in the background (`UIBackgroundModes: audio`) for
-  `sessionMinutes` after the last dictation. Later taps never leave the keyboard.
+  `sessionMinutes` after the last dictation (0: until the user turns it off). Later taps never leave
+  the keyboard. The engine's sound is dropped unless a recording is open, and headphones keep their
+  music profile: the phone's own microphone records.
     - _Targets_ (`gen/apple/project.yml`, regenerated with `xcodegen generate`, never with
       `tauri ios init`): the app, `SimpleVoiceKeyboard` (UIKit keyboard extension,
       `RequestsOpenAccess`) and `SimpleVoiceWidget` (the Live Activity). All three share the App
@@ -1418,10 +1420,12 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       into the plugin and both extensions): App Group files `SimpleVoice/status.json` (line, ready,
       needsKey, maxSeconds, fullKeyboard, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
-      `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`), plus
+      `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`, `openApp`), plus
       `levels.json` (see _Voice levels_). Each other write is followed by a Darwin notification
       (`dev.yuyudhan.simplevoice.request|reply|status|stopRecording`). A session is live while
-      `endsAt` is ahead and the 5-second heartbeat `aliveAt` is under 15 s old. A `text` reply not
+      `endsAt` is ahead and the 5-second heartbeat `aliveAt` is under 15 s old. The keyboard opens the
+      app when it is not, on `openApp`, and when `start` gets no answer within 2 s (the app was
+      closed or updated moments ago). A `text` reply not
       acknowledged within 2 s goes to the clipboard and the row is marked not pasted (D-15).
     - _Voice levels_ (MB-18, `SvShared/VoiceLevels.swift`): while recording, the app cuts the sound into
       30 RMS levels a second, as the desktop's recorder does, and writes the last 8 with their running
@@ -1433,7 +1437,9 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       Rust-side `Channel` (`listen`); Swift sends `status`, `dictate {wavPath, durationMs}`,
       `retry {historyId}`, `notInserted {historyId}`; the app (`features/session/`) answers each
       with `reply {id, body}` (a `Dictation`, or the status plus `sessionMinutes`) and calls
-      `refresh` after a settings or Groq key change. The plugin does nothing on Android.
+      `refresh` after a settings or Groq key change. The app's screens read the session with
+      `get_ready_session` and end it with `end_ready_session` (`features/session/ReadyBanner.tsx`).
+      The plugin does nothing on Android.
     - _Apple Speech_ (`AppleSpeech.swift`, `SpeechAnalyzer`, iOS 26+): iOS installs and keeps its
       files. The phone fetches them by itself while online when Apple Speech may run next: chosen,
       nothing chosen yet, or standing in for Groq offline (`appleSpeechOffline`). The simulator has
@@ -1452,12 +1458,14 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       today (`NoPhoneModels` in `sv-ffi`, `speech_reach` in the plugin). It needs its own engine behind
       the trait, with a list of the models it has (Core ML packs do not run there), its downloads, and
       a place to run them outside the keyboard's request thread.
-    - _End of a session_ (`SvShared/SessionRules.swift`): its time is up or the phone is locked, and
-      nothing is being recorded or on its way to the keyboard. A lock is
-      `protectedDataWillBecomeUnavailable`, which iOS sends about 10 seconds after locking and only
-      with a passcode set. The app ends a recording 5 seconds past `maxSeconds` itself, in case the
-      keyboard is gone. When iOS stops the audio engine (another microphone), the app starts it again
-      or ends the session; otherwise it would be suspended with the session open.
+    - _The session_ (`SvShared/ReadySession.swift`, `SvShared/SessionRules.swift`) ends when its time
+      is up and nothing is being recorded or on its way to the keyboard, or when the user turns it off
+      or closes the app; a lock does not end it. When iOS takes the microphone (an interruption,
+      another app, an audio service restart) the session is cut: it keeps its end time, a recording is
+      transcribed up to there, and the app tries again when the interruption ends, at every heartbeat
+      while a background task keeps it running (about 30 seconds), at a mic tap and when it is opened.
+      At launch, a session still in `status.json` is restored as cut. The app ends a recording 5
+      seconds past `maxSeconds` itself, in case the keyboard is gone.
     - _Live Activity_ (`SvShared/RecordingCard.swift`): "Recording" with the time spoken and a round
       stop button, only while something records. iOS requires none: that rule is for
       `AudioRecordingIntent`, which the app does not use. iOS lets an app put one up only while it is

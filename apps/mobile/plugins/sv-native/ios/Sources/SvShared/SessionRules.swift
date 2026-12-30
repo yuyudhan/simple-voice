@@ -1,6 +1,6 @@
 // FilePath: apps/mobile/plugins/sv-native/ios/Sources/SvShared/SessionRules.swift
-// When a session lets go of the microphone (MB-7): its time is up, or the phone is locked, and
-// nothing is being recorded or written down.
+// When a session lets go of the microphone (MB-7): its time is up, and nothing is being recorded or
+// written down. Locking the phone does not end it: the next tap would have to open the app.
 
 import Foundation
 
@@ -12,16 +12,14 @@ public struct SessionMoment {
     /// How long that recording is: a long one takes longer to write down.
     public var deliveringSeconds: TimeInterval = 0
     public var maxSeconds: Int
-    public var locked: Bool
 
     public init(
-        endsAt: Date, recordingSince: Date? = nil, deliveringSince: Date? = nil, maxSeconds: Int, locked: Bool = false
+        endsAt: Date, recordingSince: Date? = nil, deliveringSince: Date? = nil, maxSeconds: Int
     ) {
         self.endsAt = endsAt
         self.recordingSince = recordingSince
         self.deliveringSince = deliveringSince
         self.maxSeconds = maxSeconds
-        self.locked = locked
     }
 
     public enum Step: Equatable {
@@ -39,7 +37,9 @@ public struct SessionMoment {
             let limit = TimeInterval(maxSeconds) + Self.stopGrace
             return now.timeIntervalSince(recordingSince) >= limit ? .finishRecording : .keep
         }
-        if let deliveringSince, now.timeIntervalSince(deliveringSince) < Self.deliveryLimit + deliveringSeconds { return .keep }
-        return locked || now >= endsAt ? .end : .keep
+        if let deliveringSince, now.timeIntervalSince(deliveringSince) < Self.deliveryLimit + deliveringSeconds {
+            return .keep
+        }
+        return now >= endsAt ? .end : .keep
     }
 }

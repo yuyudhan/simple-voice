@@ -1,0 +1,33 @@
+/* FilePath: apps/mobile/src/features/session/ReadyBanner.css */
+.svm-ready {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 20px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+}
+
+.svm-ready__title {
+    margin: 0;
+    color: var(--text);
+    font: 600 15px var(--font-sans);
+}
+
+.svm-ready__text {
+    margin: 0;
+    color: var(--muted);
+    font: 400 13px/1.45 var(--font-sans);
+}
+
+.svm-ready__foot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.svm-ready__foot .sv-btn {
+    flex: none;
+}

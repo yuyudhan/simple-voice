@@ -6,6 +6,8 @@ import { ShellContext, type Page } from "../../../../src/app/ShellContext";
 import { DictionaryPage } from "../../../../src/features/dictionary/DictionaryPage";
 import { HistoryPage } from "../../../../src/features/history/HistoryPage";
 import { InsightsPage } from "../../../../src/features/insights/InsightsPage";
+import { ReadyBanner } from "../features/session/ReadyBanner";
+import { useReadySession } from "../features/session/useReadySession";
 import { MobileSettings } from "../features/settings/MobileSettings";
 import { SetupGuide } from "../features/setup/SetupGuide";
 import { useKeyboardRequest } from "../features/setup/useKeyboardRequest";
@@ -63,6 +65,7 @@ export function MobileApp() {
             document.removeEventListener("visibilitychange", onVisible);
         };
     }, []);
+    const { session, turnOff } = useReadySession();
 
     if (guide || !settings.onboardingComplete) {
         return <SetupGuide request={request} onRequest={setRequest} onClose={closeGuide} />;
@@ -72,6 +75,7 @@ export function MobileApp() {
         <ShellContext.Provider value={shell}>
             <div className="svm-shell">
                 <main className="svm-shell__content" key={`${tab}-${String(visits)}`}>
+                    <ReadyBanner session={session} onTurnOff={turnOff} />
                     {tab === "home" && <HistoryPage />}
                     {tab === "insights" && <InsightsPage />}
                     {tab === "dictionary" && <DictionaryPage />}

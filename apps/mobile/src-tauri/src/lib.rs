@@ -54,6 +54,8 @@ pub fn run() {
             features::models::voice_status,
             features::models::download_model,
             features::models::delete_model,
+            features::session::get_ready_session,
+            features::session::end_ready_session,
             features::setup::get_keyboard_setup,
             features::setup::open_keyboard_settings,
             features::setup::choose_keyboard,

@@ -102,6 +102,27 @@ struct Phone {
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
     }
 
+    /// XCTest has no public lock button; both selectors are XCUIDevice's own.
+    func lock() {
+        press("pressLockButton")
+        Thread.sleep(forTimeInterval: 2)
+        // The second press wakes the screen, which stays locked.
+        press("pressLockButton")
+        Thread.sleep(forTimeInterval: 2)
+    }
+
+    func unlock() {
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1)
+        host.activate()
+    }
+
+    private func press(_ name: String) {
+        let selector = NSSelectorFromString(name)
+        XCTAssertTrue(XCUIDevice.shared.responds(to: selector), "XCUIDevice has no \(name)")
+        XCUIDevice.shared.perform(selector)
+    }
+
     func isRunning(_ application: XCUIApplication) -> Bool {
         application.state == .runningForeground || application.state == .runningBackground
             || application.state == .runningBackgroundSuspended

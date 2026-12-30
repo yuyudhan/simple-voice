@@ -73,7 +73,7 @@ impl<R: Runtime> NativeBridge<R> {
             .map(|_| ())
     }
 
-    fn ask<T: serde::de::DeserializeOwned>(&self, method: &str) -> Result<T, String> {
+    pub(crate) fn ask<T: serde::de::DeserializeOwned>(&self, method: &str) -> Result<T, String> {
         self.ask_with(method, ())
     }
 

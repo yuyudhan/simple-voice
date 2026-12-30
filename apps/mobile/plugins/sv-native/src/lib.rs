@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod request;
+mod session;
 mod setup;
 mod speech;
 
@@ -16,6 +17,7 @@ use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{Manager, Runtime};
 
 pub use request::NativeRequest;
+pub use session::ReadySession;
 pub use setup::KeyboardSetup;
 pub use speech::{
     ModelArgs, ReachArgs, SpeechModelStatus, SpeechReach, TranscribeArgs, Transcript,

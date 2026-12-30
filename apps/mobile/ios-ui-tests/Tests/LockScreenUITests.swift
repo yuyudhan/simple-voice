@@ -13,13 +13,13 @@ final class LockScreenUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
     override func tearDown() async throws {
-        unlock()
+        phone.unlock()
         XCUIDevice.shared.appearance = .light
     }
 
     func test1_aReadySessionShowsNothing() {
         openSession()
-        lock()
+        phone.lock()
         keepScreen("ready")
         XCTAssertFalse(
             cardShows(), "a card without a recording:\n\(phone.springboard.debugDescription)")
@@ -30,7 +30,7 @@ final class LockScreenUITests: XCTestCase {
         for (name, look) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = look
             startRecording()
-            lock()
+            phone.lock()
             XCTAssertTrue(
                 stopOnCard.waitForExistence(timeout: 30),
                 "no card:\n\(phone.springboard.debugDescription)")
@@ -40,7 +40,7 @@ final class LockScreenUITests: XCTestCase {
                 stopOnCard.waitForNonExistence(timeout: 30), "the card stayed after the recording")
             XCTAssertFalse(cardShows(), "the card stayed after the recording")
             keepScreen("stopped-\(name)")
-            unlock()
+            phone.unlock()
         }
     }
 
@@ -48,7 +48,7 @@ final class LockScreenUITests: XCTestCase {
         openSession()
         startRecording()
         phone.host.buttons["Cancel recording"].firstMatch.tap()
-        lock()
+        phone.lock()
         XCTAssertFalse(cardShows(), "the card stayed after Cancel")
     }
 
@@ -59,7 +59,7 @@ final class LockScreenUITests: XCTestCase {
         phone.app.activate()
         XCTAssertTrue(phone.app.wait(for: .runningForeground, timeout: 30))
         Thread.sleep(forTimeInterval: 5)
-        lock()
+        phone.lock()
         XCTAssertFalse(cardShows(), "the card of the killed app stayed")
     }
 
@@ -93,27 +93,6 @@ final class LockScreenUITests: XCTestCase {
             format: "label CONTAINS 'Simple Voice' OR label BEGINSWITH 'Recording'")
         return phone.springboard.staticTexts.matching(ours).firstMatch.waitForExistence(timeout: 3)
             || stopOnCard.exists
-    }
-
-    /// XCTest has no public lock button; both selectors are XCUIDevice's own.
-    private func lock() {
-        press("pressLockButton")
-        Thread.sleep(forTimeInterval: 2)
-        // The second press wakes the screen, which stays locked.
-        press("pressLockButton")
-        Thread.sleep(forTimeInterval: 2)
-    }
-
-    private func unlock() {
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 1)
-        phone.host.activate()
-    }
-
-    private func press(_ name: String) {
-        let selector = NSSelectorFromString(name)
-        XCTAssertTrue(XCUIDevice.shared.responds(to: selector), "XCUIDevice has no \(name)")
-        XCUIDevice.shared.perform(selector)
     }
 
     private func keepScreen(_ name: String) {

@@ -149,6 +149,8 @@ pub enum DictionarySort {
 /// The Fn (Globe) key on its own. Carbon hot keys cannot register a lone modifier, so the app
 /// watches this key through the engine helper instead of the global-shortcut plugin.
 pub const FN_KEY_ACCELERATOR: &str = "Fn";
+/// `Settings::session_minutes` when only the user ends the session.
+pub const SESSION_UNTIL_STOPPED: u32 = 0;
 /// Linux keyboards report no Fn key to applications, so there hold and toggle share Ctrl+/: a
 /// tap toggles, a long press is push-to-talk.
 pub const DEFAULT_HOLD_SHORTCUT: &str = if cfg!(target_os = "linux") {
@@ -263,7 +265,8 @@ pub struct Settings {
     pub phone_model: String,
     /// iPhone: with Groq chosen, transcribe on the device with Apple Speech while offline (MB-4).
     pub apple_speech_offline: bool,
-    /// iPhone: how long a recording session stays available in the background (MB-7).
+    /// iPhone: how many minutes after the last dictation the keyboard can still record without opening
+    /// the app (MB-7), or `SESSION_UNTIL_STOPPED`.
     pub session_minutes: u32,
     /// Android: the full keyboard or the compact bar (MB-12).
     pub keyboard_style: KeyboardStyle,

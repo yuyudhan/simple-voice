@@ -15,6 +15,7 @@ import {
     type SelectOption,
 } from "../../../../../src/ui";
 import "../../../../../src/features/settings/models/models.css";
+import { IS_IPHONE } from "../../app/device";
 import { KeyboardSetupGroup } from "../setup/KeyboardSetupGroup";
 import type { KeyboardRequest } from "../setup/setupApi";
 import { GROQ, useActiveVoice, VoicePicker } from "../voice/VoicePicker";
@@ -30,13 +31,20 @@ const KEYBOARD_OPTIONS: SegmentedOption<KeyboardStyle>[] = [
     { value: "full", label: "Full" },
 ];
 
-const SESSION_OPTIONS: SelectOption<string>[] = [5, 10, 15, 30, 60].map((minutes) => ({
-    value: String(minutes),
-    label: `${String(minutes)} minutes`,
-}));
+const READY_OPTIONS: SelectOption<string>[] = [
+    { value: "5", label: "5 minutes" },
+    { value: "15", label: "15 minutes" },
+    { value: "60", label: "1 hour" },
+    { value: "0", label: "Until I turn it off" },
+];
 
-/** Only the iPhone runs voice models itself, and only its keyboard needs a session. */
-const IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
+/** The choices, and a length chosen when the list had others. */
+function readyOptions(minutes: number): SelectOption<string>[] {
+    const value = String(minutes);
+    if (READY_OPTIONS.some((option) => option.value === value)) return READY_OPTIONS;
+    return [{ value, label: `${value} minutes` }, ...READY_OPTIONS];
+}
+
 /** Its keyboard still opens in the chosen size; the iPhone one has a button for that. */
 const IS_ANDROID = navigator.userAgent.includes("Android");
 
@@ -91,12 +99,12 @@ export function MobileSettings({
                                 </SettingRow>
                             )}
                             <SettingRow
-                                title="Session length"
-                                description="The keyboard can't use the microphone, so Simple Voice keeps it ready this long after your last dictation."
+                                title="Stay ready for"
+                                description="This long after your last dictation, the keyboard's mic works without opening Simple Voice, also after the phone was locked. iOS shows its orange dot meanwhile. Nothing is recorded, kept or sent until you tap the mic. A longer time uses more battery."
                             >
                                 <Select
                                     value={String(settings.sessionMinutes)}
-                                    options={SESSION_OPTIONS}
+                                    options={readyOptions(settings.sessionMinutes)}
                                     onChange={(value) => {
                                         void update({ sessionMinutes: Number(value) });
                                     }}

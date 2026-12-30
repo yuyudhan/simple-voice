@@ -20,7 +20,7 @@ enum RecorderError: LocalizedError {
     }
 }
 
-final class Recorder {
+final class Recorder: SessionMicrophone {
     private var engine = AVAudioEngine()
     private let lock = NSLock()
     private var writer: WavWriter?
@@ -44,20 +44,17 @@ final class Recorder {
         return writer != nil
     }
 
-    /// Starts the audio session and the engine. Must run while the app is in the foreground.
+    /// Starts the audio session and a new engine; a recording continues. iOS allows a first start only
+    /// while the app is open.
     func start() throws {
-        guard !running else { return }
         dropEngine()
         let audio = AVAudioSession.sharedInstance()
-        // Mixing keeps music playing; the app holds the microphone, not the speaker.
-        try audio.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
+        // Mixing keeps music playing. Without the hands-free profile, headphones keep their music
+        // quality while the session waits; the phone is in the user's hand, so its own microphone hears.
+        try audio.setCategory(
+            .playAndRecord, mode: .default,
+            options: [.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker])
         try audio.setActive(true)
-        try startEngine()
-    }
-
-    /// Goes on with the microphone in use now, after iOS stopped the engine; a recording continues.
-    func restart() throws {
-        dropEngine()
         try startEngine()
     }
 
@@ -227,5 +224,16 @@ final class WavWriter {
         text("data")
         int32(dataBytes)
         return data
+    }
+}
+
+extension Recorder {
+    static let takenMessage = "A call or another app is using the microphone"
+
+    /// Whether `error` says that iOS keeps the microphone for a call or another app.
+    static func isTaken(_ error: Error) -> Bool {
+        let code = (error as NSError).code
+        return code == AVAudioSession.ErrorCode.insufficientPriority.rawValue
+            || code == AVAudioSession.ErrorCode.isBusy.rawValue
     }
 }
