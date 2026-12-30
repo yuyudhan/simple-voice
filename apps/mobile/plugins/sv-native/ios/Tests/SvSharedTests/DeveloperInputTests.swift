@@ -43,17 +43,17 @@ final class DeveloperInputTests: XCTestCase {
     }
 
     func testUpKeepsTheColumn() throws {
-        XCTAssertEqual(try move(.up, "hello\nwor|ld"), "hel|lo\nworld")
+        XCTAssertEqual(try move(.up, "abcde\nwor|ld"), "abc|de\nworld")
         XCTAssertEqual(try move(.up, "hi\nwor|ld"), "hi|\nworld")
         XCTAssertEqual(try move(.up, "a\n\nwor|ld"), "a\n|\nworld")
         XCTAssertEqual(try move(.up, "one\ntwo\n|"), "one\n|two\n")
-        XCTAssertEqual(try move(.up, "hel|lo"), "|hello")
+        XCTAssertEqual(try move(.up, "abc|de"), "|abcde")
     }
 
     func testDownKeepsTheColumn() throws {
-        XCTAssertEqual(try move(.down, "hel|lo\nworld"), "hello\nwor|ld")
-        XCTAssertEqual(try move(.down, "hel|lo\nhi\nyou"), "hello\nhi|\nyou")
-        XCTAssertEqual(try move(.down, "hel|lo\n\nyou"), "hello\n|\nyou")
-        XCTAssertEqual(try move(.down, "hel|lo"), "hello|")
+        XCTAssertEqual(try move(.down, "abc|de\nworld"), "abcde\nwor|ld")
+        XCTAssertEqual(try move(.down, "abc|de\nhi\nyou"), "abcde\nhi|\nyou")
+        XCTAssertEqual(try move(.down, "abc|de\n\nyou"), "abcde\n|\nyou")
+        XCTAssertEqual(try move(.down, "abc|de"), "abcde|")
     }
 }
