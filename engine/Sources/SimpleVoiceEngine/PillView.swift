@@ -3,6 +3,7 @@
 // Its palette is fixed because it floats over arbitrary apps in either appearance, so it ignores
 // the app theme (the one exception in docs/internal/design.md).
 
+import EngineCore
 import Observation
 import SwiftUI
 
@@ -24,52 +25,13 @@ final class PillModel {
     @ObservationIgnored let meter = LevelMeter()
 }
 
-/// Turns the ~30 Hz level stream into smooth bar heights, one step per displayed frame.
-@MainActor
-final class LevelMeter {
-    static let barCount = 11
-    private static let attack = 0.45
-    private static let decay = 0.12
-    /// Centre bars reach higher than the edges, like a voice envelope.
-    private static let profile: [Double] = (0..<barCount).map { index in
-        let x = (Double(index) - Double(barCount - 1) / 2) / (Double(barCount - 1) / 2)
-        return 0.4 + 0.6 * cos(x * .pi / 2)
-    }
-
-    /// RMS level of the latest audio block, 0...1.
-    var level = 0.0
-    private var heights = [Double](repeating: 0, count: barCount)
-    private var lastTime: TimeInterval?
-
-    func reset() {
-        level = 0
-        heights = [Double](repeating: 0, count: Self.barCount)
-        lastTime = nil
-    }
-
-    /// Eases every bar toward the current level and returns the heights (0...1). The easing is
-    /// scaled to 60 Hz frames, so a 120 Hz display moves the bars at the same speed.
-    func advance(to time: TimeInterval) -> [Double] {
-        let frames = lastTime.map { min(max((time - $0) * 60, 0), 4) } ?? 1
-        lastTime = time
-        // Perceived loudness is closer to the square root of the RMS level.
-        let target = min(1, level.squareRoot() * 1.25)
-        for index in heights.indices {
-            let wobble = 0.72 + 0.28 * sin(time * 1000 / (140 + Double(index) * 23) + Double(index) * 1.7)
-            let desired = target * Self.profile[index] * wobble
-            let rate = desired > heights[index] ? Self.attack : Self.decay
-            heights[index] += (desired - heights[index]) * (1 - pow(1 - rate, frames))
-        }
-        return heights
-    }
-}
-
 enum PillStyle {
     /// Wide enough for the longest pill (an 80-character preview) plus its shadow.
     static let windowSize = CGSize(width: 580, height: 56)
     /// The pill hugs a finished dictation's text up to this width.
     static let maxPillWidth: CGFloat = 560
-    static let ease = Animation.timingCurve(0.25, 0.8, 0.25, 1, duration: 0.2)
+    static let ease = timingCurve(RecordingMotion.change)
+    static let lightEase = timingCurve(RecordingMotion.lightChange)
 
     static let background = rgb(0x1C1C1F, 0.94)
     static let rim = rgb(0x000000, 0.55)
@@ -77,8 +39,6 @@ enum PillStyle {
     static let well = rgb(0xFFFFFF, 0.06)
     static let text = rgb(0xF3F1ED)
     static let muted = rgb(0xF3F1ED, 0.6)
-    static let dimOpacity = 0.26
-    static let mutedOpacity = 0.6
     static let signal = rgb(0xFF6A2E)
     static let signalGlow = rgb(0xFF6A2E, 0.55)
     static let signalHalo = rgb(0xFF6A2E, 0.2)
@@ -90,6 +50,11 @@ enum PillStyle {
     static let warning = rgb(0xF0C05A)
     static let warningWell = rgb(0xF0C05A, 0.16)
     static let shadow = rgb(0x000000, 0.3)
+
+    private static func timingCurve(_ duration: Double) -> Animation {
+        let ease = RecordingMotion.ease
+        return .timingCurve(ease.x1, ease.y1, ease.x2, ease.y2, duration: duration)
+    }
 
     private static func rgb(_ hex: UInt32, _ opacity: Double = 1) -> Color {
         Color(
@@ -106,10 +71,6 @@ struct PillView: View {
     let model: PillModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let barMin = 3.0
-    private static let barMax = 22.0
-    /// Bars above this share of their range are the loudest and light up in signal orange.
-    private static let hotLevel = 0.62
     /// The pill's widest text: its maximum width less the glyph, the gap and the padding.
     private static let maxTextWidth = PillStyle.maxPillWidth - 8 - 22 - 9 - 13
 
@@ -193,7 +154,7 @@ struct PillView: View {
         }
         .foregroundStyle(tint)
         .frame(width: 22, height: 22)
-        .animation(.timingCurve(0.25, 0.8, 0.25, 1, duration: 0.15), value: phase)
+        .animation(PillStyle.lightEase, value: phase)
     }
 
     @ViewBuilder
@@ -208,8 +169,7 @@ struct PillView: View {
                 Circle().fill(PillStyle.signal).frame(width: 8, height: 8)
                     .shadow(color: PillStyle.signalGlow, radius: 4)
             }
-            // The on-air light breathes between full and 55 % every 1.6 s.
-            .opacity(reduceMotion ? 1 : 0.775 + 0.225 * cos(2 * .pi * time / 1.6))
+            .opacity(reduceMotion ? 1 : RecordingMotion.breath(at: time))
         case .done:
             Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy))
         case .error:
@@ -249,12 +209,12 @@ struct PillView: View {
 
     private func bars(_ phase: PillPhase, at time: TimeInterval) -> some View {
         let levels = phase == .recording ? model.meter.advance(to: time) : []
-        return HStack(spacing: 2) {
-            ForEach(0..<LevelMeter.barCount, id: \.self) { index in
+        return HStack(spacing: RecordingMotion.barSpacing) {
+            ForEach(0..<RecordingMotion.barCount, id: \.self) { index in
                 let bar = Self.bar(index, phase, levels, at: time)
-                RoundedRectangle(cornerRadius: 1.5)
+                RoundedRectangle(cornerRadius: RecordingMotion.barCorner)
                     .fill(bar.color)
-                    .frame(width: 3, height: bar.height)
+                    .frame(width: RecordingMotion.barWidth, height: bar.height)
             }
         }
         .frame(maxWidth: .infinity)
@@ -267,29 +227,14 @@ struct PillView: View {
         switch phase {
         case .recording:
             let level = levels.indices.contains(index) ? levels[index] : 0
-            return (barMin + level * (barMax - barMin), level > hotLevel ? PillStyle.signal : PillStyle.text)
+            let color = level > RecordingMotion.hotLevel ? PillStyle.signal : PillStyle.text
+            return (RecordingMotion.barHeight(level), color)
         case .transcribing, .formatting:
-            // A wave runs across the bars while the text is being produced.
-            let cycle = 1.2
-            let offset = (time - Double(index) * 0.08).truncatingRemainder(dividingBy: cycle)
-            let progress = (offset < 0 ? offset + cycle : offset) / cycle
-            let rise: Double
-            if progress < 0.35 {
-                rise = smoothstep(progress / 0.35)
-            } else if progress < 0.7 {
-                rise = smoothstep(1 - (progress - 0.35) / 0.35)
-            } else {
-                rise = 0
-            }
-            let opacity = PillStyle.dimOpacity + (PillStyle.mutedOpacity - PillStyle.dimOpacity) * rise
-            return (4 + 6 * rise, PillStyle.text.opacity(opacity))
+            let wave = RecordingMotion.wave(bar: index, at: time)
+            return (wave.height, PillStyle.text.opacity(wave.opacity))
         default:
-            return (barMin, PillStyle.text.opacity(PillStyle.dimOpacity))
+            return (RecordingMotion.barMin, PillStyle.text.opacity(RecordingMotion.dimOpacity))
         }
-    }
-
-    private static func smoothstep(_ value: Double) -> Double {
-        value * value * (3 - 2 * value)
     }
 
     // MARK: - Trailing readout
@@ -298,7 +243,7 @@ struct PillView: View {
     private func trailing(_ phase: PillPhase, at time: TimeInterval) -> some View {
         switch phase {
         case .recording:
-            Text(Self.elapsed(from: model.startedAt.timeIntervalSinceReferenceDate, to: time))
+            Text(RecordingMotion.clock(Int(time - model.startedAt.timeIntervalSinceReferenceDate)))
                 .font(.system(size: 11.5, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(PillStyle.muted)
@@ -316,11 +261,5 @@ struct PillView: View {
         default:
             EmptyView()
         }
-    }
-
-    private static func elapsed(from start: TimeInterval, to now: TimeInterval) -> String {
-        let total = max(0, Int(now - start))
-        let seconds = total % 60
-        return "\(total / 60):\(seconds < 10 ? "0" : "")\(seconds)"
     }
 }

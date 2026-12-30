@@ -39,7 +39,7 @@ final class SessionController {
 
     private static let heartbeatSeconds: TimeInterval = 5
     private static let ackSeconds: TimeInterval = 2
-    private static let meterSeconds: TimeInterval = 0.08
+    private static let meterSeconds: TimeInterval = 0.05
     private static let defaultMaxSeconds = 300
 
     init(core: RustCore, speech: SpeechModels) {
@@ -222,9 +222,14 @@ final class SessionController {
         recordingSince = Date()
         extendSession()
         meter?.invalidate()
+        var shared = VoiceLevels()
+        files?.levels = shared
         meter = Timer.scheduledTimer(withTimeInterval: Self.meterSeconds, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.files?.level = self.recorder.level
+            let levels = self.recorder.levels
+            guard levels != shared else { return }
+            shared = levels
+            self.files?.levels = levels
         }
         reply(request.id, .recording)
     }
@@ -265,7 +270,6 @@ final class SessionController {
     private func endRecording() -> (url: URL, durationMs: Int64)? {
         meter?.invalidate()
         meter = nil
-        files?.level = 0
         recordingRequest = nil
         recordingSince = nil
         let recording = recorder.finish()

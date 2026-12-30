@@ -6,6 +6,7 @@
 
 import AVFoundation
 import Foundation
+import SvShared
 
 enum RecorderError: LocalizedError {
     case format
@@ -24,19 +25,17 @@ final class Recorder {
     private let lock = NSLock()
     private var writer: WavWriter?
     private var converter: AVAudioConverter?
-    private var peak: Float = 0
+    private var slicer = LevelSlicer()
     private var started = false
 
     /// False too when iOS stopped the engine by itself.
     var running: Bool { started && engine.isRunning }
 
-    /// The loudest sample since the last read, 0 to 1.
-    var level: Float {
+    /// The voice levels since `begin`.
+    var levels: VoiceLevels {
         lock.lock()
         defer { lock.unlock() }
-        let value = peak
-        peak = 0
-        return value
+        return slicer.levels
     }
 
     var isRecording: Bool {
@@ -107,6 +106,7 @@ final class Recorder {
         let next = try WavWriter(url: url)
         lock.lock()
         writer = next
+        slicer = LevelSlicer()
         lock.unlock()
     }
 
@@ -129,10 +129,12 @@ final class Recorder {
     }
 
     private func receive(_ buffer: AVAudioPCMBuffer) {
-        let loudest = Self.peak(of: buffer)
         lock.lock()
-        peak = max(peak, loudest)
         let current = writer
+        if current != nil, let channel = buffer.floatChannelData?[0] {
+            let sound = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+            slicer.add(sound, sampleRate: buffer.format.sampleRate)
+        }
         lock.unlock()
         guard let current, let converter else { return }
         let ratio = converter.outputFormat.sampleRate / buffer.format.sampleRate
@@ -150,15 +152,6 @@ final class Recorder {
             return buffer
         }
         if error == nil { current.append(out) }
-    }
-
-    private static func peak(of buffer: AVAudioPCMBuffer) -> Float {
-        guard let channel = buffer.floatChannelData?[0] else { return 0 }
-        var loudest: Float = 0
-        for index in 0 ..< Int(buffer.frameLength) {
-            loudest = max(loudest, abs(channel[index]))
-        }
-        return min(loudest, 1)
     }
 }
 

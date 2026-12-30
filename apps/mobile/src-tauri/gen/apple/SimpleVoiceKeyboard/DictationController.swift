@@ -2,7 +2,7 @@
 // The mic's side of the keyboard. An iPhone keyboard cannot record (MB-7), so it asks the Simple
 // Voice app, which keeps a recording session in the background, through the App Group files in
 // SvShared/Bridge.swift: requests go out, replies and the status come back, each announced by a
-// Darwin notification. This class turns that exchange into the top bar's text and mic state.
+// Darwin notification. This class turns that exchange into the top bar's face and mic state.
 
 import UIKit
 
@@ -11,11 +11,11 @@ protocol DictationHost: AnyObject {
     var hasFullAccess: Bool { get }
     /// The keyboard is on screen with its text field; until then nothing may ask iOS about either.
     var isFieldConnected: Bool { get }
-    func showStatus(_ line: String, tone: Tone)
+    func showStatus(_ face: PillFace)
     func showMic(_ state: MicState)
     /// The "Full keyboard" switch from the app's latest status; `nil` counts as on.
     func useFullKeyboard(_ allowed: Bool?)
-    func showLevel(_ level: Float)
+    func showLevels(_ levels: VoiceLevels)
     func insertDictation(_ text: String)
     /// Opens `url` in the app; `completion` says whether that worked.
     func openApp(_ url: URL, completion: @escaping (Bool) -> Void)
@@ -33,7 +33,7 @@ final class DictationController {
         case recording(since: Date)
         case working(String)
         /// A message shown for a moment, then the status line returns.
-        case notice(String, Tone)
+        case notice(PillFace)
     }
 
     private weak var host: DictationHost?
@@ -55,7 +55,9 @@ final class DictationController {
 
     private static let startTimeout: TimeInterval = 3
     private static let noticeSeconds: TimeInterval = 2.5
-    private static let meterInterval: TimeInterval = 0.08
+    /// As long as the desktop pill shows a finished dictation.
+    private static let doneSeconds: TimeInterval = 1.2
+    private static let meterInterval: TimeInterval = 0.05
     private static let recheckInterval: TimeInterval = 1
     private static let defaultMaxSeconds = 300
 
@@ -144,7 +146,7 @@ final class DictationController {
         switch phase {
         case .starting, .stalled, .recording:
             send(.cancel)
-            notice("Cancelled", tone: .working)
+            notice(.quiet("Cancelled"))
         case .idle, .opening, .working, .notice:
             break
         }
@@ -167,7 +169,7 @@ final class DictationController {
         }
         retryId = nil
         send(.retry, historyId: id)
-        setPhase(.working("Retrying…"))
+        setPhase(.working("Retrying"))
     }
 
     private func openSession() {
@@ -176,13 +178,13 @@ final class DictationController {
         setPhase(.opening)
         host.openApp(url) { [weak self] opened in
             guard let self, !opened, self.phase == .opening else { return }
-            self.notice("Open Simple Voice to start dictating", tone: .blocked)
+            self.notice(.error("Open Simple Voice to start dictating"))
         }
     }
 
     private func stop() {
         send(.stop)
-        setPhase(.working("Transcribing…"))
+        setPhase(.working("Transcribing"))
     }
 
     private func send(_ kind: RequestKind, historyId: Int64? = nil) {
@@ -215,29 +217,30 @@ final class DictationController {
             guard phase == .starting || phase == .stalled else { return }
             setPhase(.recording(since: Date(timeIntervalSince1970: reply.at / 1000)))
         case .text:
-            setPhase(.idle)
-            host?.insertDictation(reply.text ?? "")
+            let text = reply.text ?? ""
+            notice(.done(text.trimmingCharacters(in: .whitespacesAndNewlines)), for: Self.doneSeconds)
+            host?.insertDictation(text)
             // The ack tells the app the text landed; without it the app copies it instead (D-15).
             send(.ack, historyId: reply.historyId)
         case .noSpeech:
-            notice("Nothing heard", tone: .working)
+            notice(.quiet("Nothing heard"))
         case .failed:
             if let id = reply.historyId {
                 retryId = id
                 setPhase(.idle)
             } else {
-                notice(reply.message ?? "Dictation failed", tone: .blocked)
+                notice(.error(reply.message ?? "Dictation failed"))
             }
         case .error:
-            notice(reply.message ?? "Dictation failed", tone: .blocked)
+            notice(.error(reply.message ?? "Dictation failed"))
         case .sessionEnded:
             setPhase(.idle)
         }
     }
 
-    private func notice(_ line: String, tone: Tone) {
-        setPhase(.notice(line, tone))
-        timeout = timer(after: Self.noticeSeconds) { controller in
+    private func notice(_ face: PillFace, for seconds: TimeInterval? = nil) {
+        setPhase(.notice(face))
+        timeout = timer(after: seconds ?? Self.noticeSeconds) { controller in
             if case .notice = controller.phase { controller.setPhase(.idle) }
         }
     }
@@ -263,7 +266,7 @@ final class DictationController {
         clock = timer(after: 1, repeats: true) { controller in controller.render() }
         meter = timer(after: Self.meterInterval, repeats: true) { controller in
             guard let files = controller.files else { return }
-            controller.host?.showLevel(files.level)
+            controller.host?.showLevels(files.levels)
         }
     }
 
@@ -288,13 +291,13 @@ final class DictationController {
         case .idle:
             renderIdle(host)
         case .opening:
-            host.showStatus("Opening Simple Voice…", tone: .working)
+            host.showStatus(.quiet("Opening Simple Voice"))
             host.showMic(.idle)
         case .starting:
-            host.showStatus("Starting…", tone: .working)
+            host.showStatus(.starting)
             host.showMic(.busy)
         case .stalled:
-            host.showStatus("Simple Voice didn't answer · tap the mic to retry", tone: .blocked)
+            host.showStatus(.error("Simple Voice didn't answer · tap the mic to retry"))
             host.showMic(.idle)
         case .recording(let since):
             let seconds = max(Int(Date().timeIntervalSince(since)), 0)
@@ -303,33 +306,33 @@ final class DictationController {
                 stop()
                 return
             }
-            host.showStatus(String(format: "Recording · %d:%02d", seconds / 60, seconds % 60), tone: .recording)
+            host.showStatus(.recording(seconds: seconds))
             host.showMic(.recording)
-        case .working(let line):
-            host.showStatus(line, tone: .working)
+        case .working(let word):
+            host.showStatus(.working(word))
             host.showMic(.busy)
-        case .notice(let line, let tone):
-            host.showStatus(line, tone: tone)
+        case .notice(let face):
+            host.showStatus(face)
             host.showMic(idleMic)
         }
     }
 
     private func renderIdle(_ host: DictationHost) {
         if let message = access.message {
-            host.showStatus(message, tone: .blocked)
+            host.showStatus(.blocked(message))
             host.showMic(.disabled)
             startRechecking()
             return
         }
         stopRechecking()
         if retryId != nil {
-            host.showStatus("Not sent · tap to retry", tone: .retry)
+            host.showStatus(.retry("Not sent · tap to retry"))
         } else if let status {
-            host.showStatus(status.line, tone: status.ready ? .ready : .blocked)
+            host.showStatus(status.ready ? .ready(status.line) : .blocked(status.line))
         } else {
             // Reading the keychain group while the app writes to the App Group finds nothing.
             let code = files?.groupFault.map { " · code \($0.code)" } ?? ""
-            host.showStatus("Open Simple Voice to set it up\(code)", tone: .blocked)
+            host.showStatus(.blocked("Open Simple Voice to set it up\(code)"))
         }
         host.showMic(idleMic)
     }

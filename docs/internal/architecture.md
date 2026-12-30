@@ -1418,11 +1418,17 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       into the plugin and both extensions): App Group files `SimpleVoice/status.json` (line, ready,
       needsKey, maxSeconds, fullKeyboard, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
-      `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`), plus the
-      level in shared `UserDefaults`. Each write is followed by a Darwin notification
+      `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`), plus
+      `levels.json` (see _Voice levels_). Each other write is followed by a Darwin notification
       (`dev.yuyudhan.simplevoice.request|reply|status|stopRecording`). A session is live while
       `endsAt` is ahead and the 5-second heartbeat `aliveAt` is under 15 s old. A `text` reply not
       acknowledged within 2 s goes to the clipboard and the row is marked not pasted (D-15).
+    - _Voice levels_ (MB-18, `SvShared/VoiceLevels.swift`): while recording, the app cuts the sound into
+      30 RMS levels a second, as the desktop's recorder does, and writes the last 8 with their running
+      count to `levels.json`, at most 20 times a second. The keyboard looks as often, plays each level
+      once in turn and lets the bars fall when none come for half a second. `RecordingPill` draws from
+      a display link that exists only while recording; the wave and the breathing light are Core
+      Animation loops outside the keyboard's process. `PillFace` lists the bar's states.
     - _Swift ↔ Rust_ (`tauri-plugin-sv-native`): Rust registers the Swift plugin and hands it a
       Rust-side `Channel` (`listen`); Swift sends `status`, `dictate {wavPath, durationMs}`,
       `retry {historyId}`, `notInserted {historyId}`; the app (`features/session/`) answers each

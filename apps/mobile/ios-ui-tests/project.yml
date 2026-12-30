@@ -27,6 +27,7 @@ targets:
         sources: [Tests]
         dependencies:
             - target: KeyboardHost
+            - target: SvShared
     # The unit tests of what the app and the keyboard share, as a framework so they import it.
     SvShared:
         type: framework

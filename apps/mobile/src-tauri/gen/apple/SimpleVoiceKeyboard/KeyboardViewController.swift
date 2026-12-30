@@ -142,6 +142,7 @@ final class KeyboardViewController: UIInputViewController {
         sizeKey?.finishTouches()
         developerKeys?.finishTouches()
         dictation?.disappear()
+        topBar?.rest()
         super.viewWillDisappear(animated)
     }
 
@@ -416,8 +417,8 @@ extension KeyboardViewController: TopBarDelegate {
 }
 
 extension KeyboardViewController: DictationHost {
-    func showStatus(_ line: String, tone: Tone) {
-        topBar?.setStatus(line, tone: tone)
+    func showStatus(_ face: PillFace) {
+        topBar?.setStatus(face)
     }
 
     func useFullKeyboard(_ allowed: Bool?) {
@@ -430,8 +431,8 @@ extension KeyboardViewController: DictationHost {
         topBar?.setMic(state)
     }
 
-    func showLevel(_ level: Float) {
-        topBar?.setLevel(level)
+    func showLevels(_ levels: VoiceLevels) {
+        topBar?.setLevels(levels)
     }
 
     func insertDictation(_ text: String) {

@@ -1,6 +1,6 @@
 // FilePath: apps/mobile/plugins/sv-native/ios/Sources/SvShared/Bridge.swift
 // What the iPhone keyboard and the app share (App Group, else keychain): a status the app
-// keeps current, a queue of keyboard requests, the app's latest reply and the microphone level.
+// keeps current, a queue of keyboard requests, the app's latest reply and the voice levels.
 // Each side writes, then posts a Darwin notification so the other reads at once. Compiled into
 // the sv-native plugin (module SvShared) and directly into the keyboard and widget targets.
 
@@ -161,7 +161,7 @@ public final class SharedFiles {
 
     private static let status = "status.json"
     private static let reply = "reply.json"
-    private static let level = "level"
+    private static let voiceLevels = "levels.json"
     private static let liveWords = "live-words"
     private static let keyboardSeen = "keyboard-seen"
     private static let requestPrefix = "request-"
@@ -202,20 +202,10 @@ public final class SharedFiles {
         store.write(Self.keyboardSeen, Data([1]))
     }
 
-    /// The microphone level, 0 to 1, written about 12 times a second while recording.
-    public var level: Float {
-        get {
-            guard let data = store.read(Self.level), let text = String(data: data, encoding: .utf8) else { return 0 }
-            return Float(text) ?? 0
-        }
-        set { store.write(Self.level, Data(String(newValue).utf8)) }
-    }
-
-    /// The end of what was said so far in the recording under way; empty when its voice only hears
-    /// finished recordings. Display only (LT-3).
-    public var liveWords: String {
-        get { store.read(Self.liveWords).map { String(decoding: $0, as: UTF8.self) } ?? "" }
-        set { store.write(Self.liveWords, Data(newValue.utf8)) }
+    /// The voice levels of the recording under way, written up to 20 times a second.
+    public var levels: VoiceLevels {
+        get { read(VoiceLevels.self, Self.voiceLevels) ?? VoiceLevels() }
+        set { write(newValue, Self.voiceLevels) }
     }
 
     private func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {

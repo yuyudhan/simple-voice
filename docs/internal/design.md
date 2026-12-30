@@ -53,9 +53,10 @@ document; when the language changes, change it here in the same commit.
 
 Components never hard-code colours. The overlay pill is the single exception: it floats over
 arbitrary apps, so it keeps a fixed graphite palette in both themes. It is drawn natively by the
-Swift helper, so its palette, sizes and motion live in `PillStyle`
-(`engine/Sources/SimpleVoiceEngine/PillView.swift`), not in `src/styles/`; its icons are SF
-Symbols.
+Swift helper, so its palette and sizes live in `PillStyle`
+(`engine/Sources/SimpleVoiceEngine/PillView.swift`), not in `src/styles/`, and its bars and motion
+in `RecordingMotion` (`engine/Sources/EngineCore/`), which the iPhone keyboard shares; its icons
+are SF Symbols.
 
 ## Type scale
 
@@ -93,6 +94,10 @@ Symbols.
   value and a 1 dp `--backdrop` edge, not outlines: letter keys are the brightest step, function
   keys a quieter one. The key preview is the one floating thing, so the one shadow. The accent
   marks the mic, caps lock, a long-press character and a return key that sends or searches.
+- **Voice bar pill** (iPhone keyboard, `RecordingPill.swift`). The desktop pill in the bar: same bars,
+  light, wave and timing (`EngineCore/RecordingMotion.swift`, one copy), but in the keyboard's
+  `Palette`, not graphite, because it sits in a themed keyboard. Its face is a letter key's: `--panel`
+  in light, `--surface-hover` in dark.
 
 ## Themes
 

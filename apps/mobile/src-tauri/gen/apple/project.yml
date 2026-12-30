@@ -135,6 +135,8 @@ targets:
       - path: SimpleVoiceKeyboard
         excludes: ["*.plist", "*.entitlements"]
       - path: ../../../plugins/sv-native/ios/Sources/SvShared
+      # The desktop pill's shapes and timing.
+      - path: ../../../../../engine/Sources/EngineCore/RecordingMotion.swift
     settings:
       base:
         PRODUCT_NAME: SimpleVoiceKeyboard

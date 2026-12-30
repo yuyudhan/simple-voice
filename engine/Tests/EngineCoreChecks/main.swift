@@ -24,6 +24,7 @@ checkIndicPack()
 checkIndicDecoding()
 checkModelFolder()
 checkTinyAsr()
+checkRecordingMotion()
 await checkHubTransfer()
 
 if failures.isEmpty {
