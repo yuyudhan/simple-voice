@@ -45,7 +45,12 @@ target="$binaries/simple-voice-engine-aarch64-apple-darwin"
 MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_NET_GIT_FETCH_WITH_CLI=true \
     cargo build --manifest-path "$engine_dir/tinyasr/Cargo.toml" \
     --target-dir "$root/target" --release --locked
-cp "$root/target/release/libsv_tinyasr.a" "$binaries/libsv_tinyasr.a"
+# Only TinyASR's C functions stay visible. FluidAudio's prebuilt text-processing library carries its
+# own copy of the Rust runtime, and some linkers refuse a runtime symbol that both libraries define.
+clang -r -nostdlib -target arm64-apple-macos14.0 -Wl,-all_load \
+    -Wl,-exported_symbol,'_tinyasr_*' -Wl,-exported_symbol,'_tinylid_*' \
+    "$root/target/release/libsv_tinyasr.a" -o "$root/target/release/sv_tinyasr.o"
+libtool -static -o "$binaries/libsv_tinyasr.a" "$root/target/release/sv_tinyasr.o"
 
 swift build --package-path "$engine_dir" -c "$configuration" --arch arm64 --product simple-voice-engine
 bin_dir="$(swift build --package-path "$engine_dir" -c "$configuration" --arch arm64 --show-bin-path)"
