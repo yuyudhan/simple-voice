@@ -1,8 +1,8 @@
 // FilePath: src/features/settings/groq/groqKeyUse.test.ts
-// The saved Groq key may only be looked up where Groq is in use: the Groq card's setup in the
-// voice model list (shown while Groq transcribes or after the user picks the card) and the Groq
-// formatting panel (shown only while Groq formats). Opening Settings, switching voice models or
-// picking any other formatting provider must not touch it (T934).
+// The saved Groq key may only be looked up where Groq is in use: the Groq transcription setup
+// (shown while Groq transcription is on or after the user opens it) and the Groq formatting
+// panel (shown only while Groq formats). Opening Settings, switching voice models or picking
+// any other formatting provider must not touch it (T934).
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
@@ -45,15 +45,14 @@ describe("Groq key lookups", () => {
     test("only Groq-only components use the hook", () => {
         expect(callers("= useGroqKey()")).toEqual([
             "features/settings/formatting/GroqFormatting.tsx",
-            "features/settings/groq/GroqModelCard.tsx",
+            "features/settings/groq/GroqTranscriptionGroup.tsx",
         ]);
     });
 
-    test("the voice model list looks the key up only in the opened Groq card", () => {
-        const file = "features/settings/groq/GroqModelCard.tsx";
-        expect(functionBody(file, "GroqModelCard")).not.toContain("= useGroqKey()");
-        expect(functionBody(file, "GroqSetup")).toContain("= useGroqKey()");
-        expect(functionBody(file, "GroqModelCard")).toMatch(/\(on \|\| opened\) && <GroqSetup/);
+    test("the transcription page looks the key up only in the opened Groq setup", () => {
+        const file = "features/settings/groq/GroqTranscriptionGroup.tsx";
+        expect(functionBody(file, "GroqTranscriptionGroup")).not.toContain("= useGroqKey()");
+        expect(functionBody(file, "GroqTranscriptionSetup")).toContain("= useGroqKey()");
     });
 
     test("the formatting page mounts the Groq panel only while Groq formats", () => {
