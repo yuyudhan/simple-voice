@@ -16,7 +16,8 @@ use sv_domain::{HistoryStatus, NewHistory, Settings};
 use sv_storage::Db;
 use sv_text::EDIT_MAX_CHARS;
 
-use crate::pipeline::{elapsed_ms, groq_key, read_wav, remove_audio, transcribe, vocabulary};
+use crate::ears::transcribe;
+use crate::pipeline::{elapsed_ms, groq_key, read_wav, remove_audio, vocabulary};
 use crate::voice::NO_GROQ_KEY;
 use crate::Recording;
 

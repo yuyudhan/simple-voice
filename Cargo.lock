@@ -5138,6 +5138,7 @@ dependencies = [
 name = "sv-mobile"
 version = "0.5.3"
 dependencies = [
+ "bytes",
  "chrono",
  "reqwest",
  "serde",

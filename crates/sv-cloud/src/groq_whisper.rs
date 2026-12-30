@@ -174,11 +174,13 @@ fn segment_quality(segments: &[Segment]) -> TranscriptQuality {
 pub async fn groq_transcribe(
     client: &reqwest::Client,
     whisper: &GroqWhisper<'_>,
-    wav: Vec<u8>,
+    wav: impl Into<Bytes>,
     prompt: &str,
     languages: &[String],
     fallback_language: &str,
 ) -> AppResult<Transcript> {
+    // `Bytes` lets the re-run reuse the upload buffer without copying it.
+    let wav = wav.into();
     if wav.len() > MAX_UPLOAD_BYTES {
         return Err(AppError::network(format!(
             "The recording is larger than Groq's {} MB upload limit",
@@ -186,8 +188,6 @@ pub async fn groq_transcribe(
         )));
     }
     let limit = upload_timeout(wav.len());
-    // `Bytes` lets the re-run reuse the upload buffer without copying it.
-    let wav = Bytes::from(wav);
     let detected = request(client, whisper, wav.clone(), prompt, None, limit).await?;
     let Some(name) = detected.language.clone() else {
         return Ok(detected.into_transcript(None));

@@ -6,14 +6,18 @@
 //! call it directly.
 #![forbid(unsafe_code)]
 
+mod ears;
 mod edit;
 mod http;
+mod pieces;
 mod pipeline;
+mod recover;
 mod status;
 mod voice;
 
 pub use edit::{edit, Edit, EditRequest};
 pub use http::http_client;
 pub use pipeline::{dictate, groq_key, retry, Delivery, Dictation, Recording};
+pub use recover::recover;
 pub use status::{keyboard_status, KeyboardStatus};
 pub use voice::{PhoneRequest, PhoneSpeech, PhoneTranscript, Reach};

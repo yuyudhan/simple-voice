@@ -265,6 +265,32 @@ impl Db {
         Ok(path.flatten())
     }
 
+    /// Every dictation with kept audio and where that is.
+    pub async fn history_audio(&self) -> AppResult<Vec<(i64, String)>> {
+        let inner = self.read().await;
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", audio_path AS "audio_path!: String" FROM history
+               WHERE audio_path IS NOT NULL"#
+        )
+        .fetch_all(&inner.pool)
+        .await
+        .map_err(AppError::database)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, row.audio_path))
+            .collect())
+    }
+
+    /// The kept audio of a dictation is now at `path`.
+    pub async fn move_history_audio(&self, id: i64, path: &str) -> AppResult<()> {
+        let inner = self.read().await;
+        sqlx::query!("UPDATE history SET audio_path = ?2 WHERE id = ?1", id, path)
+            .execute(&inner.pool)
+            .await
+            .map_err(AppError::database)?;
+        Ok(())
+    }
+
     /// Newest first. `query` is a case-insensitive substring match over the pasted text, the raw
     /// transcript, the text an edit replaced and the app name; `before_id` continues from the
     /// last row of the previous page.

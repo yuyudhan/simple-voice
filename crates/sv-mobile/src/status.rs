@@ -29,6 +29,9 @@ pub struct KeyboardStatus {
     pub keyboard_style: KeyboardStyle,
     /// iPhone: the voice bar offers the full keyboard (MB-12).
     pub full_keyboard: bool,
+    /// iPhone: the voice model whose words may show while they are spoken; `None` when Live
+    /// transcript is off (LT-1).
+    pub live_model: Option<String>,
 }
 
 pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatus {
@@ -44,12 +47,18 @@ pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatu
                 edit_max_chars: EDIT_MAX_CHARS,
                 keyboard_style: KeyboardStyle::default(),
                 full_keyboard: true,
+                live_model: None,
             };
         }
     };
     let has_key = groq_key(db).await.ok().flatten().is_some();
     let voice = choose(&settings, has_key, &phone.reach(&settings).await);
     let ready = voice.is_ok();
+    let live_model = voice
+        .as_ref()
+        .ok()
+        .filter(|_| settings.live_transcript)
+        .map(|voice| voice.model().to_owned());
     let (line, needs_key) = match voice {
         Ok(voice) => {
             let model = model_name(voice.model()).unwrap_or(voice.model());
@@ -69,6 +78,7 @@ pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatu
         edit_max_chars: EDIT_MAX_CHARS,
         keyboard_style: settings.keyboard_style,
         full_keyboard: settings.full_keyboard,
+        live_model,
     }
 }
 
@@ -90,6 +100,10 @@ mod tests {
         let phone = keyboard_status(&db, &reach(false, true)).await;
         assert_eq!(phone.line, "Apple Speech · on this phone");
         assert!(phone.ready && !phone.needs_key);
+        assert_eq!(
+            phone.live_model.as_deref(),
+            Some(sv_domain::models::APPLE_SPEECH)
+        );
 
         save_key(&db).await;
         let online = keyboard_status(&db, &reach(true, true)).await;
@@ -112,11 +126,13 @@ mod tests {
         let patch = sv_domain::SettingsPatch {
             keyboard_style: Some(KeyboardStyle::Full),
             full_keyboard: Some(false),
+            live_transcript: Some(false),
             ..Default::default()
         };
         db.update_settings(patch).await.unwrap();
         let full = keyboard_status(&db, &reach(true, false)).await;
         assert_eq!(full.keyboard_style, KeyboardStyle::Full);
+        assert_eq!(full.live_model, None);
         let json = serde_json::to_value(&full).unwrap();
         assert_eq!(json["keyboardStyle"], "full");
         assert_eq!(json["fullKeyboard"], false);
