@@ -44,6 +44,8 @@ final class DictationController {
     private var phase = Phase.idle
     /// The history row of the last dictation that failed to send, for Retry (MB-5).
     private var retryId: Int64?
+    /// Or one that failed while another keyboard, or none, was open.
+    private var unsentId: Int64? { retryId ?? status?.unsentId }
     private var lastRequestId: String?
     private var lastReply: KeyboardReply?
     private var timeout: Timer?
@@ -59,6 +61,10 @@ final class DictationController {
     private static let doneSeconds: TimeInterval = 1.2
     private static let meterInterval: TimeInterval = 0.05
     private static let recheckInterval: TimeInterval = 1
+    /// How often the clock and the live words are drawn again.
+    private static let clockInterval: TimeInterval = 0.3
+    /// A copied text is worth a word for this long.
+    private static let copiedSeconds: TimeInterval = 600
     private static let defaultMaxSeconds = 300
 
     init(
@@ -78,10 +84,13 @@ final class DictationController {
         connect()
     }
 
-    /// The keyboard is showing: take a reply that arrived while it was away, and draw the state.
+    /// The keyboard is showing: take a reply that arrived while it was away, or a recording that
+    /// went on meanwhile, and draw the state.
     func appear() {
         markSeen()
         replyArrived()
+        takeOverRecording()
+        tellOfCopiedText()
         render()
     }
 
@@ -100,16 +109,35 @@ final class DictationController {
         .of(reportedOn: host?.hasFullAccess == true, storage: storage)
     }
 
-    /// Leaving the field mid-recording abandons the recording, like Esc on the Mac (D-3).
+    /// The recording goes on while the keyboard is closed or another app is open: the keyboard that
+    /// shows next takes it over, and the card on the lock screen stops it (MB-7).
     func disappear() {
         stopRechecking()
         switch phase {
-        case .starting, .recording:
-            send(.cancel)
-            setPhase(.idle)
-        default:
-            break
+        case .starting, .recording: setPhase(.idle)
+        default: break
         }
+    }
+
+    private func takeOverRecording() {
+        guard phase == .idle, host?.isFieldConnected == true, let status, status.sessionIsLive(),
+            let recording = status.recording
+        else { return }
+        lastRequestId = recording.requestId
+        setPhase(.recording(since: Date(timeIntervalSince1970: recording.startedAt / 1000)))
+    }
+
+    /// A text no keyboard was there to take is on the clipboard (D-15): say so once.
+    private func tellOfCopiedText() {
+        guard phase == .idle, let copiedAt = status?.copiedAt, copiedAt > Self.copiedSeen else { return }
+        Self.copiedSeen = copiedAt
+        guard Date().timeIntervalSince1970 - copiedAt / 1000 < Self.copiedSeconds else { return }
+        notice(.quiet("Last dictation copied · paste it"))
+    }
+
+    private static var copiedSeen: Double {
+        get { UserDefaults.standard.double(forKey: "copiedSeen") }
+        set { UserDefaults.standard.set(newValue, forKey: "copiedSeen") }
     }
 
     func micTapped() {
@@ -161,7 +189,7 @@ final class DictationController {
 
     /// After a failed upload the status reads "Not sent · tap to retry"; this is that tap.
     func statusTapped() {
-        guard let id = retryId, let files else { return }
+        guard let id = unsentId, let files else { return }
         switch phase {
         case .idle, .notice, .opening:
             break
@@ -208,15 +236,21 @@ final class DictationController {
             setPhase(.idle)
         case .starting, .recording, .working:
             // The session ended under us (closed, killed or timed out): nothing will answer.
-            if !live { setPhase(.idle) }
+            if !live {
+                setPhase(.idle)
+            } else if case .recording = phase, status?.recording == nil {
+                // Stopped from the lock screen, or by a call: its text is on the way.
+                setPhase(.working("Transcribing"))
+            }
         default:
+            takeOverRecording()
             render()
         }
     }
 
     private func replyArrived() {
         guard host?.isFieldConnected == true, let files, let reply = files.readReply(),
-              reply.requestId == lastRequestId, reply != lastReply
+            reply.requestId == lastRequestId, reply != lastReply
         else { return }
         lastReply = reply
         switch reply.kind {
@@ -225,7 +259,8 @@ final class DictationController {
             setPhase(.recording(since: Date(timeIntervalSince1970: reply.at / 1000)))
         case .text:
             let text = reply.text ?? ""
-            notice(.done(text.trimmingCharacters(in: .whitespacesAndNewlines)), for: Self.doneSeconds)
+            notice(
+                .done(text.trimmingCharacters(in: .whitespacesAndNewlines)), for: Self.doneSeconds)
             host?.insertDictation(text)
             // The ack tells the app the text landed; without it the app copies it instead (D-15).
             send(.ack, historyId: reply.historyId)
@@ -240,8 +275,6 @@ final class DictationController {
             }
         case .error:
             notice(.error(reply.message ?? "Dictation failed"))
-        case .sessionEnded:
-            setPhase(.idle)
         case .openApp:
             if phase == .starting { openSession() }
         }
@@ -272,7 +305,7 @@ final class DictationController {
     }
 
     private func startMeters() {
-        clock = timer(after: 1, repeats: true) { controller in controller.render() }
+        clock = timer(after: Self.clockInterval, repeats: true) { controller in controller.render() }
         meter = timer(after: Self.meterInterval, repeats: true) { controller in
             guard let files = controller.files else { return }
             controller.host?.showLevels(files.levels)
@@ -312,7 +345,7 @@ final class DictationController {
                 stop()
                 return
             }
-            host.showStatus(.recording(seconds: seconds))
+            host.showStatus(.recording(seconds: seconds, words: files?.liveWords ?? ""))
             host.showMic(.recording)
         case .working(let word):
             host.showStatus(.working(word))
@@ -331,7 +364,7 @@ final class DictationController {
             return
         }
         stopRechecking()
-        if retryId != nil {
+        if unsentId != nil {
             host.showStatus(.retry("Not sent · tap to retry"))
         } else if let status {
             host.showStatus(status.ready ? .ready(status.line) : .blocked(status.line))

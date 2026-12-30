@@ -15,7 +15,7 @@ enum RecorderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .format: return "The microphone's audio format is not supported"
-        case let .file(reason): return "Could not save the recording: \(reason)"
+        case .file(let reason): return "Could not save the recording: \(reason)"
         }
     }
 }
@@ -25,6 +25,8 @@ final class Recorder: SessionMicrophone {
     private let lock = NSLock()
     private var writer: WavWriter?
     private var converter: AVAudioConverter?
+    /// Also gets the recording's 16 kHz sound, on the engine's thread.
+    var onSound: ((UnsafeBufferPointer<Int16>) -> Void)?
     private var slicer = LevelSlicer()
     private var started = false
 
@@ -42,6 +44,13 @@ final class Recorder: SessionMicrophone {
         lock.lock()
         defer { lock.unlock() }
         return writer != nil
+    }
+
+    /// The recording cannot grow any more: the phone's storage is full.
+    var isFull: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return writer?.isFull == true
     }
 
     /// Starts the audio session and a new engine; a recording continues. iOS allows a first start only
@@ -71,12 +80,7 @@ final class Recorder: SessionMicrophone {
         engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        // Without a usable microphone the format is empty, and installTap raises on it.
-        guard format.sampleRate > 0, format.channelCount > 0,
-              let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
-              let converter = AVAudioConverter(from: format, to: target)
-        else { throw RecorderError.format }
-        self.converter = converter
+        try expect(format)
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
             self?.receive(buffer)
         }
@@ -89,6 +93,17 @@ final class Recorder: SessionMicrophone {
             throw error
         }
         started = true
+    }
+
+    /// Gets ready for sound in `format`; a recording goes on through a change of microphone.
+    func expect(_ format: AVAudioFormat) throws {
+        // Without a usable microphone the format is empty, and installTap raises on it.
+        guard format.sampleRate > 0, format.channelCount > 0,
+            let target = AVAudioFormat(
+                commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
+            let converter = AVAudioConverter(from: format, to: target)
+        else { throw RecorderError.format }
+        self.converter = converter
     }
 
     /// Stops the engine and gives the microphone back.
@@ -125,7 +140,7 @@ final class Recorder: SessionMicrophone {
         }
     }
 
-    private func receive(_ buffer: AVAudioPCMBuffer) {
+    func receive(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
         let current = writer
         if current != nil, let channel = buffer.floatChannelData?[0] {
@@ -136,7 +151,8 @@ final class Recorder: SessionMicrophone {
         guard let current, let converter else { return }
         let ratio = converter.outputFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
-        guard let out = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return }
+        guard let out = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity)
+        else { return }
         var fed = false
         var error: NSError?
         converter.convert(to: out, error: &error) { _, status in
@@ -148,7 +164,9 @@ final class Recorder: SessionMicrophone {
             status.pointee = .haveData
             return buffer
         }
-        if error == nil { current.append(out) }
+        guard error == nil, let sound = out.int16ChannelData?[0] else { return }
+        current.append(out)
+        onSound?(UnsafeBufferPointer(start: sound, count: Int(out.frameLength)))
     }
 }
 
@@ -160,18 +178,27 @@ final class WavWriter {
     private let lock = NSLock()
     private var samples: Int64 = 0
     private var closed = false
+    private var failed = false
     private static let headerBytes = 44
     private static let sampleRate: Int64 = 16_000
 
     init(url: URL) throws {
         self.url = url
         let manager = FileManager.default
-        try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? manager.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard manager.createFile(atPath: url.path, contents: Data(count: Self.headerBytes)) else {
             throw RecorderError.file(url.lastPathComponent)
         }
         handle = try FileHandle(forWritingTo: url)
         try handle.seekToEnd()
+    }
+
+    /// Writing failed before `close`.
+    var isFull: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return failed
     }
 
     var durationMs: Int64 {
@@ -192,6 +219,7 @@ final class WavWriter {
             samples += Int64(count)
         } catch {
             closed = true
+            failed = true
         }
     }
 
@@ -207,20 +235,26 @@ final class WavWriter {
     private func header() -> Data {
         var data = Data()
         func text(_ value: String) { data.append(contentsOf: Array(value.utf8)) }
-        func int32(_ value: Int64) { withUnsafeBytes(of: UInt32(truncatingIfNeeded: value).littleEndian) { data.append(contentsOf: $0) } }
-        func int16(_ value: UInt16) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        func int32(_ value: Int64) {
+            withUnsafeBytes(of: UInt32(truncatingIfNeeded: value).littleEndian) {
+                data.append(contentsOf: $0)
+            }
+        }
+        func int16(_ value: UInt16) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
         let dataBytes = samples * 2
         text("RIFF")
         int32(36 + dataBytes)
         text("WAVE")
         text("fmt ")
         int32(16)
-        int16(1) // PCM
-        int16(1) // mono
+        int16(1)  // PCM
+        int16(1)  // mono
         int32(Self.sampleRate)
-        int32(Self.sampleRate * 2) // byte rate
-        int16(2) // block align
-        int16(16) // bits per sample
+        int32(Self.sampleRate * 2)  // byte rate
+        int16(2)  // block align
+        int16(16)  // bits per sample
         text("data")
         int32(dataBytes)
         return data
@@ -235,5 +269,13 @@ extension Recorder {
         let code = (error as NSError).code
         return code == AVAudioSession.ErrorCode.insufficientPriority.rawValue
             || code == AVAudioSession.ErrorCode.isBusy.rawValue
+    }
+
+    /// Where recordings wait until they are written down.
+    static var directory: URL {
+        let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask)
+        let base = support.first ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("audio", isDirectory: true)
     }
 }

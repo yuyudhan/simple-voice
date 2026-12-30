@@ -99,6 +99,18 @@ export function MobileSettings({
                                 </SettingRow>
                             )}
                             <SettingRow
+                                title="Live transcript"
+                                description="Shows your words on the keyboard's bar while you speak, with Apple Speech, Fluid Speech Pico and Parakeet. The text typed at the end comes from the whole recording."
+                            >
+                                <Toggle
+                                    label="Live transcript"
+                                    checked={settings.liveTranscript}
+                                    onChange={(liveTranscript) => {
+                                        void update({ liveTranscript });
+                                    }}
+                                />
+                            </SettingRow>
+                            <SettingRow
                                 title="Stay ready for"
                                 description="This long after your last dictation, the keyboard's mic works without opening Simple Voice, also after the phone was locked. iOS shows its orange dot meanwhile. Nothing is recorded, kept or sent until you tap the mic. A longer time uses more battery."
                             >

@@ -104,7 +104,7 @@ public struct KeyboardRequest: Codable, Equatable {
 
 /// `openApp`: the app cannot record from where it is, so the keyboard has to open it.
 public enum ReplyKind: String, Codable {
-    case recording, text, noSpeech, failed, error, sessionEnded, openApp
+    case recording, text, noSpeech, failed, error, openApp
 }
 
 /// The app's answer to the latest request. `failed` carries the history row to retry.
@@ -218,6 +218,13 @@ public final class SharedFiles {
         set { write(newValue, Self.voiceLevels) }
     }
 
+    /// The end of what was said so far in the recording under way; empty when its voice only hears
+    /// finished recordings. Display only (LT-3).
+    public var liveWords: String {
+        get { store.read(Self.liveWords).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        set { store.write(Self.liveWords, Data(newValue.utf8)) }
+    }
+
     private func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         guard let data = store.read(name) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
@@ -238,7 +245,8 @@ public enum DarwinNote {
 
     public static func post(_ name: String) {
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        CFNotificationCenterPostNotification(center, CFNotificationName(name as CFString), nil, nil, true)
+        CFNotificationCenterPostNotification(
+            center, CFNotificationName(name as CFString), nil, nil, true)
     }
 
     /// Runs `handler` on the main queue each time `name` is posted. One handler per name.

@@ -29,7 +29,8 @@ final class SvNativePlugin: Plugin {
         let args = try invoke.parseArgs(ListenArgs.self)
         invoke.resolve()
         DispatchQueue.main.async {
-            let session = SessionController(core: RustCore(channel: args.channel), speech: self.speech)
+            let session = SessionController(
+                core: RustCore(channel: args.channel), speech: self.speech)
             self.session = session
             session.start()
         }
@@ -71,12 +72,13 @@ final class SvNativePlugin: Plugin {
     @objc func setupStatus(_ invoke: Invoke) {
         // The keyboards a user has added live in the global defaults the app can read.
         let added = UserDefaults.standard.stringArray(forKey: "AppleKeyboards") ?? []
-        invoke.resolve([
-            "enabled": added.contains(Self.keyboardId),
-            "fullAccess": (try? SharedFiles.open().get())?.keyboardWasSeen ?? false,
-            "selected": NSNull(),
-            "microphone": Self.microphone(),
-        ] as JsonObject)
+        invoke.resolve(
+            [
+                "enabled": added.contains(Self.keyboardId),
+                "fullAccess": (try? SharedFiles.open().get())?.keyboardWasSeen ?? false,
+                "selected": NSNull(),
+                "microphone": Self.microphone(),
+            ] as JsonObject)
     }
 
     /// The app's own page in Settings, which lists Keyboards (add Simple Voice, Full Access) and
@@ -201,7 +203,9 @@ final class RustCore {
     }
 
     /// Sends `request`; `done` gets the decoded answer, or nil when Rust's reply does not decode.
-    func ask<Answer: Decodable>(_ request: NativeAsk, as type: Answer.Type, done: @escaping (Answer?) -> Void) {
+    func ask<Answer: Decodable>(
+        _ request: NativeAsk, as type: Answer.Type, done: @escaping (Answer?) -> Void
+    ) {
         let id = nextId
         nextId += 1
         pending[id] = { data in done(try? JSONDecoder().decode(type, from: data)) }
@@ -224,6 +228,8 @@ enum NativeAsk {
     case dictate(wavPath: String, durationMs: Int64)
     case retry(historyId: Int64)
     case notInserted(historyId: Int64)
+    /// Take in the recordings an earlier run left; answered with a history id or null.
+    case recover(audioDir: String, startedMs: Int64)
 }
 
 private struct Envelope: Encodable {
@@ -231,7 +237,7 @@ private struct Envelope: Encodable {
     let request: NativeAsk
 
     enum Key: String, CodingKey {
-        case id, kind, wavPath, durationMs, historyId
+        case id, kind, wavPath, durationMs, historyId, audioDir, startedMs
     }
 
     func encode(to encoder: Encoder) throws {
@@ -240,16 +246,20 @@ private struct Envelope: Encodable {
         switch request {
         case .status:
             try out.encode("status", forKey: .kind)
-        case let .dictate(wavPath, durationMs):
+        case .dictate(let wavPath, let durationMs):
             try out.encode("dictate", forKey: .kind)
             try out.encode(wavPath, forKey: .wavPath)
             try out.encode(durationMs, forKey: .durationMs)
-        case let .retry(historyId):
+        case .retry(let historyId):
             try out.encode("retry", forKey: .kind)
             try out.encode(historyId, forKey: .historyId)
-        case let .notInserted(historyId):
+        case .notInserted(let historyId):
             try out.encode("notInserted", forKey: .kind)
             try out.encode(historyId, forKey: .historyId)
+        case .recover(let audioDir, let startedMs):
+            try out.encode("recover", forKey: .kind)
+            try out.encode(audioDir, forKey: .audioDir)
+            try out.encode(startedMs, forKey: .startedMs)
         }
     }
 }
@@ -263,6 +273,8 @@ struct NativeStatus: Decodable {
     let sessionMinutes: Int
     /// The "Full keyboard" switch; an older core without it leaves the switch on.
     let fullKeyboard: Bool?
+    /// The voice whose words may show while they are spoken.
+    let liveModel: String?
 }
 
 /// Rust's `Dictation`: `text`, `noSpeech` or `failed`.

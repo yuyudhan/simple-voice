@@ -1408,9 +1408,9 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
 - **iPhone.** A keyboard cannot use the microphone, so the app records for it (MB-7). The first
   mic tap queues `startSession` and opens the app (`simplevoice://session`); the app starts a
   session: the audio engine runs in the background (`UIBackgroundModes: audio`) for
-  `sessionMinutes` after the last dictation (0: until the user turns it off). Later taps never leave
-  the keyboard. The engine's sound is dropped unless a recording is open, and headphones keep their
-  music profile: the phone's own microphone records.
+  `sessionMinutes` after the last dictation (0: until the user turns it off). Later taps never leave the keyboard. The engine's sound
+  is dropped unless a recording is open, and headphones keep their music profile: the phone's own
+  microphone records.
     - _Targets_ (`gen/apple/project.yml`, regenerated with `xcodegen generate`, never with
       `tauri ios init`): the app, `SimpleVoiceKeyboard` (UIKit keyboard extension,
       `RequestsOpenAccess`) and `SimpleVoiceWidget` (the Live Activity). All three share the App
@@ -1420,7 +1420,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       into the plugin and both extensions): App Group files `SimpleVoice/status.json` (line, ready,
       needsKey, maxSeconds, fullKeyboard, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
-      `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `sessionEnded`, `openApp`), plus
+      `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `openApp`), plus
       `levels.json` (see _Voice levels_). Each other write is followed by a Darwin notification
       (`dev.yuyudhan.simplevoice.request|reply|status|stopRecording`). A session is live while
       `endsAt` is ahead and the 5-second heartbeat `aliveAt` is under 15 s old. The keyboard opens the
@@ -1466,6 +1466,13 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       while a background task keeps it running (about 30 seconds), at a mic tap and when it is opened.
       At launch, a session still in `status.json` is restored as cut. The app ends a recording 5
       seconds past `maxSeconds` itself, in case the keyboard is gone.
+    - _Long dictations_ (MB-19). `status.json` names the recording under way and its request, so a
+      keyboard opened again takes it over; closing the keyboard sends nothing. It also carries
+      `unsentId` (the failed dictation Retry sends again) and `copiedAt` (a text that went to the
+      clipboard). `live-words` holds the newest words: `Recorder.onSound` → `LiveCaption` →
+      `SpeechEngine/LiveWords`, on the desktop's recognisers. At launch `recover` (`sv_mobile::recover`)
+      takes in recordings an earlier run left in the audio folder and follows kept audio when iOS
+      moved that folder. `sv_mobile::pieces` cuts what goes to Groq.
     - _Live Activity_ (`SvShared/RecordingCard.swift`): "Recording" with the time spoken and a round
       stop button, only while something records. iOS requires none: that rule is for
       `AudioRecordingIntent`, which the app does not use. iOS lets an app put one up only while it is

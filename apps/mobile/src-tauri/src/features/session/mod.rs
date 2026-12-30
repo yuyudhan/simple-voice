@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
-use sv_domain::AppResult;
+use sv_domain::{AppError, AppResult};
 use sv_mobile::{Delivery, Dictation, KeyboardStatus, Recording};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_sv_native::{NativeBridge, NativeRequest, ReadySession};
@@ -133,7 +133,8 @@ async fn retry(app: &AppHandle, state: &AppState, id: i64) -> AppResult<Value> {
             unformatted: false,
         },
         Err(error) => Dictation::Failed {
-            id: Some(id),
+            // Deleted from history meanwhile: there is nothing left to retry.
+            id: (!matches!(error, AppError::NotFound(_))).then_some(id),
             message: error.to_string(),
         },
     };
@@ -174,5 +175,5 @@ fn recording(wav_path: String, duration_ms: i64) -> Recording {
 }
 
 fn to_json(value: &impl Serialize) -> AppResult<Value> {
-    serde_json::to_value(value).map_err(sv_domain::AppError::other)
+    serde_json::to_value(value).map_err(AppError::other)
 }

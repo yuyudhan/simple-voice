@@ -33,8 +33,13 @@ final class SessionController {
     private var sessionWanted = false
     private var recordingRequest: String?
     private var recordingSince: Date?
+    private lazy var caption = LiveCaption(speech: speech, files: files)
     /// Since when a finished recording waits for its text.
     private var deliveringSince: Date?
+    private var deliveringSeconds: TimeInterval = 0
+    /// The last dictation that was not written down, until it is or the user goes on without it.
+    private lazy var unsentId = files?.readStatus()?.unsentId
+    private var copiedAt: Date?
     /// Keeps the app running for the moments it has no microphone.
     private var awake = UIBackgroundTaskIdentifier.invalid
     private var heartbeat: Timer?
@@ -63,7 +68,9 @@ final class SessionController {
             self.finishRecording(for: request)
         }
         let center = NotificationCenter.default
-        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
             guard let self else { return }
             // A session whose time ran out while the app was suspended ends before anything uses it.
             self.settle()
@@ -98,11 +105,23 @@ final class SessionController {
             }
         }
         network.start(queue: DispatchQueue(label: "dev.yuyudhan.simplevoice.network"))
+        recorder.onSound = { [caption] in caption.hear($0) }
+        recoverRecordings()
         restoreSession()
         refreshStatus()
         // Also takes down a card an earlier run left behind.
         publish()
         handleRequests()
+    }
+
+    /// iOS may have closed the app while it recorded or wrote a dictation down.
+    private func recoverRecordings() {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        core.ask(.recover(audioDir: Recorder.directory.path, startedMs: now), as: Int64?.self) { [weak self] left in
+            guard let self, let left = left ?? nil else { return }
+            self.unsentId = left
+            self.publish()
+        }
     }
 
     /// iOS closed the app, or it was updated, before its session was over.
@@ -195,7 +214,10 @@ final class SessionController {
             case .stop: stopRecording(request)
             case .cancel: cancelRecording()
             case .retry: retry(request)
-            case .ack: if let id = request.historyId { unacknowledged.removeValue(forKey: id)?.invalidate() }
+            case .ack:
+                if let id = request.historyId {
+                    unacknowledged.removeValue(forKey: id)?.invalidate()
+                }
             }
         }
     }
@@ -239,7 +261,8 @@ final class SessionController {
 
     private func startHeartbeat() {
         heartbeat?.invalidate()
-        heartbeat = Timer.scheduledTimer(withTimeInterval: Self.heartbeatSeconds, repeats: true) { [weak self] _ in
+        heartbeat = Timer.scheduledTimer(withTimeInterval: Self.heartbeatSeconds, repeats: true) {
+            [weak self] _ in
             self?.settle()
         }
     }
@@ -261,23 +284,30 @@ final class SessionController {
             }
             return
         }
-        if recordingRequest != nil { recorder.discard() }
+        // A keyboard that lost sight of a recording asks for another: both are kept.
+        if let recordingRequest { finishRecording(for: recordingRequest) }
+        unsentId = nil
         let name = "session-\(Int64(Date().timeIntervalSince1970 * 1000)).wav"
         do {
-            try recorder.begin(to: Self.audioDirectory.appendingPathComponent(name))
+            try recorder.begin(to: Recorder.directory.appendingPathComponent(name))
         } catch {
             reply(request.id, .error, message: error.localizedDescription)
             return
         }
         prepareModel()
+        caption.begin(model: status?.liveModel)
         recordingRequest = request.id
         recordingSince = Date()
         extendSession()
         meter?.invalidate()
         var shared = VoiceLevels()
         files?.levels = shared
-        meter = Timer.scheduledTimer(withTimeInterval: Self.meterSeconds, repeats: true) { [weak self] _ in
+        meter = Timer.scheduledTimer(withTimeInterval: Self.meterSeconds, repeats: true) {
+            [weak self] _ in
             guard let self else { return }
+            // What was said until the storage filled up is still written down.
+            if self.recorder.isFull { return self.finishRecording(for: request.id) }
+            self.caption.share()
             let levels = self.recorder.levels
             guard levels != shared else { return }
             shared = levels
@@ -297,8 +327,11 @@ final class SessionController {
             return
         }
         deliveringSince = Date()
+        deliveringSeconds = TimeInterval(recording.durationMs) / 1000
         let ask = NativeAsk.dictate(wavPath: recording.url.path, durationMs: recording.durationMs)
-        core.ask(ask, as: Dictation.self) { [weak self] answer in self?.deliver(answer, to: requestId) }
+        core.ask(ask, as: Dictation.self) { [weak self] answer in
+            self?.deliver(answer, to: requestId)
+        }
     }
 
     private func cancelRecording() {
@@ -310,7 +343,10 @@ final class SessionController {
 
     private func retry(_ request: KeyboardRequest) {
         guard let id = request.historyId else { return }
+        unsentId = nil
         deliveringSince = Date()
+        // Its length is not known here; the longest recording is.
+        deliveringSeconds = TimeInterval(status?.maxSeconds ?? Self.defaultMaxSeconds)
         core.ask(.retry(historyId: id), as: Dictation.self) { [weak self] answer in
             self?.deliver(answer, to: request.id)
         }
@@ -324,6 +360,7 @@ final class SessionController {
         meter = nil
         recordingRequest = nil
         recordingSince = nil
+        caption.end()
         let recording = recorder.finish()
         publish()
         return recording
@@ -344,6 +381,7 @@ final class SessionController {
         case "noSpeech":
             reply(requestId, .noSpeech)
         default:
+            unsentId = answer.id
             reply(requestId, .failed, historyId: answer.id, message: answer.message)
         }
     }
@@ -351,10 +389,14 @@ final class SessionController {
     /// No `ack` means no keyboard took the text (the field closed): copy it instead (D-15).
     private func awaitAck(text: String, historyId: Int64) {
         unacknowledged[historyId]?.invalidate()
-        unacknowledged[historyId] = Timer.scheduledTimer(withTimeInterval: Self.ackSeconds, repeats: false) { [weak self] _ in
+        unacknowledged[historyId] = Timer.scheduledTimer(
+            withTimeInterval: Self.ackSeconds, repeats: false
+        ) { [weak self] _ in
             guard let self else { return }
             self.unacknowledged.removeValue(forKey: historyId)
             UIPasteboard.general.string = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.copiedAt = Date()
+            self.publish()
             if historyId > 0 {
                 self.core.ask(.notInserted(historyId: historyId), as: Bool.self) { _ in }
             }
@@ -362,8 +404,14 @@ final class SessionController {
         }
     }
 
-    private func reply(_ requestId: String, _ kind: ReplyKind, text: String? = nil, historyId: Int64? = nil, message: String? = nil) {
-        files?.writeReply(KeyboardReply(requestId: requestId, kind: kind, text: text, historyId: historyId, message: message))
+    private func reply(
+        _ requestId: String, _ kind: ReplyKind, text: String? = nil, historyId: Int64? = nil,
+        message: String? = nil
+    ) {
+        files?.writeReply(
+            KeyboardReply(
+                requestId: requestId, kind: kind, text: text, historyId: historyId, message: message
+            ))
     }
 
     // MARK: Session
@@ -393,12 +441,13 @@ final class SessionController {
         guard let endsAt = ready.endsAt else { return }
         // A text the keyboard has not taken yet still has to reach the clipboard.
         let waiting = deliveringSince ?? (unacknowledged.isEmpty ? nil : Date())
-        let moment = SessionMoment(
+        var moment = SessionMoment(
             endsAt: endsAt,
             recordingSince: recordingSince,
             deliveringSince: waiting,
             maxSeconds: status?.maxSeconds ?? Self.defaultMaxSeconds
         )
+        moment.deliveringSeconds = deliveringSeconds
         switch moment.step() {
         case .keep:
             tryMicrophone()
@@ -426,7 +475,7 @@ final class SessionController {
         let now = Date()
         let line = notice ?? status?.line ?? "Starting Simple Voice…"
         let ms = { (date: Date) in date.timeIntervalSince1970 * 1000 }
-        let shared = SharedStatus(
+        var shared = SharedStatus(
             line: line,
             ready: notice == nil && (status?.ready ?? false),
             needsKey: status?.needsKey ?? false,
@@ -436,13 +485,9 @@ final class SessionController {
             updatedAt: ms(now),
             fullKeyboard: status?.fullKeyboard
         )
+        shared.unsentId = unsentId
+        shared.copiedAt = copiedAt.map(ms)
         files?.writeStatus(shared)
         card.show(recordingSince: recordingSince, now: now)
-    }
-
-    private static var audioDirectory: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-        let base = support.first ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("audio", isDirectory: true)
     }
 }
