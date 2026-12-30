@@ -5,11 +5,15 @@
 # Prints the text, the time each run took and the app's peak memory. Simulator figures: the Mac's
 # processor, not a phone's.
 #
-# Usage: voice-models.sh <booted simulator id> "<model name>" <recording.wav> <results folder>
-# The app must be installed in the simulator (`just ios-sim`). Needs Xcode and xcodegen.
+# Usage: voice-models.sh <simulator name or id> "<model name>" <recording.wav> <results folder>
+# The app must be installed in the simulator, which simulator.sh starts and shuts down. Needs Xcode
+# and xcodegen.
 set -euo pipefail
 
-device="$1"
+if [ -z "${SIMULATOR:-}" ]; then
+    exec "$(dirname "$0")/simulator.sh" --device "$1" "$0" "$@"
+fi
+device="$SIMULATOR"
 model="$2"
 wav="$(cd "$(dirname "$3")" && pwd)/$(basename "$3")"
 mkdir -p "$4"
@@ -29,7 +33,7 @@ codesign --force --sign - "$results/no-network.dylib"
 
 run_test() {
     rm -rf "$results/$slug-$1.xcresult"
-    TEST_RUNNER_MODEL="$model" TEST_RUNNER_NO_NETWORK="$results/no-network.dylib" \
+    TEST_RUNNER_MODEL="$model" TEST_RUNNER_NO_NETWORK="$results/no-network.dylib:$TEST_SUPPORT" \
         xcodebuild test-without-building -project KeyboardUITests.xcodeproj \
         -scheme KeyboardUITests -destination "id=$device" -derivedDataPath "$results/build" \
         -parallel-testing-enabled NO -only-testing:"KeyboardUITests/VoiceModelUITests/$1" \

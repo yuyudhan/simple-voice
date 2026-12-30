@@ -94,6 +94,7 @@ just android         # hot reload on the emulator or a USB phone
 just android-build   # debug APK
 just android-test    # JVM unit tests for the keyboard's Kotlin (after one android-build)
 just ios             # iPhone simulator (Xcode), hot reload
+just ios-test "<Simple Voice.app>" <results folder> [test ...]   # the simulator tests
 just xcodegen        # regenerate the Xcode project after editing gen/apple/project.yml
 just check           # tsc, eslint, prettier, clippy for the mobile crates
 ```
@@ -114,7 +115,16 @@ top left. The simulator records from the Mac's microphone, so `say "…"` near t
 test speech. The recording card's stop button can also be triggered with
 `xcrun simctl spawn booted notifyutil -p dev.yuyudhan.simplevoice.stopRecording`.
 
-`apps/mobile/ios-ui-tests/voice-models.sh <simulator id> "<model>" <file.wav> <results folder>`
+Start a simulator for a test only through `apps/mobile/ios-ui-tests/simulator.sh <command>`, which
+`just ios-test` and `voice-models.sh` use too; never with `simctl boot`. It lets one simulator run at
+a time on the Mac, gives the command its id in `SIMULATOR`, and shuts it down however the command
+ends. macOS shows a crash window for a simulator app as for any other, so apps there load
+`test-support.m`, which prints a crash into the run and fails it instead. It also stands in for the
+microphone with a made-up tone, because Apple's audio code aborts an app when the simulator's audio
+service does not answer for 9 seconds, as on a busy Mac; `--real-microphone` turns the stand-in off.
+iOS stopping an app that hangs can still leave a crash report, which also fails the run.
+
+`apps/mobile/ios-ui-tests/voice-models.sh <simulator name or id> "<model>" <file.wav> <results folder>`
 downloads a voice model in the app and transcribes a recording twice with the network cut and no
 Groq key; it prints the text, the times and the app's peak memory. The simulator has no Neural
 Engine and no Apple Speech, so its times say nothing about a phone.

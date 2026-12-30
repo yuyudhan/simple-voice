@@ -46,6 +46,12 @@ emulator:
 ios DEVICE='':
     {{tauri}} ios dev {{DEVICE}}
 
+# Run the iPhone app's tests (all, or those named) against a built simulator app, one simulator at
+# a time and with no crash windows on the desktop.
+[group('ios')]
+ios-test APP RESULTS *TESTS:
+    "{{justfile_directory()}}/ios-ui-tests/ui-tests.sh" {{quote(APP)}} {{quote(RESULTS)}} {{TESTS}}
+
 # Regenerate the Xcode project from gen/apple/project.yml (never re-run `tauri ios init`: it
 # would overwrite the keyboard and widget targets).
 [group('ios')]

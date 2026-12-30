@@ -40,3 +40,5 @@ postgress = "postgress"
 # the published Indic model card carries.
 ANE = "ANE"
 ane = "ane"
+# What simctl calls a simulator's id (apps/mobile/ios-ui-tests/simulator.sh).
+udid = "udid"
