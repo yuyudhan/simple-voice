@@ -1,0 +1,33 @@
+# FilePath: .github/workflows/recommendations.yml
+# A quick check of the published recommendations file. Installed apps read it from main, so a
+# change is best made in a pull request: this answers in minutes, before anyone sees the file.
+# The full gate (ci.yml) runs the same tests.
+name: Recommendations
+on:
+    push:
+        branches: [main]
+        paths: ["recommendations/**", "crates/sv-recommend/**"]
+    pull_request:
+        paths: ["recommendations/**", "crates/sv-recommend/**"]
+permissions:
+    contents: read
+jobs:
+    check:
+        name: recommendations/v1.json
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+            - name: Set up Rust
+              uses: dtolnay/rust-toolchain@stable
+            - name: Cache cargo
+              uses: Swatinem/rust-cache@v2
+            - name: Set up bun
+              uses: oven-sh/setup-bun@v2
+            - name: Install JavaScript dependencies
+              run: bun install --frozen-lockfile
+            - name: The file matches its schema
+              run: bun test src/features/recommendations/publishedFile.test.ts
+            - name: The app understands every entry
+              run: cargo test --locked -p sv-recommend

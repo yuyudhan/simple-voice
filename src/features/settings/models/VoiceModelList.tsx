@@ -7,7 +7,8 @@ import { useId, useState } from "react";
 import { Apple, AudioWaveform, Brain, Info, Languages, Send, Users } from "lucide-react";
 import type { ModelInfo, ModelProvider } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
-import { Badge, IconButton, Spinner } from "../../../ui";
+import { IconButton, Spinner } from "../../../ui";
+import { ModelName } from "./ModelName";
 import { ModelDetails, ModelSide } from "./ModelStatus";
 import type { ModelsState } from "./useModels";
 import "./models.css";
@@ -113,14 +114,7 @@ function ModelRow({ model, pickable, active, state }: RowProps) {
     const aboutId = useId();
     const text = (
         <span className="sv-model__text">
-            <span className="sv-model__name">
-                {model.name}
-                {model.streaming && (
-                    <Badge tone="accent" title="Shows words while you are still speaking">
-                        Live
-                    </Badge>
-                )}
-            </span>
+            <ModelName model={model} />
             <span className="sv-model__subtitle">{model.subtitle}</span>
             <span className="sv-model__meta">
                 {model.kind === "transcription" && (

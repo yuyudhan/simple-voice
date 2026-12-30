@@ -4469,6 +4469,7 @@ dependencies = [
  "sv-cloud",
  "sv-domain",
  "sv-engine",
+ "sv-recommend",
  "sv-storage",
  "sv-text",
  "tauri",
@@ -4852,6 +4853,21 @@ dependencies = [
  "serde",
  "serde_json",
  "sv-domain",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "sv-recommend"
+version = "0.5.5"
+dependencies = [
+ "chrono",
+ "reqwest",
+ "semver",
+ "serde",
+ "serde_json",
+ "sv-domain",
+ "tempfile",
  "tokio",
  "tracing",
 ]

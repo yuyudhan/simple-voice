@@ -85,6 +85,8 @@ export interface Settings {
     maxRecordingSeconds: number;
     onboardingComplete: boolean;
     checkForUpdates: boolean;
+    /** Read the published recommendations once a day and show the ones that fit. */
+    showRecommendations: boolean;
     /** Release version whose banner the user dismissed; empty = none. */
     skippedUpdate: string;
     dictionarySort: DictionarySort;

@@ -1,7 +1,8 @@
 // FilePath: src-tauri/src/features/updates/releases.rs
 //! The newest published release, from GitHub's `releases/latest` endpoint. It skips drafts and
-//! pre-releases, and it is the same release the install script follows. The only request the
-//! app makes besides user-initiated model downloads; it carries no user content.
+//! pre-releases, and it is the same release the install script follows. With the daily
+//! recommendations file it is the only request the app makes by itself (model downloads are the
+//! user's, but for the dictionary booster); it carries no user content.
 
 use std::time::Duration;
 

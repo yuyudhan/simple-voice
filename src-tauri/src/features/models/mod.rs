@@ -20,6 +20,7 @@ use tauri::{AppHandle, Manager, State};
 
 use self::catalog::{CatalogEntry, CATALOG, PARAKEET_V3_LANGUAGES};
 use crate::events;
+use crate::features::recommendations;
 use crate::state::{lock, AppState};
 
 /// Longest a status check may take; a helper that cannot answer that fast counts as not ready.
@@ -33,6 +34,11 @@ pub(crate) async fn list_models(state: State<'_, AppState>) -> AppResult<Vec<Mod
         models.push(model_info(&state, &settings, entry).await);
     }
     Ok(models)
+}
+
+/// Whether `id` is one of the app's own on-device models.
+pub(crate) fn in_catalog(id: &str) -> bool {
+    CATALOG.iter().any(|entry| entry.id == id)
 }
 
 /// Live status of one model id, as `list_models` reports it. An id outside the catalog is
@@ -155,15 +161,17 @@ pub(crate) async fn is_ready(state: &AppState, settings: &Settings, model: &str)
 #[tauri::command]
 pub(crate) async fn smart_select_plan(state: State<'_, AppState>) -> AppResult<SmartSelectPlan> {
     let settings = state.db()?.settings().await?;
+    Ok(current_plan(&state, &settings).await)
+}
+
+pub(crate) async fn current_plan(state: &AppState, settings: &Settings) -> SmartSelectPlan {
     let mut ready = Vec::new();
     for model in smart_select::route(&settings.languages) {
-        if is_ready(&state, &settings, model).await {
+        if is_ready(state, settings, model).await {
             ready.push(model);
         }
     }
-    Ok(smart_select::plan(&settings.languages, |model| {
-        ready.contains(&model)
-    }))
+    smart_select::plan(&settings.languages, |model| ready.contains(&model))
 }
 
 #[tauri::command]
@@ -180,7 +188,7 @@ pub(crate) async fn download_model(
 }
 
 /// Starts downloading `id` in the background; progress and the result arrive as events.
-fn start_download(app: &AppHandle, id: String, settings: &Settings) -> AppResult<()> {
+pub(crate) fn start_download(app: &AppHandle, id: String, settings: &Settings) -> AppResult<()> {
     let state = app.state::<AppState>();
     {
         let mut downloads = lock(&state.downloads);
@@ -236,9 +244,11 @@ fn start_download(app: &AppHandle, id: String, settings: &Settings) -> AppResult
                         _ => {}
                     }
                 }
+                recommendations::downloaded(&app, &id).await;
             }
             Err(error) => {
                 tracing::warn!(%error, model = %id, "model download failed");
+                recommendations::download_failed(&app, &id);
                 progress(
                     &app,
                     &id,

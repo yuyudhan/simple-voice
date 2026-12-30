@@ -110,4 +110,5 @@ heard, check that the default input is a real microphone and not a "Monitor of â
 ## Where your data lives
 
 `~/.local/share/simplevoice/` (or `$XDG_DATA_HOME/simplevoice/`), with the same layout as
-`~/.simplevoice/` on macOS: the database, `models/`, `audio/`, `meetings/`, `backups/`.
+`~/.simplevoice/` on macOS: the database, `models/`, `audio/`, `meetings/`, `backups/`,
+`recommendations/`.

@@ -101,7 +101,7 @@ Mix and match: any speech engine works with any clean-up model, and clean-up can
 
 ![No account, no telemetry, and everything stored in ~/.simplevoice on your Mac](docs/images/privacy.gif)
 
-Everything lives in `~/.simplevoice` on your Mac: settings, history, dictionary, snippets, meetings, insights and downloaded models. There is no account and no telemetry. By default nothing you say or write leaves your Mac; the only network use is a model download you start and the daily update check. If you turn on Groq, the recordings or text of the parts you chose go to Groq under your own API key, which Simple Voice keeps in `~/.simplevoice`, readable only by you. Read more in [Privacy and your data](docs/privacy.md).
+Everything lives in `~/.simplevoice` on your Mac: settings, history, dictionary, snippets, meetings, insights and downloaded models. There is no account and no telemetry. By default nothing you say or write leaves your Mac; the only network use is a model download you start, the daily update check and a daily read of a public recommendations file; both daily requests can be turned off. If you turn on Groq, the recordings or text of the parts you chose go to Groq under your own API key, which Simple Voice keeps in `~/.simplevoice`, readable only by you. Read more in [Privacy and your data](docs/privacy.md).
 
 ## Build from source
 

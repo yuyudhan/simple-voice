@@ -18,8 +18,9 @@ Settings shows why it is down (`engine-status`) and starts it at once on request
 (`restart_engine`).
 
 Nothing leaves the Mac. Every model runs on-device through the helper; the only network
-requests are user-started model downloads (`download_model`, pinned Hugging Face revisions) and
-the daily latest-release check (`features/updates/releases.rs`). Neither carries user content.
+requests are user-started model downloads (`download_model`, pinned Hugging Face revisions), the
+daily latest-release check (`features/updates/releases.rs`) and the daily read of the
+recommendations file (`crates/sv-recommend`, § 8a). None carries user content.
 There are no accounts, API keys or telemetry.
 
 ```mermaid
@@ -151,6 +152,8 @@ keeps only the offered corrections via `sv_text::accept_learning`, and adds them
       `system.wav` and `system-started-at` (Unix ms of its first sample); `mixed.wav` and
       `window.wav` exist only while it is processed. Deleted with the meeting.
     - `backups/` — `simple-voice-<timestamp>-v<N>.db` copies taken before migrations (last 3 kept).
+    - `recommendations/` — `cache.json` (the last good recommendations file with its ETag and when
+      GitHub last answered) and `choices.json` (suggestions put away); see § 8a.
 - Migrations: `crates/sv-storage/migrations/NNNN_name.sql`, embedded with `sqlx::migrate!` and
   applied on every launch, so a new app version upgrades the user's database in place.
   Forward-only; never edit a shipped migration. Before applying pending migrations to an existing
@@ -256,6 +259,7 @@ Dependencies only point down the table. Every crate: `[lints] workspace = true` 
 | `sv-audio`           | `crates/sv-audio/`   | `sv-domain`            | `devices.rs`, `capture.rs` (cpal → 16 kHz mono i16 + level, optionally streamed chunk by chunk to a sink), `resample.rs`, `level.rs` (a finished dictation's level check and automatic gain, D-22), `wav.rs` (encode/decode, streaming `WavWriter`, header-only length, range copy, two-file mix), `cues.rs` (4 synthesized themes, rodio)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `sv-engine`          | `crates/sv-engine/`  | `sv-domain`            | `client.rs` (request ids, pending map, progress streams, cancellation, notifications), `protocol.rs` (typed commands/results), `capture.rs` (focused-field context, live streams, system audio, diarization), `event.rs` (id-less helper events)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `sv-cloud`           | `crates/sv-cloud/`   | `sv-domain`, `sv-text` | The optional Groq provider: `groq_whisper.rs` (`GroqWhisper { key, model }`, `groq_transcribe` with the fallback-language re-run, `upload_timeout`, the 25 MB limit, `groq_verify_key`) and `chat.rs` (`GroqChat { key, model }`, `chat_completion`; Qwen models get `reasoning_effort: "none"`). Both redact the key in `Debug`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `sv-recommend` | `crates/sv-recommend/` | `sv-domain` | The published recommendations file, for the desktop and phone apps, so nothing desktop-only: `document.rs` (schema, per-entry checks, the bundled copy), `action.rs` (the fixed list of actions, settings, pages and link hosts), `matching.rs` (`Device` → `Suggestion`s), `fetch.rs` (conditional GET), `store.rs` (last good copy, "Not now" / "Don't show again") |
 | `sv-domain`          | `crates/sv-domain/`  | —                      | Shared serde types, `AppError`, `categorize`, `text_stats`, `languages` (the language registry), models, snippets, meetings (exists; read the source)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 Only `sv-cloud` calls a network service for inference, and only for a Groq provider the user
@@ -288,6 +292,8 @@ transcript and meetings are the only users of `Recorder::start_with`.
 // Settings.checkForUpdates (default true) and Settings.skippedUpdate (dismissed release version,
 // "" = none) drive the update notice. The `settings` row `lastRunVersion` (never in Settings)
 // holds the version that ran last, so the first launch after an update can say so.
+// Settings.showRecommendations (default true): read the recommendations file daily and show what
+// fits (§ 8a); false does neither.
 // DictionarySort = NameAsc (default) | NameDesc | Newest | Oldest, wire "name_asc" | "name_desc"
 // | "newest" | "oldest"; Settings.dictionarySort remembers the Dictionary page order. Newest and
 // Oldest order by created_at, then id (an import shares one timestamp).
@@ -749,9 +755,9 @@ impl EngineClient {
 ### UI (`src/`)
 
 Vertical slices in `src/features/<feature>/` (`history/`, `insights/`, `dictionary/`,
-`snippets/`, `style/`, `meetings/`, `settings/`, `onboarding/`, `updates/`); shared primitives in
+`snippets/`, `style/`, `meetings/`, `settings/`, `onboarding/`, `recommendations/`, `updates/`); shared primitives in
 `src/ui/`; design tokens in `src/styles/`; the command/event contract in `src/lib/api/`
-(`index.ts`, `types.ts`, `meetings.ts`); shell (sidebar, routing, live transcript) in
+(`index.ts`, `types.ts`, `meetings.ts`, `health.ts`, `recommendations.ts`); shell (sidebar, routing, live transcript) in
 `src/app/`.
 
 Shared UI state lives in two React contexts in `src/app/`: `SettingsContext.tsx`
@@ -847,6 +853,10 @@ All commands return `Result<T, AppError>`; the UI receives the error message str
 | `cancel_meeting_job`                                                           | `id`                                                                  | `null`; the running job rejects with `"Cancelled"`                                                                                                                                                                                 |
 | `retry_meeting`                                                                | `id`                                                                  | `Meeting` (re-processes a `failed` or `cancelled` meeting from its kept audio)                                                                                                                                                     |
 | `export_meeting`                                                               | `id, path` (absolute), `format: "markdown" \| "text" \| "json"`       | `null` (writes the file)                                                                                                                                                                                                           |
+| `list_recommendations` | — | `Recommendation[]` (§ 8a; what fits now, best first, at most 3; empty while off; no network) |
+| `apply_recommendation` | `id` (of a listed one) | `null`; runs its action. `open_page` is refused: the window opens pages itself |
+| `dismiss_recommendation` | `id, forever: boolean` | `null` (hidden for 7 days, or for good) |
+| `check_recommendations` | — | `null` (reads the published file now; rejects with the reason when it can't be used) |
 | `get_update_status`                                                            | —                                                                     | `UpdateStatus` (cached; no network)                                                                                                                                                                                                |
 | `check_for_updates`                                                            | —                                                                     | `UpdateStatus` (checks now; a failure is reported in `error`, not as a command error)                                                                                                                                              |
 | `install_update`                                                               | —                                                                     | `UpdateStatus` with `installing: true` (starts the install script; fails when no update is available). When `installedVersion` is at least the latest release, or no release is known, it restarts the app onto that build instead |
@@ -872,6 +882,9 @@ All commands return `Result<T, AppError>`; the UI receives the error message str
 | `engine-status`       | `EngineStatus` `{ state: "starting" \| "running" \| "down", reason: string \| null }` — the engine helper launched, answered its handshake, or exited / could not launch (`reason` says why)                      |
 | `health-changed`      | `Health` `{ issues: Issue[] }` — what stops or degrades dictation changed. `Issue` is `{ kind, …kind fields, severity: "blocking" \| "warning" \| "info", title, message, actions: IssueAction[] }`, most severe first; derived by `sv_domain::health::evaluate` from the app's observed facts (microphone check, last capture, permissions, engine, model, cloud provider, shortcuts). The UI renders it as banners without inspecting the text; the tray shows the first issue; a `blocking` issue refuses a dictation with its sentence |
 | `models-changed`      | `null` — a model was downloaded or deleted, or the engine helper came up; model readiness shown anywhere is stale                                                                                                 |
+| `recommendations-changed` | `null` — a changed recommendations file was read, or a suggestion was put away |
+
+`Recommendation`: `{ id, title, text, why, button: string, action: { type: "use_model" | "download_model", model } | { type: "change_setting", setting, value } | { type: "open_page", page } | { type: "open_link", url }, progress: number | null }`. `button` is written by the app, not the file; `progress` is the model's download fraction.
 
 `UpdateStatus`: `{ currentVersion: string, latest: { version: string, url: string } | null, updateAvailable: boolean, checking: boolean, checkedAt: number | null, error: string | null, installing: boolean, installError: string | null, installedVersion: string | null, updatedFrom: string | null }`. `installedVersion` is the bundle's `CFBundleShortVersionString` when it is newer than the running build; `updatedFrom` is the older version that ran before this launch.
 
@@ -1137,6 +1150,43 @@ then offer "Restart now", which `install_update` handles by backgrounding a wait
 process group) that runs `open -n` on the bundle once the app has exited, then exiting. At
 launch the slice stores the running version as `lastRunVersion`; when the stored one was
 older it sets `updatedFrom`, and the banner says the update worked until dismissed.
+
+## 8a. Recommendations
+
+`recommendations/v1.json` on main is what installed apps read (P-10), from
+`raw.githubusercontent.com/<owner>/<repo>/main/`; `recommendations/v1.schema.json` describes it
+and the copy inside the app is the fallback until one has been read. To change what users see,
+edit the file; apps show it within a day, or at once after Settings → App → Recommendations →
+Check now (GitHub may serve the old copy for five minutes). Use a pull request: the
+Recommendations workflow checks the file before it is live.
+
+- **Entry.** `id`, `title`, `text`, `why`, `platforms`, `priority` (higher first) and `action` are
+  required. `appVersion { min, max }`, `languages { includes, only }` (at least one of these
+  selected / nothing but these selected), `currentModels`, `minMemoryGb`, `startsOn` and `endsOn`
+  (days, both included) narrow it; all given conditions must hold. "Don't show again" remembers
+  the `id`, so a new suggestion needs a new one.
+- **Trust.** An entry is dropped when anything in it is unknown to the app: an action, a field, a
+  setting or value outside `SettingName`, a page, a link that is not https on
+  `ALLOWED_LINK_HOSTS`. A model id must be in the app's catalogue, whose addresses and checksums
+  stay in the app. No setting on the list sends anything off the device or reads more than
+  before. `apply_recommendation` takes only the id of a suggestion shown now.
+- **Whole file.** Not JSON, over 64 KB, another `schemaVersion` or an HTTP error leaves the last
+  good copy in use. A format that older apps must not read goes into `v2.json`.
+- **Fetch.** 30 s after launch, then hourly wakes ask only when 24 hours have passed since GitHub
+  last answered (kept across restarts; an unusable answer counts). No answer, for example
+  offline, is retried on the next wake. The GET carries `If-None-Match` and no user agent, follows
+  no redirect and times out after 10 s. `showRecommendations = false` stops it. Development builds
+  read `SIMPLE_VOICE_RECOMMENDATIONS_URL` instead when it is set (`http://127.0.0.1:<port>/…`).
+- **Already done.** A suggestion disappears once followed: the model is in use (or is what Smart
+  Select runs), the download is there, the setting has the value. A model the engine reports
+  unsupported is not offered.
+- **Use a model.** Not on disk: it is downloaded, and dictation switches to it (on this device,
+  also from Groq) when it is ready, unless the user chose another model meanwhile.
+- **UI.** `src/features/recommendations/`: the provider wraps the settings pages only, and does
+  not change the list while a dictation runs.
+- **Phone app.** Fill `Device` from the phone (its own catalogue in `models`, its own settings by
+  wire name; what it lacks is never offered) and keep a `Store` in its data folder. On Android,
+  reqwest's platform certificate verifier must be initialised first.
 
 ## 9. Meetings (`src-tauri/src/features/meetings/`)
 

@@ -35,7 +35,7 @@ export const SETTINGS_PAGES: readonly SettingsPageInfo[] = [
     {
         id: "app",
         label: "App",
-        description: "Appearance, startup and updates.",
+        description: "Appearance, startup, updates and recommendations.",
         icon: <AppWindow />,
     },
     {

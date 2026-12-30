@@ -190,6 +190,7 @@ fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
         max_recording_seconds,
         onboarding_complete,
         check_for_updates,
+        show_recommendations,
         skipped_update,
         dictionary_sort,
         learn_from_edits,
@@ -247,6 +248,7 @@ fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     set(&mut settings.max_recording_seconds, max_recording_seconds);
     set(&mut settings.onboarding_complete, onboarding_complete);
     set(&mut settings.check_for_updates, check_for_updates);
+    set(&mut settings.show_recommendations, show_recommendations);
     set_trimmed(&mut settings.skipped_update, skipped_update);
     set(&mut settings.dictionary_sort, dictionary_sort);
     set(&mut settings.learn_from_edits, learn_from_edits);

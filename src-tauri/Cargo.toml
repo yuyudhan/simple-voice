@@ -24,6 +24,7 @@ sv-text.workspace = true
 sv-audio.workspace = true
 sv-engine.workspace = true
 sv-cloud.workspace = true
+sv-recommend.workspace = true
 tauri.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-global-shortcut.workspace = true

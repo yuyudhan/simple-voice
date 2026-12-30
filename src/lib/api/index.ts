@@ -33,6 +33,7 @@ import type {
     NavigateTarget,
 } from "./types";
 import type { Health, IssueAction } from "./health";
+import type { Recommendation } from "./recommendations";
 import type {
     Meeting,
     Speaker,
@@ -50,6 +51,7 @@ import type {
 export * from "./types";
 export * from "./meetings";
 export * from "./health";
+export * from "./recommendations";
 
 export const api = {
     getSettings: () => invoke<Settings>("get_settings"),
@@ -132,6 +134,15 @@ export const api = {
     cancelDictation: () => invoke<null>("cancel_dictation"),
     toggleDictation: () => invoke<null>("toggle_dictation"),
     appInfo: () => invoke<AppInfo>("app_info"),
+    /** What fits this computer now, best first; empty while recommendations are off. */
+    listRecommendations: () => invoke<Recommendation[]>("list_recommendations"),
+    /** Runs the action of a listed recommendation; the window opens pages itself. */
+    applyRecommendation: (id: string) => invoke<null>("apply_recommendation", { id }),
+    /** Hides it for a week, or for good. */
+    dismissRecommendation: (id: string, forever: boolean) =>
+        invoke<null>("dismiss_recommendation", { id, forever }),
+    /** Reads the published file now. */
+    checkRecommendations: () => invoke<null>("check_recommendations"),
     getUpdateStatus: () => invoke<UpdateStatus>("get_update_status"),
     checkForUpdates: () => invoke<UpdateStatus>("check_for_updates"),
     installUpdate: () => invoke<UpdateStatus>("install_update"),
@@ -168,6 +179,11 @@ export const events = {
     engineStatus: (cb: (status: EngineStatus) => void): Promise<UnlistenFn> =>
         listen<EngineStatus>("engine-status", (e) => {
             cb(e.payload);
+        }),
+    /** The published recommendations changed, or one was put away. */
+    recommendationsChanged: (cb: () => void): Promise<UnlistenFn> =>
+        listen<null>("recommendations-changed", () => {
+            cb();
         }),
     /** What is wrong right now changed: a microphone, permission, engine, model or provider. */
     healthChanged: (cb: (health: Health) => void): Promise<UnlistenFn> =>

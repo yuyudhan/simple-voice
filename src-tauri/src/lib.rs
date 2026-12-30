@@ -139,6 +139,10 @@ pub fn run() -> tauri::Result<()> {
             features::permissions::get_permissions,
             features::permissions::request_permission,
             features::permissions::open_permission_settings,
+            features::recommendations::list_recommendations,
+            features::recommendations::apply_recommendation,
+            features::recommendations::dismiss_recommendation,
+            features::recommendations::check_recommendations,
             features::updates::get_update_status,
             features::updates::check_for_updates,
             features::updates::install::install_update,
@@ -193,6 +197,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(engine_process::EngineProcess::default());
     app.manage(dock::DockSetting::default());
     app.manage(features::meetings::MeetingsState::default());
+    app.manage(features::recommendations::Recommendations::open());
     // Before the coordinator runs, so no new recording's marker is mistaken for a crashed one.
     let marker = output_mute::marker_path();
     app.manage(output_mute::PendingRecovery::load(marker.as_deref()));
@@ -258,6 +263,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     features::permissions::spawn_poller(app.clone());
     features::meetings::spawn_recovery(app.clone());
     features::updates::spawn_checker(app.clone());
+    features::recommendations::spawn_fetcher(app.clone());
 
     if let Some(error) = startup_error {
         report_startup_error(app.clone(), error);

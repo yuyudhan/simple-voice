@@ -5,6 +5,7 @@ import type { Theme } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
 import { isLinux } from "../../../lib/platform";
 import { Segmented, SettingRow, SettingsGroup, Toggle, type SegmentedOption } from "../../../ui";
+import { RecommendationsGroup } from "../../recommendations/RecommendationsGroup";
 import { UpdatesGroup } from "../../updates/UpdatesGroup";
 
 const THEME_OPTIONS: SegmentedOption<Theme>[] = [
@@ -69,6 +70,8 @@ export function AppSection() {
             </SettingsGroup>
 
             <UpdatesGroup />
+
+            <RecommendationsGroup />
         </>
     );
 }

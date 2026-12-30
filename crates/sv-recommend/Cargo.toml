@@ -1,0 +1,27 @@
+# FilePath: crates/sv-recommend/Cargo.toml
+[package]
+name = "sv-recommend"
+description = "Remote recommendations for Simple Voice: reads the published file, checks it, and picks what fits this device."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+sv-domain.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

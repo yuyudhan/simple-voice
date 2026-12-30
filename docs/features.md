@@ -8,7 +8,8 @@ let go: your words are transcribed, tidied up, and pasted into the focused text 
 app: mail, chat, your editor, a terminal. It is local by default: everything runs on your Mac,
 and your audio, transcripts, the text around your cursor, meeting recordings, summaries, chat and
 translations never leave it. There is no account and no telemetry; the only network traffic is a
-model download you start yourself and the daily update check. Groq is optional: with your own
+model download you start yourself, the daily update check and a daily read of a public
+recommendations file. Groq is optional: with your own
 API key you can send dictations to Groq Whisper, formatting to a Groq chat model, or meeting
 summaries and chat to Groq (see _Groq (optional)_ below). It stays out of the way in the menu bar and shows a
 small floating bar while it listens. Closing the window (Cmd+W) keeps it running in the menu bar,
@@ -174,5 +175,10 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
   unmuted, even if you switched to headphones meanwhile; speakers you had muted stay muted and
   your volume is unchanged. If Simple Voice quits mid-recording, the next launch unmutes. Switch
   it off in Settings → Dictation.
+- **Recommendations.** Settings may show "Recommended for you": a model or a setting that suits
+  your languages and computer better, the reason, and one button that does it. The recommended
+  model also has a badge in the model list. Nothing changes until you press the button. "Not
+  now" hides a suggestion for a week, "Don't show again" for good, and Settings → App →
+  Recommendations turns them all off.
 - **Update notices.** A daily check tells you when a new version is out and Install update runs
   the install script, which installs it straight from the GitHub release.

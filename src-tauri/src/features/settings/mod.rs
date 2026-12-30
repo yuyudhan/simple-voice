@@ -41,14 +41,15 @@ pub(crate) async fn get_settings(state: State<'_, AppState>) -> AppResult<Settin
     state.db()?.settings().await
 }
 
+#[tauri::command]
+pub(crate) async fn update_settings(app: AppHandle, patch: SettingsPatch) -> AppResult<Settings> {
+    save(&app, patch).await
+}
+
 /// Saves a partial update. The login item and shortcut changes are applied first so a change
 /// macOS refuses (or an accelerator another app owns) is rejected before anything is stored.
-#[tauri::command]
-pub(crate) async fn update_settings(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    patch: SettingsPatch,
-) -> AppResult<Settings> {
+pub(crate) async fn save(app: &AppHandle, patch: SettingsPatch) -> AppResult<Settings> {
+    let state = app.state::<AppState>();
     let db = state.db()?;
     let _login_guard = match patch.launch_at_login {
         Some(_) => Some(state.login_item.lock().await),
@@ -59,7 +60,7 @@ pub(crate) async fn update_settings(
         .launch_at_login
         .filter(|enabled| *enabled != old.launch_at_login);
     if let Some(enabled) = login {
-        login_item::set(&app, enabled).await?;
+        login_item::set(app, enabled).await?;
     }
     let hold = patch
         .hold_shortcut
@@ -81,8 +82,8 @@ pub(crate) async fn update_settings(
             toggle: &toggle,
             edit: edit.trim(),
         };
-        if let Err(error) = shortcuts::register(&app, next) {
-            restore_login_item(&app, login).await;
+        if let Err(error) = shortcuts::register(app, next) {
+            restore_login_item(app, login).await;
             return Err(error);
         }
     }
@@ -91,17 +92,17 @@ pub(crate) async fn update_settings(
         Ok(new) => new,
         Err(error) => {
             if shortcuts_changed {
-                if let Err(restore) = shortcuts::register(&app, Accelerators::of(&old)) {
+                if let Err(restore) = shortcuts::register(app, Accelerators::of(&old)) {
                     tracing::warn!(%restore, "could not restore the previous shortcuts");
                 }
             }
-            restore_login_item(&app, login).await;
+            restore_login_item(app, login).await;
             return Err(error);
         }
     };
 
-    apply_changes(&app, &old, &new);
-    events::emit(&app, events::SETTINGS_CHANGED, new.clone());
+    apply_changes(app, &old, &new);
+    events::emit(app, events::SETTINGS_CHANGED, new.clone());
     Ok(new)
 }
 

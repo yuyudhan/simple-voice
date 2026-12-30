@@ -24,6 +24,8 @@ pub(crate) const MODELS_CHANGED: &str = "models-changed";
 pub(crate) const ENGINE_STATUS: &str = "engine-status";
 /// What is wrong right now, each issue with its words and fixes (`Health`).
 pub(crate) const HEALTH_CHANGED: &str = "health-changed";
+/// The published recommendations changed, or the user put one away; the list is stale.
+pub(crate) const RECOMMENDATIONS_CHANGED: &str = "recommendations-changed";
 
 /// Emits to every window. A failed emit only means no webview is listening, so it is logged.
 pub(crate) fn emit<S: Serialize + Clone>(app: &AppHandle, event: &str, payload: S) {

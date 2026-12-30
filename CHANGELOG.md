@@ -15,6 +15,11 @@ Release notes for each version are also on the
   uses your Dictionary's names. It hears one language per recording and writes Hindi in
   Devanagari. In English, Parakeet makes about half as many mistakes. The default model does not
   change. macOS only.
+- "Recommended for you" in Settings: a model or a setting that suits your languages and computer
+  better, with the reason and one button that does it; the model list marks the recommended model.
+  Nothing changes until you press the button. For this, Simple Voice now reads one public file
+  from GitHub once a day; it sends nothing about you or your computer. Turn it off in Settings →
+  App → Recommendations.
 
 ### Changed
 

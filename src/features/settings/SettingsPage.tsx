@@ -2,6 +2,8 @@
 import type { ReactNode } from "react";
 import type { SettingsSection } from "../../app/ShellContext";
 import { PageHeader } from "../../ui";
+import { RecommendationCard } from "../recommendations/RecommendationCard";
+import { RecommendationsProvider } from "../recommendations/RecommendationsProvider";
 import { AppSection } from "./app/AppSection";
 import { DictationSection } from "./dictation/DictationSection";
 import { FormattingSection } from "./formatting/FormattingSection";
@@ -22,9 +24,10 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
 export function SettingsPage({ section }: { section: SettingsSection }) {
     const page = SETTINGS_PAGES.find((item) => item.id === section);
     return (
-        <>
+        <RecommendationsProvider>
             <PageHeader title={page?.label} description={page?.description} />
+            <RecommendationCard />
             {CONTENT[section]()}
-        </>
+        </RecommendationsProvider>
     );
 }

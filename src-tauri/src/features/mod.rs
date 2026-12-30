@@ -11,6 +11,7 @@ pub(crate) mod llm;
 pub(crate) mod meetings;
 pub(crate) mod models;
 pub(crate) mod permissions;
+pub(crate) mod recommendations;
 pub(crate) mod settings;
 pub(crate) mod snippets;
 pub(crate) mod updates;

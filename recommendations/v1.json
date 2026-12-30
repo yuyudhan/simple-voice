@@ -1,0 +1,33 @@
+{
+    "$schema": "./v1.schema.json",
+    "schemaVersion": 1,
+    "recommendations": [
+        {
+            "id": "tinyasr-for-hindi",
+            "title": "Try TinyASR for Hindi",
+            "text": "You dictate only in Hindi. TinyASR is a small model that writes Hindi in Devanagari and works with no network once downloaded.",
+            "why": "In our test of 100 Hindi recordings it made the fewest mistakes: about 9 words in 100, against 15 to 26 for the other models that write Hindi.",
+            "platforms": ["macos"],
+            "languages": { "only": ["hi"] },
+            "currentModels": [
+                "parakeet-tdt-v3",
+                "whisper-large-v3-turbo",
+                "apple-speech",
+                "indic-hinglish"
+            ],
+            "priority": 60,
+            "action": { "type": "use_model", "model": "tinyasr" }
+        },
+        {
+            "id": "indic-for-hinglish",
+            "title": "Speak Hinglish? Try Indic (Hinglish)",
+            "text": "It writes mixed Hindi and English in Roman letters. If you dictate only in English, stay with the model you have.",
+            "why": "In our tests Parakeet could not write Hinglish at all. On 80 recordings of real lectures Indic got 34 words in 100 wrong, against 46 for Whisper Turbo.",
+            "platforms": ["macos"],
+            "languages": { "includes": ["hi-Latn"] },
+            "currentModels": ["parakeet-tdt-v3", "whisper-large-v3-turbo"],
+            "priority": 50,
+            "action": { "type": "use_model", "model": "indic-hinglish" }
+        }
+    ]
+}

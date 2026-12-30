@@ -7,6 +7,8 @@
 #     ├── sv-text     (vocabulary, formatting, snippets, context hints, LLM prompts + guards)
 #     ├── sv-cloud    (optional Groq: Whisper transcription and chat, with the user's own key)
 #     ├── sv-audio    (microphone capture, WAV files, level meter, cue sounds)
+#     ├── sv-recommend (published recommendations: fetch, checks, matching; shared with the
+#     │                phone app, so nothing desktop-only)
 #     ├── sv-engine   (client for the Swift engine helper sidecar)
 #     └── sv-domain   (shared serde types and the error type; depends on nothing internal)
 #
@@ -34,6 +36,7 @@ sv-text = { path = "crates/sv-text" }
 sv-audio = { path = "crates/sv-audio" }
 sv-engine = { path = "crates/sv-engine" }
 sv-cloud = { path = "crates/sv-cloud" }
+sv-recommend = { path = "crates/sv-recommend" }
 
 tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
 tauri-build = { version = "2", features = [] }
@@ -66,13 +69,13 @@ cpal = "0.18"
 rodio = { version = "0.22", default-features = false, features = ["playback"] }
 arboard = { version = "3", default-features = false }
 thiserror = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 dirs = "7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tempfile = "3"
 parking_lot = "0.12"
-semver = "1"
+semver = { version = "1", features = ["serde"] }
 # whisper.cpp for the Linux engine helper; built from source for x86-64 with AVX2 (.cargo/config.toml).
 whisper-rs = "0.16"
 # sherpa-onnx for Parakeet TDT in the Linux engine helper; links prebuilt static libraries.

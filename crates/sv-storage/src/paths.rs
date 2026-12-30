@@ -33,6 +33,7 @@ const MODELS_DIR: &str = "models";
 const AUDIO_DIR: &str = "audio";
 const MEETINGS_DIR: &str = "meetings";
 const BACKUPS_DIR: &str = "backups";
+const RECOMMENDATIONS_DIR: &str = "recommendations";
 
 /// The data directory (see the module docs), created with mode 0700.
 pub fn data_dir() -> AppResult<PathBuf> {
@@ -59,6 +60,11 @@ pub fn audio_dir() -> AppResult<PathBuf> {
 /// `data_dir/meetings`, one owner-only folder of WAV files per meeting recording.
 pub fn meetings_dir() -> AppResult<PathBuf> {
     private_subdir(&data_dir()?, MEETINGS_DIR)
+}
+
+/// `data_dir/recommendations`, the last published file and the suggestions the user put away.
+pub fn recommendations_dir() -> AppResult<PathBuf> {
+    private_subdir(&data_dir()?, RECOMMENDATIONS_DIR)
 }
 
 /// `data_dir/backups`, database copies taken before migrations.

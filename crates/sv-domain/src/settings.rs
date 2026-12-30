@@ -241,6 +241,8 @@ pub struct Settings {
     pub onboarding_complete: bool,
     /// Ask GitHub once a day whether a newer release is out.
     pub check_for_updates: bool,
+    /// Read the published recommendations once a day and show the ones that fit. Off: neither.
+    pub show_recommendations: bool,
     /// Release version whose banner the user dismissed; empty = none. A newer one shows again.
     pub skipped_update: String,
     pub dictionary_sort: DictionarySort,
@@ -301,6 +303,7 @@ impl Default for Settings {
             max_recording_seconds: 300,
             onboarding_complete: false,
             check_for_updates: true,
+            show_recommendations: true,
             skipped_update: String::new(),
             dictionary_sort: DictionarySort::NameAsc,
             // Off by default: learning reads the focused text field after every paste.
@@ -400,6 +403,7 @@ pub struct SettingsPatch {
     pub max_recording_seconds: Option<u32>,
     pub onboarding_complete: Option<bool>,
     pub check_for_updates: Option<bool>,
+    pub show_recommendations: Option<bool>,
     pub skipped_update: Option<String>,
     pub dictionary_sort: Option<DictionarySort>,
     pub learn_from_edits: Option<bool>,
