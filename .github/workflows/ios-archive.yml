@@ -78,6 +78,17 @@ jobs:
                   cargo tauri ios build --ci --no-sign --archive-only
                   --build-number "$GITHUB_RUN_NUMBER"
 
+            # The linker drops plugin code nothing refers to; the app then offers no voice model but Groq.
+            - name: Check that the app has its speech commands
+              working-directory: apps/mobile/src-tauri/gen/apple/build
+              run: |
+                  app=$(find . -path '*.xcarchive/Products/Applications/Simple Voice.app/Simple Voice' -type f)
+                  strings -a "$app" >"$RUNNER_TEMP/strings.txt"
+                  for command in speechReach modelStatus downloadModel deleteModel transcribe; do
+                      grep -q "^$command:" "$RUNNER_TEMP/strings.txt" ||
+                          { echo "::error::the app has no $command command"; exit 1; }
+                  done
+
             # tar keeps the bundle's symlinks and executable bits, which the artifact upload drops.
             - name: Pack the archive
               working-directory: apps/mobile/src-tauri/gen/apple/build
