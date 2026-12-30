@@ -181,6 +181,7 @@ mod tests {
             "haan matlab we need an index",
             &vocab,
             sv_domain::Style::Formal,
+            true,
         );
         assert_eq!(out.text, "Haan matlab we need an index");
     }
@@ -225,7 +226,7 @@ mod tests {
             ),
         ];
         for (heard, written) in cases {
-            let out = crate::formatting::format(heard, &vocab, sv_domain::Style::Formal);
+            let out = crate::formatting::format(heard, &vocab, sv_domain::Style::Formal, true);
             assert_eq!(out.text, written, "{heard}");
         }
     }

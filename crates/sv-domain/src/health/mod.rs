@@ -129,6 +129,9 @@ pub enum IssueKind {
     MicrophoneSilent {
         device: String,
     },
+    MicrophoneQuiet {
+        device: String,
+    },
     MicrophoneBusy {
         device: String,
     },
@@ -403,6 +406,12 @@ fn capture_issue(problem: &CaptureProblem) -> (IssueKind, bool) {
             },
             false,
         ),
+        CaptureProblem::Quiet { device } => (
+            IssueKind::MicrophoneQuiet {
+                device: device.clone(),
+            },
+            false,
+        ),
         CaptureProblem::Failed { reason, .. } => (
             IssueKind::MicrophoneFailed {
                 reason: reason.clone(),
@@ -649,6 +658,36 @@ mod tests {
                 .actions
                 .contains(&IssueAction::ChooseMicrophone));
         }
+    }
+
+    #[test]
+    fn a_quiet_input_informs_without_ending_or_refusing_anything() {
+        let quiet = CaptureProblem::Quiet {
+            device: "MacBook Pro Microphone".to_owned(),
+        };
+        assert!(!quiet.ends_recording());
+        let facts = HealthFacts {
+            capture: Some(quiet),
+            ..running()
+        };
+        let health = evaluate(&facts, Platform::MacOs);
+        assert!(health.blocking().is_none());
+        assert_eq!(health.issues.len(), 1);
+        let issue = &health.issues[0];
+        assert_eq!(issue.title, "Microphone input is low");
+        assert_eq!(issue.severity, Severity::Info);
+        assert!(
+            issue.message.contains("“MacBook Pro Microphone”"),
+            "{}",
+            issue.message
+        );
+        assert_eq!(
+            issue.actions,
+            vec![
+                IssueAction::OpenSoundSettings,
+                IssueAction::ChooseMicrophone
+            ]
+        );
     }
 
     #[test]
@@ -916,6 +955,7 @@ mod tests {
             IssueKind::MicrophoneDisconnected { device: device() },
             IssueKind::MicrophoneNoAudio { device: device() },
             IssueKind::MicrophoneSilent { device: device() },
+            IssueKind::MicrophoneQuiet { device: device() },
             IssueKind::MicrophoneBusy { device: device() },
             IssueKind::MicrophoneFailed { reason: device() },
             IssueKind::MicrophoneDenied,

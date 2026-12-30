@@ -114,6 +114,17 @@ fn words(kind: &IssueKind, platform: Platform) -> Words {
             vec![A::OpenSoundSettings, A::ChooseMicrophone],
             Warning,
         ),
+        IssueKind::MicrophoneQuiet { device } => (
+            "Microphone input is low".to_owned(),
+            format!(
+                "Your last dictation reached Simple Voice far below a normal speaking level. It \
+                 was raised before transcribing, but words can still be missed. Raise the input \
+                 volume of “{device}” in {}, or speak closer to the microphone.",
+                sound_input(platform)
+            ),
+            vec![A::OpenSoundSettings, A::ChooseMicrophone],
+            Info,
+        ),
         IssueKind::MicrophoneBusy { device } => (
             "Microphone in use by another app".to_owned(),
             format!(

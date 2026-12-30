@@ -1,16 +1,15 @@
 // FilePath: src/features/settings/models/VoiceModelList.tsx
-// Transcription model picker: one row per model with provider mark, speed/accuracy, languages,
-// size, licence, download source, availability and download controls. Selecting a row makes it
-// the active voice model. Every model runs on this Mac (only the one-time download uses the
-// network) except the Groq card at the end, which transcribes on Groq's servers.
-import { Apple, AudioWaveform, Brain, Languages, Users } from "lucide-react";
-import type { ReactNode } from "react";
+// Model picker: one compact row per model with provider mark, speed/accuracy, languages,
+// availability and download controls; size, licence and download source open behind each row's
+// info button. Selecting a row makes it the active model. Every model runs on this Mac; only the
+// one-time download uses the network.
+import { useId, useState } from "react";
+import { Apple, AudioWaveform, Brain, Info, Languages, Users } from "lucide-react";
 import type { ModelInfo, ModelProvider } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
-import { Badge, Spinner } from "../../../ui";
+import { Badge, IconButton, Spinner } from "../../../ui";
 import { ModelDetails, ModelSide } from "./ModelStatus";
 import type { ModelsState } from "./useModels";
-import { GroqModelCard } from "../groq/GroqModelCard";
 import "./models.css";
 
 export function ProviderMark({ provider }: { provider: ModelProvider }) {
@@ -104,6 +103,8 @@ interface RowProps {
 
 function ModelRow({ model, pickable, active, state }: RowProps) {
     const unsupported = model.status === "unsupported";
+    const [about, setAbout] = useState(false);
+    const aboutId = useId();
     const text = (
         <span className="sv-model__text">
             <span className="sv-model__name">
@@ -130,7 +131,6 @@ function ModelRow({ model, pickable, active, state }: RowProps) {
                 )}
                 <span>{model.languages}</span>
             </span>
-            <ModelProvenance model={model} />
         </span>
     );
     return (
@@ -163,7 +163,21 @@ function ModelRow({ model, pickable, active, state }: RowProps) {
                     {text}
                 </div>
             )}
-            <ModelSide model={model} state={state} deletable={!active} />
+            <div className="sv-model__trail">
+                <ModelSide model={model} state={state} deletable={!active} />
+                <IconButton
+                    label={`About ${model.name}: size, licence and source`}
+                    icon={<Info size={15} />}
+                    aria-expanded={about}
+                    aria-controls={aboutId}
+                    onClick={() => {
+                        setAbout(!about);
+                    }}
+                />
+            </div>
+            <div id={aboutId} className="sv-model__about" hidden={!about}>
+                <ModelProvenance model={model} />
+            </div>
             <ModelDetails model={model} state={state} />
         </div>
     );
@@ -175,12 +189,10 @@ interface ListProps {
     label: string;
     /** Id of the model in use; undefined when the list offers no choice. */
     activeId?: string;
-    /** Rows after the models, inside the same group (the Groq card). */
-    children?: ReactNode;
 }
 
 /** Rows of local models with their download state; a radio group when `activeId` is given. */
-export function ModelList({ state, models, label, activeId, children }: ListProps) {
+export function ModelList({ state, models, label, activeId }: ListProps) {
     if (state.models === null) {
         return (
             <div className="sv-models__loading">
@@ -206,23 +218,18 @@ export function ModelList({ state, models, label, activeId, children }: ListProp
                     state={state}
                 />
             ))}
-            {children}
         </div>
     );
 }
 
 export function VoiceModelList({ state }: { state: ModelsState }) {
     const { settings } = useSettings();
-    // While Groq transcribes, its card is the chosen one; the on-device model stays the fallback.
-    const groq = settings.transcriptionProvider === "groq";
     return (
         <ModelList
             state={state}
             models={(state.models ?? []).filter((m) => m.kind === "transcription")}
-            label="Voice model"
-            activeId={groq ? "" : settings.transcriptionModel}
-        >
-            <GroqModelCard />
-        </ModelList>
+            label="On-device model"
+            activeId={settings.transcriptionModel}
+        />
     );
 }

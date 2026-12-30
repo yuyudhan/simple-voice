@@ -164,6 +164,7 @@ fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
         smart_retry,
         booster_auto_download,
         style,
+        numerals,
         category_styles,
         app_styles,
         sounds,
@@ -214,6 +215,7 @@ fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     set(&mut settings.smart_retry, smart_retry);
     set(&mut settings.booster_auto_download, booster_auto_download);
     set(&mut settings.style, style);
+    set(&mut settings.numerals, numerals);
     set(&mut settings.category_styles, category_styles);
     if let Some(apps) = app_styles {
         settings.app_styles = clean_app_styles(apps);

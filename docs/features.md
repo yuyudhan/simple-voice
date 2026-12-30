@@ -27,6 +27,9 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
   (Devanagari when you chose Hinglish, Roman script when you chose Hindi) is redone once on
   another downloaded model that writes the script you chose. If the model can't write one of
   your languages the way you chose (Hindi and Hinglish together, for example), it tells you.
+- **No runaway repeats.** When a speech model gets stuck repeating a phrase (it can happen
+  after a pause), the phrase is kept once before anything else sees the transcript, whichever
+  model you use. Saying a word a few times on purpose ("no no no") stays as you said it.
 - **Or choose the speech engine yourself** (the default).
     - **Parakeet** on-device models (TDT v3 multilingual, TDT v2 English, and Parakeet Flash),
       downloaded from within the app when you pick them. Parakeet TDT v3 is the default: on
@@ -37,8 +40,8 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
     - **Apple Speech**, on macOS 26 and later, always on-device (never Apple's servers).
 - **Groq (optional).** Off until you turn it on. Add your own Groq API key in Settings (it is
   checked with Groq, then kept by Simple Voice on your Mac, readable only by you) and pick, each on its own:
-    - **Groq Whisper** (the Groq card in Settings → Transcription → Voice model, beside the
-      on-device models; picking it opens the key box right there): Groq Whisper Large v3 Turbo or Large
+    - **Cloud (Groq)** for "Where should dictation run?" (Settings → Transcription; the line at
+      the top names what runs dictation and meetings): Groq Whisper Large v3 Turbo or Large
       v3 transcribes your dictations and edit instructions. Your dictionary primes it like local
       Whisper, a language outside your choices is re-run in the first of your languages that is
       not English (Hindi, for most people), and a result
@@ -75,7 +78,7 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
     Any speech engine works with any formatting model, and every on-device combination is fully
     offline.
     If formatting is slow or fails, the plain transcript is pasted instead; nothing is lost.
-    Settings show each model's download size, license and source before you download it.
+    Each model's info button shows its download size, license and source before you download it.
 
 - **Edit selected text by voice.** Select text in any input (a Gmail draft, a browser search box,
   a note), press _Toggle to edit_ (⌥/ by default), say how to change it: "make this more
@@ -91,6 +94,11 @@ with no Dock icon, so the shortcuts keep working; Cmd+Q or the menu bar icon's Q
   personal messages, email, documents, AI prompts, code), and a style for a specific app; an
   app's own style wins over its kind's, which wins over the overall style. The style is chosen
   for the app in front when you start speaking, and History shows the one used.
+- **Numbers as numerals.** "Zero point three point nine one five one" is written 0.3.9151, "one
+  four three five" 1435, "twenty five tickets" 25 tickets, "fifty percent" 50% and "two lakh fifty
+  thousand" 2,50,000, with every voice model and with or without a formatting model. Small numbers
+  in a sentence ("one of them", "one or two things") and anything ambiguous stay words. Turn it
+  off in Settings → Formatting.
 - **Snippets.** Save text you type over and over (an address, a sign-off, a meeting link,
   several lines if you like) under a short spoken trigger such as "my address". Say the trigger
   in a dictation and the saved text is pasted in its place, exactly as saved: matching ignores

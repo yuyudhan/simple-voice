@@ -20,7 +20,8 @@ pub struct Formatted {
     pub rule_hits: u32,
 }
 
-pub fn format(text: &str, vocabulary: &Vocabulary, style: Style) -> Formatted {
+/// `numerals` writes the numbers of prose in digits ("zero point three" → `0.3`).
+pub fn format(text: &str, vocabulary: &Vocabulary, style: Style, numerals: bool) -> Formatted {
     let collapsed = strip_hesitations(&collapse_whitespace(text));
     if collapsed.is_empty() {
         return Formatted {
@@ -70,7 +71,7 @@ pub fn format(text: &str, vocabulary: &Vocabulary, style: Style) -> Formatted {
     }
     // After the names, so an address is built from the dictionary's spellings; before the
     // capitals, which never touch an address.
-    let chars: Vec<char> = spoken::rewrite(&chars.iter().collect::<String>(), vocabulary)
+    let chars: Vec<char> = spoken::rewrite(&chars.iter().collect::<String>(), vocabulary, numerals)
         .chars()
         .collect();
 
@@ -369,7 +370,7 @@ mod tests {
     }
 
     fn formal(text: &str, vocabulary: &Vocabulary) -> Formatted {
-        format(text, vocabulary, Style::Formal)
+        format(text, vocabulary, Style::Formal, true)
     }
 
     #[test]
@@ -480,13 +481,13 @@ mod tests {
         let v = Vocabulary::default();
         let text = "मैं आज घर जा रहा हूँ। फिर मिलते हैं";
         assert_eq!(formal(text, &v).text, text);
-        assert_eq!(format(text, &v, Style::Casual).text, text);
+        assert_eq!(format(text, &v, Style::Casual, true).text, text);
     }
 
     #[test]
     fn casual_drops_the_period_of_a_single_sentence_only() {
         let v = Vocabulary::default();
-        let casual = |text: &str| format(text, &v, Style::Casual).text;
+        let casual = |text: &str| format(text, &v, Style::Casual, true).text;
         assert_eq!(casual("sounds good."), "Sounds good");
         assert_eq!(casual("sounds good. see you."), "Sounds good. See you.");
         assert_eq!(casual("wait..."), "Wait...");

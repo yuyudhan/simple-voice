@@ -60,32 +60,34 @@ lint: deps-present engine-present
     git ls-files -z -- '*.sh' '.githooks/*' | xargs -0 shellcheck -x
     sv_ok "lint ($(sv_duration "$start"))"
 
-# Run the Rust test suite (nextest when installed), the UI tests, compile the engine helper and
-# run its checks: on macOS the Swift helper's EngineCore checks, on Linux the Rust helper
-# answering over its real protocol.
+# Run the Rust test suite (nextest when installed), the UI tests, the Linux installer's dependency
+# check, compile the engine helper and run its checks: on macOS the Swift helper's EngineCore
+# checks, on Linux the Rust helper answering over its real protocol.
 [group('quality')]
 test: deps-present engine-present
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/lib/status.sh
     start=$(date +%s)
-    sv_step 1 4 "rust tests"
+    sv_step 1 5 "rust tests"
     if cargo nextest --version >/dev/null 2>&1; then
         SQLX_OFFLINE=true cargo nextest run --workspace --no-tests=pass
     else
         SQLX_OFFLINE=true cargo test --workspace
     fi
-    sv_step 2 4 "ui tests (bun test)"
+    sv_step 2 5 "ui tests (bun test)"
     bun test src
+    sv_step 3 5 "install-linux.sh dependency check"
+    scripts/install-linux-check.sh
     if [ "$(uname -s)" = "Linux" ]; then
-        sv_step 3 4 "cargo build (Linux engine)"
+        sv_step 4 5 "cargo build (Linux engine)"
         SQLX_OFFLINE=true cargo build -p simple-voice-engine-linux --bin simple-voice-engine
-        sv_step 4 4 "engine checks (protocol: ping, model status)"
+        sv_step 5 5 "engine checks (protocol: ping, model status)"
         engine-linux/check.sh target/debug/simple-voice-engine
     else
-        sv_step 3 4 "swift build (engine)"
+        sv_step 4 5 "swift build (engine)"
         swift build --package-path engine
-        sv_step 4 4 "engine checks (booster spelling gate, prompt reuse)"
+        sv_step 5 5 "engine checks (booster spelling gate, prompt reuse)"
         swift run --package-path engine engine-core-checks
     fi
     sv_ok "test ($(sv_duration "$start"))"

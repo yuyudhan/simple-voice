@@ -8,6 +8,7 @@ import { useSettings } from "../../app/SettingsContext";
 import { api, errorMessage, type UpdateStatus } from "../../lib/api";
 import { IconButton, useToast } from "../../ui";
 import { UpdateActions } from "./UpdateActions";
+import { noticeClass, updateNotice } from "./updateNotice";
 import { UpdatedNotice } from "./UpdatedNotice";
 import { useUpdates } from "./useUpdates";
 import "./updates.css";
@@ -23,10 +24,11 @@ export function UpdateBanner() {
     const { toast } = useToast();
     if (!status) return null;
     const latest = status.latest;
+    const notice = updateNotice(status, settings.skippedUpdate);
 
-    if (status.installedVersion !== null) {
+    if (notice === "installed") {
         return (
-            <div className="sv-update-banner" role="status">
+            <div className={noticeClass(notice)} role="status">
                 <CircleArrowUp size={16} className="sv-update-banner__icon" aria-hidden="true" />
                 <p className="sv-update-banner__text">
                     <strong>Simple Voice {status.installedVersion} is installed.</strong> Restart
@@ -42,9 +44,9 @@ export function UpdateBanner() {
         );
     }
 
-    if (status.updateAvailable && latest && latest.version !== settings.skippedUpdate) {
+    if (notice === "available" && latest) {
         return (
-            <div className="sv-update-banner" role="status">
+            <div className={noticeClass(notice)} role="status">
                 <CircleArrowUp size={16} className="sv-update-banner__icon" aria-hidden="true" />
                 <p className="sv-update-banner__text">
                     <strong>Simple Voice {latest.version} is available.</strong>{" "}
@@ -65,7 +67,7 @@ export function UpdateBanner() {
         );
     }
 
-    if (status.updatedFrom !== null) {
+    if (notice === "updated" && status.updatedFrom !== null) {
         return (
             <UpdatedNotice
                 currentVersion={status.currentVersion}

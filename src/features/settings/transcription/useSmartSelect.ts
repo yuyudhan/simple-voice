@@ -6,8 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type SmartSelectPlan } from "../../../lib/api";
 import { useSettings } from "../../../app/SettingsContext";
 import type { ModelsState } from "../models/useModels";
-
-export const SMART_SELECT = "smart-select";
+import { SMART_SELECT } from "./engineSummary";
 
 export type VoiceModelMode = "smart" | "choose";
 

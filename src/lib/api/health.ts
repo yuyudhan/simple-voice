@@ -28,6 +28,7 @@ export type IssueKind =
     | { kind: "microphone_disconnected"; device: string }
     | { kind: "microphone_no_audio"; device: string }
     | { kind: "microphone_silent"; device: string }
+    | { kind: "microphone_quiet"; device: string }
     | { kind: "microphone_busy"; device: string }
     | { kind: "microphone_failed"; reason: string }
     | { kind: "microphone_denied" }

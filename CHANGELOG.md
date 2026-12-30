@@ -9,6 +9,40 @@ Release notes for each version are also on the
 
 ### Changed
 
+- Numbers you say are written as numerals: "zero point three point nine one five one" comes out as
+  0.3.9151, "twenty five tickets" as 25 tickets, "fifty percent" as 50% and "two lakh fifty
+  thousand" as 2,50,000. It works with every voice model, with or without a formatting model.
+  Small numbers in a sentence ("one of them") stay words. It is on after updating; turn it off in
+  Settings → Formatting → Write numbers as numerals.
+- The Fallback language setting is gone. Only Groq used it, to transcribe again a recording whose
+  language it heard as one you don't speak; Groq now does that in the first of your languages
+  that is not English (Hindi, for most people). Nothing to do after updating: your languages stay
+  as they are.
+
+## v0.5.2 - 2026-12-09
+
+Using Groq? Paste your Groq API key once in Settings after updating: since v0.5.1 Simple Voice
+keeps it in its own storage and no longer reads the key an earlier version saved in the
+Keychain.
+
+### Changed
+
+- Every voice model downloaded from Hugging Face is pinned to an exact commit of its repository,
+  so a change upstream never changes the model Simple Voice downloads.
+
+### Fixed
+
+- Parakeet TDT v3 is now told to expect English whenever English is among your dictation
+  languages (otherwise the first selected language it knows), instead of guessing among its
+  European languages on its own. It still cannot write Hindi, Hinglish or Telugu: choose Smart
+  Select or a Whisper or Indic model for those.
+- Linux: the installer accepts `libgtk-3-0t64`, the name GTK 3 has on Ubuntu 24.04, Debian 13
+  and later, instead of asking for `libgtk-3-0` there.
+
+## v0.5.1 - 2026-12-07
+
+### Changed
+
 - Indic (Hinglish) is about eight times faster: its decoder remembers the words it has already
   written and runs on the Neural Engine, so a sentence is written in about a third of a second
   (0.35 s on an M4 Mac mini, against 3 s before). The download is now 675 MB; an Indic model

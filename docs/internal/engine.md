@@ -104,18 +104,19 @@ Local models are stored under the `--models-dir` the app passes (by default
 
 | Model id          | Source (Hugging Face)                                                | Files kept                                                                                   |
 | ----------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `parakeet-tdt-v3` | `FluidInference/parakeet-tdt-0.6b-v3-coreml`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecisionv3` (`.mlmodelc`), `parakeet_vocab.json` |
-| `parakeet-tdt-v2` | `FluidInference/parakeet-tdt-0.6b-v2-coreml`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecision` (`.mlmodelc`), `parakeet_vocab.json`   |
-| `parakeet-flash`  | `FluidInference/parakeet-realtime-eou-120m-coreml`, folder `1280ms/` | `streaming_encoder`, `decoder`, `joint_decision` (`.mlmodelc`), `vocab.json`                 |
+| `parakeet-tdt-v3` | `FluidInference/parakeet-tdt-0.6b-v3-coreml` at commit `7dd20fe6`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecisionv3` (`.mlmodelc`), `parakeet_vocab.json` (483 MB) |
+| `parakeet-tdt-v2` | `FluidInference/parakeet-tdt-0.6b-v2-coreml` at commit `ee09c569`                         | `Preprocessor`, `Encoder`, `Decoder`, `JointDecision` (`.mlmodelc`), `parakeet_vocab.json` (464 MB)   |
+| `parakeet-flash`  | `FluidInference/parakeet-realtime-eou-120m-coreml` at commit `40a23f4c`, folder `1280ms/` | `streaming_encoder`, `decoder`, `joint_decision` (`.mlmodelc`), `vocab.json` (225 MB)                 |
 | `fluid-speech-pico` | not Hugging Face: FluidVoice's tar `https://models.fluidvoice.app/parakeet/fluid-pico/1.1.1/fluid-parakeet-pico-coreml.tar` (161,208,320 B, SHA-256 `542f74f6…df21512` pinned; CC-BY-4.0, credit "Fluid Speech Pico by FluidVoice") | `Preprocessor`, `Encoder-1`…`Encoder-4`, `Decoder`, `JointDecision` (`.mlmodelc`), `parakeet_vocab.json`, plus the pack's `config.json`/`manifest.json` (154 MB) |
-| `whisper-large-v3-turbo` | `argmaxinc/whisperkit-coreml`, folder `openai_whisper-large-v3-v20240930_turbo/`; tokenizer from `openai/whisper-large-v3` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder`, `TextDecoderContextPrefill` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (1.64 GB) |
-| `whisper-hinglish` | `vbhar/whisperkit-hindi2hinglish-prime-coreml` (Apache-2.0 Core ML conversion of `Oriserve/Whisper-Hindi2Hinglish-Prime`), folder `Oriserve_Whisper-Hindi2Hinglish-Prime_fp16/`; tokenizer from `openai/whisper-large-v3` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (3.1 GB) |
+| `whisper-large-v3-turbo` | `argmaxinc/whisperkit-coreml` at commit `0f63a780`, folder `openai_whisper-large-v3-v20240930_turbo/`; tokenizer from `openai/whisper-large-v3` at commit `06f233fe` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder`, `TextDecoderContextPrefill` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (1.64 GB) |
+| `whisper-hinglish` | `vbhar/whisperkit-hindi2hinglish-prime-coreml` at commit `ecc2db74` (Apache-2.0 Core ML conversion of `Oriserve/Whisper-Hindi2Hinglish-Prime`), folder `Oriserve_Whisper-Hindi2Hinglish-Prime_fp16/`; tokenizer from `openai/whisper-large-v3` at commit `06f233fe` | `AudioEncoder`, `MelSpectrogram`, `TextDecoder` (`.mlmodelc`), `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json` (3.1 GB) |
 | `indic-hinglish` | `simple-voice/indic-transcribe-flex-coreml` at revision `9fd3d003` (`flex-ecba9bac9013` plus `DecoderKV`; Indic Open Model License v1.0 Core ML conversion of `bodhan-ai/indic-transcribe-flex` at `ecba9bac`, built by `scripts/models/indic-flex/publish.sh` and `indic_kv.py`) | `Preprocessor`, `EncoderInt4`, `DecoderKV` (`.mlmodelc`), `vocab.json`, `Indic_Open_Model_License.md`, `NOTICE.md` (675 MB) |
 | `parakeet-vocabulary` | `FluidInference/parakeet-ctc-110m-coreml` at commit `accdafd8` (CC-BY-4.0 Core ML conversion of `nvidia/parakeet-tdt_ctc-110m`) | `MelSpectrogram`, `AudioEncoder` (`.mlmodelc`), `vocab.json`, `tokenizer.json` (103 MB) |
 
-- `download_model` lists the repository through the Hugging Face API
-  (`/api/models/<repo>/tree/main?recursive=true`), keeps only the files above and downloads them
-  from `/<repo>/resolve/main/<path>` into `<models-dir>/<model-id>.partial/`. Files already
+- Every Hugging Face source is pinned to a commit in `ModelCatalog.swift`. `download_model` lists
+  the repository at that commit through the Hugging Face API
+  (`/api/models/<repo>/tree/<revision>?recursive=true`), keeps only the files above and downloads
+  them from `/<repo>/resolve/<revision>/<path>` into `<models-dir>/<model-id>.partial/`. Files already
   complete in a leftover `.partial` directory are reused, so an interrupted download resumes.
   When every file is present a `.simple-voice-complete` marker (holding the total size) is written
   and the directory is renamed to `<models-dir>/<model-id>/`.
@@ -159,6 +160,11 @@ Local models are stored under the `--models-dir` the app passes (by default
   token (about 5.4 ms on an M4). `EngineCore/IndicDecoding.swift` holds the greedy loop, the
   15 s windows with 3 s overlap and the seam merge, FluidAudio 0.17.4's `CanaryManager` rules,
   so the tokens are those of the published full-sequence decoder (checked on the fixed clips).
+  One departure: greedy decoding has no temperature fallback, so a window can loop on one
+  phrase after a pause until the cache is full and lose its remaining speech. A run of up to 32
+  tokens repeated more than 3 times back to back, spanning at least 16 tokens, stops the decode
+  with the run kept once (cut at a word start), and that window is decoded again as two halves
+  sharing 3 s.
   The load ends with one pass over a second of silence, so the first dictation does not pay Core
   ML's first-prediction setup. A pack downloaded before `DecoderKV` existed lacks it, so it no
   longer counts as downloaded (`ModelFolder.missing`) and is downloaded again.

@@ -9,6 +9,10 @@ import "../common.css";
 import "../models/models.css";
 import "./formatting.css";
 
+const NUMERALS_DESCRIPTION =
+    "“Zero point three” becomes 0.3, “twenty five tickets” 25 tickets and “fifty percent” 50%. " +
+    "Small numbers in a sentence stay words. Works with any provider, or none.";
+
 const LEARNING_DESCRIPTION =
     "After a dictation is pasted, Simple Voice reads that text field for up to a minute. When " +
     "you fix a misspelled name or term, your formatting model on this Mac looks at only the " +
@@ -44,6 +48,21 @@ function LearningRow() {
     );
 }
 
+function NumeralsRow() {
+    const { settings, update } = useSettings();
+    return (
+        <SettingRow title="Write numbers as numerals" description={NUMERALS_DESCRIPTION}>
+            <Toggle
+                label="Write numbers as numerals"
+                checked={settings.numerals}
+                onChange={(numerals) => {
+                    void update({ numerals });
+                }}
+            />
+        </SettingRow>
+    );
+}
+
 export function FormattingSection() {
     const models = useModels();
 
@@ -55,6 +74,9 @@ export function FormattingSection() {
                 </div>
             </SettingsGroup>
 
+            <SettingsGroup title="Numbers">
+                <NumeralsRow />
+            </SettingsGroup>
             <SettingsGroup title="Learning">
                 <LearningRow />
             </SettingsGroup>

@@ -197,6 +197,8 @@ pub struct Settings {
     pub booster_auto_download: bool,
     /// The global style; `category_styles` and `app_styles` override it per app.
     pub style: Style,
+    /// Write spoken numbers in digits: "zero point three" as 0.3, "twenty five" as 25.
+    pub numerals: bool,
     /// Style per app category; a category without an entry uses `style`.
     pub category_styles: BTreeMap<AppCategory, Style>,
     /// Style per app (bundle id, unique ignoring case); wins over `category_styles`.
@@ -267,6 +269,7 @@ impl Default for Settings {
             smart_retry: true,
             booster_auto_download: true,
             style: Style::Formal,
+            numerals: true,
             category_styles: BTreeMap::new(),
             app_styles: Vec::new(),
             sounds: true,
@@ -371,6 +374,7 @@ pub struct SettingsPatch {
     pub smart_retry: Option<bool>,
     pub booster_auto_download: Option<bool>,
     pub style: Option<Style>,
+    pub numerals: Option<bool>,
     pub category_styles: Option<BTreeMap<AppCategory, Style>>,
     pub app_styles: Option<Vec<AppStyle>>,
     pub sounds: Option<bool>,

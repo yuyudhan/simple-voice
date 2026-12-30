@@ -57,6 +57,14 @@ The microphone sent only digital silence (every sample exactly zero) for 3 secon
 by a switch, or its input volume is at zero. Unmute it, or raise the input level in the sound
 settings. A quiet room is never mistaken for this.
 
+### Microphone input is low
+
+Your last dictation reached Simple Voice far below a normal speaking level: the input volume is
+turned down, or the microphone is far away. Simple Voice raised it before transcribing, so most
+words still come through, but the microphone's own hiss was raised with it. Raise the input
+volume (**Open Sound Settings**; on macOS, System Settings → Sound → Input), speak closer to the
+microphone, or choose another input. The note goes away after a dictation at a normal level.
+
 ### Microphone busy
 
 Another app holds the microphone exclusively. Close that app (often a call or recording app) or

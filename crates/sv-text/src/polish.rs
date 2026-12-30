@@ -100,7 +100,8 @@ headings, bold, backticks or other markdown.\n\
 Cmd+K, \"option enter\" -> Opt+Enter, \"control apostrophe\" -> Ctrl+'.\n\
 - Technical terms in conventional form: \"dot env\" -> .env, \"package dot json\" -> \
 package.json, \"slash help\" -> /help. Commands stay verbatim.\n\
-- Numbers and units as digits where natural: \"five hundred milliseconds\" -> 500 ms.";
+- Numbers and units as digits where natural: \"five hundred milliseconds\" -> 500 ms. \
+Numbers already in digits stay exactly as written: 0.3.9151 stays 0.3.9151.";
 
 fn register_rule(style: Style, fillers: &str) -> String {
     match style {
