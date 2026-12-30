@@ -31,7 +31,7 @@ place.
 
 | Feature                       | Linux                                                                                                                  |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Voice model                   | Parakeet TDT v3 by default (25 European languages, 671 MB download, on the CPU), Parakeet TDT v2 (English) or Whisper Turbo (99 languages incl. Hindi, 574 MB, slower). Hinglish Whisper and Apple Speech are macOS only. |
+| Voice model                   | Parakeet TDT v3 by default (25 European languages, 671 MB download, on the CPU), Parakeet TDT v2 (English) or Whisper Turbo (99 languages incl. Hindi, 574 MB, slower). Hinglish Whisper, TinyASR and Apple Speech are macOS only. |
 | Groq (opt-in)                 | Transcription, formatting and meeting summaries with your own key, kept in an owner-only file in the app's data folder. |
 | Formatting                    | Deterministic formatting (Off) by default, or Groq. Apple Intelligence and the local language model are macOS only.    |
 | Edit mode                     | With Groq formatting; the selected text is read from the primary selection.                                            |

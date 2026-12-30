@@ -30,7 +30,8 @@ func runtimeSearchPath(_ path: String, _ configuration: BuildConfiguration? = ni
     .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", path], configuration.map { .when(configuration: $0) })
 }
 
-let devFrameworks = URL(fileURLWithPath: #filePath)
+// engine/build.sh puts libsv_tinyasr.a (TinyASR, engine/tinyasr) in the same folder.
+let nativeBinaries = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .deletingLastPathComponent()
     .appendingPathComponent("src-tauri/binaries")
@@ -54,6 +55,7 @@ let package = Package(
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 "EngineCore",
+                "CTinyASR",
                 "llama",
             ],
             path: "Sources/SimpleVoiceEngine",
@@ -66,12 +68,16 @@ let package = Package(
             ],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"]),
+                .unsafeFlags(["-L", nativeBinaries]),
+                .linkedLibrary("sv_tinyasr"),
                 embedInfoPlist("Info.plist", .release),
                 embedInfoPlist("Info.dev.plist", .debug),
                 runtimeSearchPath("@executable_path/../Frameworks"),
-                runtimeSearchPath(devFrameworks, .debug),
+                runtimeSearchPath(nativeBinaries, .debug),
             ]
         ),
+        // TinyASR's C headers; the library itself is linked above.
+        .systemLibrary(name: "CTinyASR", path: "Sources/CTinyASR/include"),
         // The helper's pure decisions (the booster's spelling gate, the local model's prompt reuse),
         // apart from Apple frameworks and models so `just test` checks them in seconds.
         .target(

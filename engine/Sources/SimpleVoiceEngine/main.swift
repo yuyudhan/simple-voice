@@ -16,6 +16,7 @@ final class Engine: Sendable {
     private let parakeet: ParakeetEngine
     private let whisper: WhisperEngine
     private let indic: IndicEngine
+    private let tinyAsr: TinyAsrEngine
     let languageModel: LocalLanguageModel
     private let translator: LocalTranslator
     private let diarizer: SpeakerDiarizer
@@ -32,6 +33,7 @@ final class Engine: Sendable {
         parakeet = ParakeetEngine(store: store)
         whisper = WhisperEngine(store: store)
         indic = IndicEngine(store: store)
+        tinyAsr = TinyAsrEngine(store: store)
         languageModel = LocalLanguageModel(store: store)
         translator = LocalTranslator(store: store)
         diarizer = SpeakerDiarizer(store: store)
@@ -205,7 +207,8 @@ final class Engine: Sendable {
     private func baseStatus(_ id: ModelID, language: String?) async -> ModelStatusResult {
         switch id {
         case .parakeetTdtV3, .parakeetTdtV2, .parakeetFlash, .fluidSpeechPico, .whisperLargeV3Turbo,
-            .whisperHinglish, .indicHinglish, .qwen3Instruct, .speakerDiarization, .madlad, .parakeetVocabulary:
+            .whisperHinglish, .indicHinglish, .tinyAsr, .qwen3Instruct, .speakerDiarization, .madlad,
+            .parakeetVocabulary:
             // Fluid Speech Pico's Core ML pieces and the Indic model's int4 weights use macOS 15.
             if id == .fluidSpeechPico || id == .indicHinglish, #unavailable(macOS 15) {
                 let name = id == .fluidSpeechPico ? "Fluid Speech Pico" : "Indic (Hinglish)"
@@ -227,7 +230,8 @@ final class Engine: Sendable {
     private func download(_ id: ModelID, language: String?, progress: ProgressSink) async throws {
         switch id {
         case .parakeetTdtV3, .parakeetTdtV2, .parakeetFlash, .fluidSpeechPico, .whisperLargeV3Turbo,
-            .whisperHinglish, .indicHinglish, .qwen3Instruct, .speakerDiarization, .madlad, .parakeetVocabulary:
+            .whisperHinglish, .indicHinglish, .tinyAsr, .qwen3Instruct, .speakerDiarization, .madlad,
+            .parakeetVocabulary:
             let hub = try hubModel(id)
             try await store.download(hub, progress: progress)
         case .appleSpeech:
@@ -258,6 +262,9 @@ final class Engine: Sendable {
         case .indicHinglish:
             await indic.unload()
             try await store.delete(try hubModel(id))
+        case .tinyAsr:
+            await tinyAsr.unload()
+            try await store.delete(try hubModel(id))
         case .qwen3Instruct:
             await languageModel.unload()
             try await store.delete(try hubModel(id))
@@ -285,6 +292,8 @@ final class Engine: Sendable {
             try await whisper.preload(id)
         case .indicHinglish:
             try await indic.preload()
+        case .tinyAsr:
+            try await tinyAsr.preload()
         case .qwen3Instruct:
             try await languageModel.preload()
         case .speakerDiarization:
@@ -323,6 +332,14 @@ final class Engine: Sendable {
             return try await whisper.transcribe(id, samples: samples, request: request)
         case .indicHinglish:
             return try await indic.transcribe(samples: try AudioLoader.loadSamples(path: params.wavPath))
+        case .tinyAsr:
+            let request = TinyAsrRequest(
+                language: params.language,
+                languages: params.languages ?? [],
+                vocabulary: params.vocabulary ?? [],
+                timestamps: timestamps
+            )
+            return try await tinyAsr.transcribe(try AudioLoader.loadSamples(path: params.wavPath), request: request)
         case .appleSpeech:
             guard #available(macOS 26, *) else { throw EngineError("Apple Speech requires macOS 26 or later") }
             return try await AppleSpeech.transcribe(
@@ -351,7 +368,7 @@ final class Engine: Sendable {
         case .appleSpeech:
             guard #available(macOS 26, *) else { throw EngineError("Apple Speech requires macOS 26 or later") }
             recognizer = try await AppleSpeech.live(language: params.language)
-        case .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish, .appleIntelligence, .qwen3Instruct,
+        case .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish, .tinyAsr, .appleIntelligence, .qwen3Instruct,
             .speakerDiarization, .madlad, .parakeetVocabulary:
             throw EngineError("\(id.rawValue) does not support live transcription")
         }

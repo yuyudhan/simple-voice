@@ -40,6 +40,13 @@ fi
 
 target="$binaries/simple-voice-engine-aarch64-apple-darwin"
 
+# TinyASR is a pinned git dependency of engine/tinyasr. The first build fetches its repository,
+# about 2 GB because models are kept in it; the git CLI does that far faster than cargo's own client.
+MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_NET_GIT_FETCH_WITH_CLI=true \
+    cargo build --manifest-path "$engine_dir/tinyasr/Cargo.toml" \
+    --target-dir "$root/target" --release --locked
+cp "$root/target/release/libsv_tinyasr.a" "$binaries/libsv_tinyasr.a"
+
 swift build --package-path "$engine_dir" -c "$configuration" --arch arm64 --product simple-voice-engine
 bin_dir="$(swift build --package-path "$engine_dir" -c "$configuration" --arch arm64 --show-bin-path)"
 

@@ -130,6 +130,8 @@ private struct PlannedFile {
     let remotePath: String
     let localPath: String
     let size: Int64
+    /// The digest the catalog pins, when it pins one.
+    let sha256: String?
 }
 
 private struct HubDownload {
@@ -153,7 +155,8 @@ private struct HubDownload {
             let target = partial.appendingPathComponent(file.localPath)
             // Files left complete by an interrupted attempt are kept, so a retry resumes.
             if let attributes = try? manager.attributesOfItem(atPath: target.path),
-                (attributes[.size] as? NSNumber)?.int64Value == file.size
+                (attributes[.size] as? NSNumber)?.int64Value == file.size,
+                (try? verifyDigest(of: target, file: file)) != nil
             {
                 counter.finishFile(file.size)
                 continue
@@ -165,12 +168,24 @@ private struct HubDownload {
                 try await transfer.fetch(url, to: target, using: session, what: what)
                 try HubReply.verifySize(of: target, bytes: file.size, what: what)
             }
+            do {
+                try verifyDigest(of: target, file: file)
+            } catch {
+                // A corrupt or changed file is never kept for a retry.
+                try? manager.removeItem(at: target)
+                throw EngineError("\(what) is not the published file: \(error)")
+            }
             counter.finishFile(file.size)
         }
 
         await progress.report(1, "Finishing", force: true)
         try ModelStore.install(partial, at: destination, totalBytes: total)
         Log.info("downloaded \(model.id.rawValue) (\(total) bytes)")
+    }
+
+    private func verifyDigest(of target: URL, file: PlannedFile) throws {
+        guard let sha256 = file.sha256 else { return }
+        try ModelArchive.verify(target, sha256: sha256)
     }
 
     /// Lists every source and keeps only the files the loader reads.
@@ -191,7 +206,7 @@ private struct HubDownload {
             guard entry.type == "file", let local = source.localPath(forRepoPath: entry.path) else { return nil }
             return PlannedFile(
                 repo: source.repo, revision: source.revision, remotePath: entry.path, localPath: local,
-                size: entry.byteCount)
+                size: entry.byteCount, sha256: source.sha256[local])
         }
         for required in source.entries {
             let present = files.contains { $0.localPath == required || $0.localPath.hasPrefix(required + "/") }

@@ -7,6 +7,15 @@ Release notes for each version are also on the
 
 ## Unreleased
 
+### Added
+
+- TinyASR, Telegram's tiny speech model, as a voice model you can download (70 MB, the smallest)
+  in Settings → Transcription. It runs on the processor alone and writes a sentence in about a
+  tenth of a second, in English, Hindi, Marathi, Urdu, Spanish, Italian or Portuguese, and it
+  uses your Dictionary's names. It hears one language per recording and writes Hindi in
+  Devanagari. In English, Parakeet makes about half as many mistakes. The default model does not
+  change. macOS only.
+
 ### Changed
 
 - Numbers you say are written as numerals: "zero point three point nine one five one" comes out as

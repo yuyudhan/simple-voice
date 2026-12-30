@@ -143,8 +143,8 @@ actor ParakeetEngine {
             model = .tdt(manager, .v3, models)
         case .parakeetFlash:
             model = .flash(try await FlashTranscriber.load(from: directory))
-        case .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish, .appleSpeech, .appleIntelligence, .qwen3Instruct,
-            .speakerDiarization, .madlad, .parakeetVocabulary:
+        case .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish, .tinyAsr, .appleSpeech, .appleIntelligence,
+            .qwen3Instruct, .speakerDiarization, .madlad, .parakeetVocabulary:
             throw EngineError("\(id.rawValue) is not a Parakeet model")
         }
         Log.info("loaded \(id.rawValue) in \(ContinuousClock.now - started)")

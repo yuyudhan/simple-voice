@@ -97,11 +97,12 @@ struct TranscribeParams: Decodable {
     let wavPath: String
     /// Pins recognition to one language.
     let language: String?
-    /// Languages Whisper may pick from when `language` is absent (ISO 639-1 codes).
+    /// Languages Whisper and TinyASR may pick from when `language` is absent (ISO 639-1 codes).
     let languages: [String]?
     /// Whisper conditioning prompt (language lead, product name, personal dictionary, packs).
     let prompt: String?
-    /// Personal dictionary terms Parakeet TDT checks the audio for (see `VocabularyBoost.swift`).
+    /// Personal dictionary terms Parakeet TDT checks the audio for (see `VocabularyBoost.swift`)
+    /// and TinyASR leans towards while decoding.
     let vocabulary: [String]?
     /// Adds timed `segments` to the result (meetings, long recordings).
     let timestamps: Bool?
@@ -167,6 +168,8 @@ enum ModelID: String, Sendable, CaseIterable {
     /// Indic (Hinglish): Bodhan AI / AI4Bharat's Indic-Transcribe-Flex (Canary-1B-v2 fine-tune,
     /// Indic Open Model License v1.0) writing Hindi in Roman letters.
     case indicHinglish = "indic-hinglish"
+    /// TinyASR (Telegram, Apache-2.0): small CPU models, one per language group.
+    case tinyAsr = "tinyasr"
     case appleSpeech = "apple-speech"
     case appleIntelligence = "apple-intelligence"
     /// Local text generation (llama.cpp, Qwen3 4B Instruct 2507, Apache-2.0).
@@ -184,7 +187,7 @@ enum ModelID: String, Sendable, CaseIterable {
         switch self {
         case .parakeetTdtV3, .parakeetTdtV2, .parakeetFlash, .fluidSpeechPico, .appleSpeech:
             true
-        case .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish, .appleIntelligence, .qwen3Instruct,
+        case .whisperLargeV3Turbo, .whisperHinglish, .indicHinglish, .tinyAsr, .appleIntelligence, .qwen3Instruct,
             .speakerDiarization, .madlad, .parakeetVocabulary:
             false
         }
