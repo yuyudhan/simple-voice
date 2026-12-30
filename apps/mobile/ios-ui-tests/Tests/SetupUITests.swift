@@ -14,19 +14,16 @@ final class SetupUITests: XCTestCase {
         phone.app.launch()
         let welcome = phone.app.staticTexts["Welcome to Simple Voice"]
         XCTAssertTrue(welcome.waitForExistence(timeout: 60), "no welcome screen:\n\(phone.app.debugDescription)")
-        phone.app.buttons["Skip setup"].tap()
-        phone.app.buttons["Skip anyway"].tap()
-        XCTAssertTrue(phone.app.buttons["Dictionary"].waitForExistence(timeout: 20))
+        let skipAnyway = phone.app.buttons["Skip anyway"]
+        phone.tap(phone.app.buttons["Skip setup"], until: skipAnyway)
+        phone.tap(skipAnyway, until: phone.app.buttons["Dictionary"])
     }
 
     func test2_withoutFullAccessTheMicSaysSo() {
         phone.app.activate()
         phone.openTab("Settings")
-        let open = phone.app.buttons["Open settings"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 20), phone.app.debugDescription)
-        open.tap()
         let keyboards = phone.settings.staticTexts["Keyboards"].firstMatch
-        XCTAssertTrue(keyboards.waitForExistence(timeout: 30), phone.settings.debugDescription)
+        phone.tap(phone.app.buttons["Open settings"].firstMatch, until: keyboards)
         keyboards.tap()
         phone.turnOn("Simple Voice")
 
