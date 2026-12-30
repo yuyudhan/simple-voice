@@ -31,7 +31,8 @@ crash_reports="$HOME/Library/Logs/DiagnosticReports"
 exec 9>"$(getconf DARWIN_USER_TEMP_DIR)simple-voice-simulator.lock"
 if ! /usr/bin/lockf -s -t 0 9; then
     echo "another simulator run is going on; waiting for it" >&2
-    /usr/bin/lockf -s 9
+    # Not a plain `lockf 9`: on a descriptor it keeps a processor core busy while it waits.
+    until /usr/bin/lockf -s -t 0 9; do sleep 5 9>&-; done
 fi
 
 simulator_id() {
