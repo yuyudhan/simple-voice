@@ -97,6 +97,9 @@ are SF Symbols.
 - **Toggle.** Pill track; on = `--accent`.
 - **Focus.** `--focus-ring`: a 2px signal ring offset by 1px of panel.
 - **Empty states.** A meter-bar or line icon in a hairline square, a short title, one sentence.
+- **Phone settings.** Rows in hairline groups 28px apart, one idea each: icon in `--muted`, name, today's value in
+  `--muted`, chevron in `--faint`; at least 52px tall. A topic page starts with the way back, then `PageHeader`.
+  A chosen language carries a signal check. Accessibility text sizes drop the icons and stack what stood side by side.
 - **Phone keyboard** (Android, `Palette.kt`). Keys are lifted out of a neutral well by a step in
   value and a 1 dp `--backdrop` edge, not outlines: letter keys are the brightest step, function
   keys a quieter one. The key preview is the one floating thing, so the one shadow. The accent

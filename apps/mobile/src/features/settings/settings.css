@@ -258,7 +258,8 @@ page's own padding, 16px below it. */
 }
 
 /* Accessibility text sizes: words need the room of the icons, and what stood side by side stacks. */
-.svm-settings.is-large-text .svm-row__icon {
+.svm-settings.is-large-text .svm-row__icon,
+.svm-settings.is-large-text .svm-setup__title svg {
     display: none;
 }
 
@@ -293,4 +294,8 @@ page's own padding, 16px below it. */
 
 .svm-settings.is-large-text .sv-setting-row__control .sv-segmented__item {
     flex: none;
+}
+
+.svm-settings.is-large-text .sv-setting-row__text {
+    flex-basis: 100%;
 }
