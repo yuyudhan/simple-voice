@@ -7,6 +7,8 @@ Release notes for each version are also on the
 
 ## Unreleased
 
+## v0.5.6 - 2026-12-31
+
 ### Added
 
 - TinyASR, Telegram's tiny speech model, as a voice model you can download (70 MB, the smallest)
@@ -23,16 +25,39 @@ Release notes for each version are also on the
 
 ### Changed
 
+- The saved Groq key shows its last four characters in Settings, so you can tell which key it is.
+
+### Fixed
+
+- Linux: the app starts again on Ubuntu 22.04 and 24.04. Recent 0.5 builds, 0.5.5 included, needed
+  a newer system library (glibc 2.43) than those have.
+
+### Security
+
+- Updated `serde_json` past two published advisories (RUSTSEC-2026-0649 and RUSTSEC-2026-0650).
+
+## v0.5.5 - 2026-12-23
+
+### Changed
+
 - Numbers you say are written as numerals: "zero point three point nine one five one" comes out as
   0.3.9151, "twenty five tickets" as 25 tickets, "fifty percent" as 50% and "two lakh fifty
   thousand" as 2,50,000. It works with every voice model, with or without a formatting model.
   Small numbers in a sentence ("one of them") stay words. It is on after updating; turn it off in
   Settings → Formatting → Write numbers as numerals.
+
+## v0.5.4 - 2026-12-21
+
+### Changed
+
 - The Fallback language setting is gone. Only Groq used it, to transcribe again a recording whose
   language it heard as one you don't speak; Groq now does that in the first of your languages
   that is not English (Hindi, for most people). Nothing to do after updating: your languages stay
   as they are.
-- The saved Groq key shows its last four characters in Settings, so you can tell which key it is.
+
+### Fixed
+
+- A phrase the speech model got stuck repeating is written once.
 
 ## v0.5.2 - 2026-12-09
 
