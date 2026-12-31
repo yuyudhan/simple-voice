@@ -84,7 +84,11 @@ function StepBody({ step, busy, run, groq }: StepProps) {
                         </Button>
                     )}
                 </div>
-                {step.id === "voice" && <GuideVoice groq={groq} />}
+                {step.id === "voice" && (
+                    <div className="sv-models-section__flush">
+                        <GuideVoice groq={groq} />
+                    </div>
+                )}
                 {step.id === "groqKey" && (
                     <div className="sv-onb__panel-foot">
                         <GroqKeyField groq={groq} />

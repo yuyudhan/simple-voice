@@ -101,11 +101,27 @@
 
 .sv-page-header__actions {
     flex: 1 1 100%;
+    flex-wrap: wrap;
 }
 
+/* Two to a line: the Dictionary's four do not fit beside each other. */
 .sv-page-header__actions > * {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 calc(50% - 8px);
+}
+
+/* A filter is as wide as the page, like History's search, with its counts below. */
+.dictionary-toolbar {
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.dictionary-search {
+    flex: 1 1 100%;
+    max-width: none;
+}
+
+.dictionary-count {
+    margin-left: 0;
 }
 
 /* A full-width segmented picker shares its width evenly between the options. */
@@ -147,7 +163,8 @@
 }
 
 /* Content scrolls under the status bar; a strip of page colour keeps the clock readable. */
-.svm-shell::before {
+.svm-shell::before,
+.svm-guide::before {
     content: "";
     position: fixed;
     top: 0;
@@ -188,6 +205,11 @@
 
 .svm-guide .sv-onb__stage {
     padding: 32px 0 24px;
+}
+
+.svm-guide .sv-models-section__key {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
 }
 
 .svm-guide .sv-onb__step-label {
@@ -239,6 +261,19 @@
 
     .sv-page-header__text {
         flex-grow: 1;
+    }
+
+    .sv-page-header__actions > * {
+        flex: none;
+    }
+
+    .dictionary-search {
+        flex: 1;
+        max-width: 360px;
+    }
+
+    .dictionary-count {
+        margin-left: auto;
     }
 
     .svm-guide .sv-onb__progress,
