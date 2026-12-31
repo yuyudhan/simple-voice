@@ -50,6 +50,7 @@ class KeyboardService : InputMethodService() {
 
     /** The user's keyboard size setting, compact until the core says otherwise. */
     private var compactStyle = true
+    private var haptics = true
     private lateinit var keyboardStatus: KeyboardStatus
     private var retry: Retry? = null
 
@@ -109,6 +110,7 @@ class KeyboardService : InputMethodService() {
         view = keyboard
         keyboard.setEditing(selectionLength > 0)
         keyboard.setSize(KeyboardSize.of(compactStyle))
+        keyboard.setHaptics(haptics)
         refreshStatus()
         return keyboard
     }
@@ -261,13 +263,14 @@ class KeyboardService : InputMethodService() {
         }
         val next = WavRecorder(file)
         if (!next.start()) {
-            view?.setStatus("The microphone is busy or unavailable", Tone.BLOCKED)
+            view?.fail("The microphone is busy or unavailable", Tone.BLOCKED)
             return
         }
         recording.start(next, file, selected?.takeIf { editing }?.let { EditRequest(it, file) })
         recordingStarted = SystemClock.elapsedRealtime()
         dropRetry()
         view?.setMic(MicState.RECORDING)
+        view?.feel(Haptic.RECORDING_STARTED)
         tick.run()
         meter.run()
     }
@@ -299,6 +302,7 @@ class KeyboardService : InputMethodService() {
         main.removeCallbacks(tick)
         main.removeCallbacks(meter)
         val done = recording.finish() ?: return
+        view?.feel(Haptic.RECORDING_STOPPED)
         val pending = done.edit
         busy = true
         view?.setMic(MicState.BUSY)
@@ -323,6 +327,7 @@ class KeyboardService : InputMethodService() {
     /** The cancel key: stops the recording and deletes it, so nothing is sent or typed. */
     private fun cancelRecording() {
         if (!recording.cancel()) return
+        view?.feel(Haptic.RECORDING_STOPPED)
         main.removeCallbacks(tick)
         main.removeCallbacks(meter)
         notice(CANCELLED, Tone.WORKING)
@@ -368,7 +373,7 @@ class KeyboardService : InputMethodService() {
                 val id = answer.optLong("id", 0)
                 if (id > 0) {
                     retry = request?.let { Retry.Edit(it.copy(historyId = id)) } ?: Retry.Dictation(id)
-                    view?.setStatus("Not sent · tap to retry", Tone.RETRY)
+                    view?.fail("Not sent · tap to retry", Tone.RETRY)
                     view?.setMic(if (ready) MicState.IDLE else MicState.DISABLED)
                 } else {
                     notice(answer.optString("message", "Dictation failed"), Tone.BLOCKED)
@@ -422,7 +427,7 @@ class KeyboardService : InputMethodService() {
 
     /** Shows [line] for a moment with the mic usable again, then the usual status. */
     private fun notice(line: String, tone: Tone) {
-        view?.setStatus(line, tone)
+        if (tone == Tone.BLOCKED) view?.fail(line, tone) else view?.setStatus(line, tone)
         view?.setMic(if (ready) MicState.IDLE else MicState.DISABLED)
         main.postDelayed({ refreshStatus() }, NOTICE_MS)
     }
@@ -445,6 +450,8 @@ class KeyboardService : InputMethodService() {
                 editMaxChars = status.editMaxChars
                 compactStyle = status.compact
                 view?.setSize(KeyboardSize.of(compactStyle))
+                haptics = status.haptics
+                view?.setHaptics(haptics)
                 view?.setStatus(status.line, if (ready) Tone.READY else Tone.BLOCKED)
                 view?.setMic(if (ready) MicState.IDLE else MicState.DISABLED)
                 then?.invoke()

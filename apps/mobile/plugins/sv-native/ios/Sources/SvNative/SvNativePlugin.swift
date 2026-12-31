@@ -273,6 +273,8 @@ struct NativeStatus: Decodable {
     let sessionMinutes: Int
     /// The "Full keyboard" switch; an older core without it leaves the switch on.
     let fullKeyboard: Bool?
+    /// The "Haptic feedback" switch; `nil` counts as on.
+    let keyboardHaptics: Bool?
     /// The voice whose words may show while they are spoken.
     let liveModel: String?
 }

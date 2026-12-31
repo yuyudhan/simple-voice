@@ -27,6 +27,8 @@ internal data class Status(
     val editMaxChars: Int,
     /** The compact bar, unless the user chose the full keyboard (MB-12, MB-14). */
     val compact: Boolean,
+    /** The keys and the recording can be felt (MB-20). */
+    val haptics: Boolean,
 )
 
 /**
@@ -63,6 +65,7 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
             maxSeconds = core.optInt("maxSeconds", DEFAULT_MAX_SECONDS),
             editMaxChars = core.optInt("editMaxChars"),
             keyboardStyle = core.optString("keyboardStyle"),
+            haptics = core.optBoolean("keyboardHaptics", true),
         )
     }
 
@@ -100,13 +103,14 @@ internal class KeyboardStatus(private val context: Context, onNetworkChange: () 
             maxSeconds: Int,
             editMaxChars: Int,
             keyboardStyle: String,
+            haptics: Boolean,
         ): Status {
             val seconds = maxSeconds.takeIf { it > 0 } ?: DEFAULT_MAX_SECONDS
             val compact = keyboardStyle != FULL_STYLE
             return when {
-                needsKey -> Status(GROQ_KEY_MISSING, false, Fix.GROQ_KEY, seconds, editMaxChars, compact)
-                !microphone -> Status(MICROPHONE_OFF, false, Fix.MICROPHONE, seconds, editMaxChars, compact)
-                else -> Status(line, ready, null, seconds, editMaxChars, compact)
+                needsKey -> Status(GROQ_KEY_MISSING, false, Fix.GROQ_KEY, seconds, editMaxChars, compact, haptics)
+                !microphone -> Status(MICROPHONE_OFF, false, Fix.MICROPHONE, seconds, editMaxChars, compact, haptics)
+                else -> Status(line, ready, null, seconds, editMaxChars, compact, haptics)
             }
         }
     }

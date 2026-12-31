@@ -1350,7 +1350,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   long press for caps lock), digits on a long press of the top row and `!`/`?` on comma/full stop,
   two spaces for ". ", punctuation after a suggestion or dictation joins the word, a drag along
   the space bar moves the cursor.
-  `SvCore.status(online)` → `{line, ready, needsKey, maxSeconds, editMaxChars, keyboardStyle, fullKeyboard}`; online means a
+  `SvCore.status(online)` → `{line, ready, needsKey, maxSeconds, editMaxChars, keyboardStyle, fullKeyboard, keyboardHaptics}`; online means a
   validated connection (`NET_CAPABILITY_VALIDATED`). `KeyboardStatus` adds the `RECORD_AUDIO` check,
   which Android can take back at any time ("Only this time" lapses about a minute after leaving
   the app): the bar says "No Groq key · tap here to add it", then "Microphone off · tap here to
@@ -1386,6 +1386,11 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   `KeyLayout.developer` above them, in one row from 616 pt of width and two below. The key that
   opens and folds the rows leads the bar in every view; `KeyboardSize.barItems` lists what follows
   the status.
+- **Haptics** (MB-20). `Settings::keyboard_haptics` (default on) reaches both keyboards as `keyboardHaptics`
+  in their status. iPhone: `Haptics` holds the UIKit generators only while the switch and Full Access
+  allow them; `KeyButton` and `TopBar` ask for a tap as a finger lands, `DictationController` as its phase
+  changes. iOS stops all haptics while an app has the microphone, so `Recorder` sets
+  `setAllowHapticsAndSystemSoundsDuringRecording`. Android: `KeyFeedback` plays the system's constants.
 - **Developer keys, iPhone** (MB-17). A keyboard extension has only `insertText`, `deleteBackward` and
   `adjustTextPosition`: no key presses. `DeveloperTyping` inserts the control character for Ctrl and
   Escape and looks at the text before the cursor 0.15 s later. In a writing field it deletes a
@@ -1418,7 +1423,7 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
       the iOS 27 SDK refuses to launch apps without the scene life cycle.
     - _Keyboard ↔ app_ (`apps/mobile/plugins/sv-native/ios/Sources/SvShared/Bridge.swift`, compiled
       into the plugin and both extensions): App Group files `SimpleVoice/status.json` (line, ready,
-      needsKey, maxSeconds, fullKeyboard, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
+      needsKey, maxSeconds, fullKeyboard, keyboardHaptics, session `{endsAt, aliveAt}`, recording `{startedAt}`), a request queue
       `requests/<ms>-<id>.json` (`startSession`, `start`, `stop`, `cancel`, `retry`, `ack`) and
       `reply.json` (`recording`, `text`, `noSpeech`, `failed`, `error`, `openApp`), plus
       `levels.json` (see _Voice levels_). Each other write is followed by a Darwin notification

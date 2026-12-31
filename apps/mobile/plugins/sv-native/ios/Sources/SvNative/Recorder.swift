@@ -67,6 +67,10 @@ final class Recorder: SessionMicrophone {
         try audio.setCategory(
             .playAndRecord, mode: .default,
             options: [.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker])
+        // iOS stops the whole phone's haptics while an app has the microphone, which here is the whole
+        // time the session waits, so the keyboard could not be felt (MB-20). A session without them
+        // still records.
+        try? audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try audio.setActive(true)
         try startEngine()
     }

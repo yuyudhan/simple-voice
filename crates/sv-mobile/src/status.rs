@@ -29,6 +29,8 @@ pub struct KeyboardStatus {
     pub keyboard_style: KeyboardStyle,
     /// iPhone: the voice bar offers the full keyboard (MB-12).
     pub full_keyboard: bool,
+    /// The keyboard's "Haptic feedback" switch (MB-20).
+    pub keyboard_haptics: bool,
     /// iPhone: the voice model whose words may show while they are spoken; `None` when Live
     /// transcript is off (LT-1).
     pub live_model: Option<String>,
@@ -47,6 +49,7 @@ pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatu
                 edit_max_chars: EDIT_MAX_CHARS,
                 keyboard_style: KeyboardStyle::default(),
                 full_keyboard: true,
+                keyboard_haptics: true,
                 live_model: None,
             };
         }
@@ -78,6 +81,7 @@ pub async fn keyboard_status(db: &Db, phone: &impl PhoneSpeech) -> KeyboardStatu
         edit_max_chars: EDIT_MAX_CHARS,
         keyboard_style: settings.keyboard_style,
         full_keyboard: settings.full_keyboard,
+        keyboard_haptics: settings.keyboard_haptics,
         live_model,
     }
 }
@@ -116,16 +120,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_keyboards_read_their_size_from_the_status() {
+    async fn the_keyboards_read_their_settings_from_the_status() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(dir.path()).await.unwrap();
         let compact = keyboard_status(&db, &reach(true, false)).await;
         assert_eq!(compact.keyboard_style, KeyboardStyle::Compact);
         assert!(compact.full_keyboard);
+        assert!(compact.keyboard_haptics);
 
         let patch = sv_domain::SettingsPatch {
             keyboard_style: Some(KeyboardStyle::Full),
             full_keyboard: Some(false),
+            keyboard_haptics: Some(false),
             live_transcript: Some(false),
             ..Default::default()
         };
@@ -136,6 +142,7 @@ mod tests {
         let json = serde_json::to_value(&full).unwrap();
         assert_eq!(json["keyboardStyle"], "full");
         assert_eq!(json["fullKeyboard"], false);
+        assert_eq!(json["keyboardHaptics"], false);
     }
 
     struct Phone(Reach);

@@ -13,6 +13,8 @@ private final class Field: DictationHost {
     func showStatus(_ face: PillFace) { faces.append(face) }
     func showMic(_ state: MicState) {}
     func useFullKeyboard(_ allowed: Bool?) {}
+    func useHaptics(_ allowed: Bool) {}
+    func playHaptic(_ moment: HapticMoment) {}
     func showLevels(_ levels: VoiceLevels) {}
     func insertDictation(_ text: String) { typed.append(text) }
     func openApp(_ url: URL, completion: @escaping (Bool) -> Void) { completion(true) }

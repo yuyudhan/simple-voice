@@ -948,3 +948,7 @@
 	};
 	rootObject = C99F9CA4B628422C11C75050 /* Project object */;
 }
+		98FD1ED137F856D37AB476E7 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE9191638FA7E93CCE3741D /* Haptics.swift */; };
+		6AE9191638FA7E93CCE3741D /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+				6AE9191638FA7E93CCE3741D /* Haptics.swift */,
+				98FD1ED137F856D37AB476E7 /* Haptics.swift in Sources */,

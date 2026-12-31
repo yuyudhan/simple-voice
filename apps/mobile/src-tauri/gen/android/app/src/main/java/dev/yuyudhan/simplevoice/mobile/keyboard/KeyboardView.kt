@@ -170,6 +170,12 @@ internal class KeyboardView(
         showBar()
     }
 
+    /** Says what went wrong, and lets it be felt. */
+    fun fail(line: String, tone: Tone) {
+        setStatus(line, tone)
+        feel(Haptic.FAILURE)
+    }
+
     /** Points at the status line: a blocked mic says why there instead of leaving the keyboard. */
     fun flashStatus() {
         // Suggestions share the bar; the next typed letter brings them back.
@@ -185,6 +191,13 @@ internal class KeyboardView(
         levels.push(level)
         mic.setLevel(level)
     }
+
+    /** The "Haptic feedback" setting. */
+    fun setHaptics(on: Boolean) {
+        feedback.haptics = on
+    }
+
+    fun feel(haptic: Haptic) = feedback.feel(this, haptic)
 
     fun setMic(state: MicState) {
         mic.state = state

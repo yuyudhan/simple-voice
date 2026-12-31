@@ -10,6 +10,7 @@ class KeyboardStatusTest {
         needsKey: Boolean,
         microphone: Boolean,
         keyboardStyle: String = "full",
+        haptics: Boolean = true,
     ) = KeyboardStatus.decide(
         line = "Groq Whisper · online",
         ready = ready,
@@ -18,12 +19,13 @@ class KeyboardStatusTest {
         maxSeconds = 120,
         editMaxChars = 4000,
         keyboardStyle = keyboardStyle,
+        haptics = haptics,
     )
 
     @Test
     fun aRevokedMicrophoneBlocksDictationEvenWhenTheCoreIsReady() {
         assertEquals(
-            Status(KeyboardStatus.MICROPHONE_OFF, false, Fix.MICROPHONE, 120, 4000, compact = false),
+            Status(KeyboardStatus.MICROPHONE_OFF, false, Fix.MICROPHONE, 120, 4000, compact = false, haptics = true),
             decide(ready = true, needsKey = false, microphone = false),
         )
     }
@@ -31,7 +33,7 @@ class KeyboardStatusTest {
     @Test
     fun aMissingKeyIsReportedBeforeTheMicrophone() {
         assertEquals(
-            Status(KeyboardStatus.GROQ_KEY_MISSING, false, Fix.GROQ_KEY, 120, 4000, compact = false),
+            Status(KeyboardStatus.GROQ_KEY_MISSING, false, Fix.GROQ_KEY, 120, 4000, compact = false, haptics = true),
             decide(ready = false, needsKey = true, microphone = false),
         )
     }
@@ -39,7 +41,7 @@ class KeyboardStatusTest {
     @Test
     fun withKeyAndMicrophoneTheCoreLineStandsAndNothingOpensTheApp() {
         assertEquals(
-            Status("Groq Whisper · online", true, null, 120, 4000, compact = false),
+            Status("Groq Whisper · online", true, null, 120, 4000, compact = false, haptics = true),
             decide(ready = true, needsKey = false, microphone = true),
         )
     }
@@ -58,5 +60,12 @@ class KeyboardStatusTest {
     @Test
     fun onlyTheFullStyleOpensTheFullKeyboard() {
         assertEquals(false, decide(ready = true, needsKey = false, microphone = true, keyboardStyle = "full").compact)
+    }
+
+    @Test
+    fun theHapticSwitchReachesTheKeyboardWhateverTheStatusSays() {
+        assertEquals(false, decide(ready = true, needsKey = false, microphone = true, haptics = false).haptics)
+        assertEquals(false, decide(ready = false, needsKey = true, microphone = false, haptics = false).haptics)
+        assertEquals(true, decide(ready = true, needsKey = false, microphone = true).haptics)
     }
 }

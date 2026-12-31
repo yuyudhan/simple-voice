@@ -272,6 +272,8 @@ pub struct Settings {
     pub keyboard_style: KeyboardStyle,
     /// iPhone: the voice bar has a button that opens the full keyboard (MB-12, MB-16).
     pub full_keyboard: bool,
+    /// Phones: the keyboard's keys and recording can be felt (MB-20).
+    pub keyboard_haptics: bool,
     /// Built-in vocabulary packs used beside the personal dictionary; stored without
     /// duplicates in [`VocabularyPack::ALL`] order. Empty turns built-in vocabulary off.
     pub vocabulary_packs: Vec<VocabularyPack>,
@@ -336,6 +338,7 @@ impl Default for Settings {
             session_minutes: 15,
             keyboard_style: KeyboardStyle::Compact,
             full_keyboard: true,
+            keyboard_haptics: true,
             vocabulary_packs: default_vocabulary_packs(),
             database_dir: String::new(),
         }
@@ -439,6 +442,7 @@ pub struct SettingsPatch {
     pub session_minutes: Option<u32>,
     pub keyboard_style: Option<KeyboardStyle>,
     pub full_keyboard: Option<bool>,
+    pub keyboard_haptics: Option<bool>,
     pub vocabulary_packs: Option<Vec<VocabularyPack>>,
 }
 

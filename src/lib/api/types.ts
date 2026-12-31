@@ -101,6 +101,8 @@ export interface Settings {
     keyboardStyle: KeyboardStyle;
     /** iPhone: the voice bar has a button that opens the full keyboard. */
     fullKeyboard: boolean;
+    /** Phones: the keyboard's keys and recording can be felt. */
+    keyboardHaptics: boolean;
     /** Smart Select re-runs a dictation whose result looks unclear on the route's other model. */
     smartRetry: boolean;
     /** Download the Dictionary names model (Parakeet's booster) without a click when Parakeet may

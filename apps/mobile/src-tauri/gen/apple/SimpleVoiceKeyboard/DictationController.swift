@@ -15,6 +15,9 @@ protocol DictationHost: AnyObject {
     func showMic(_ state: MicState)
     /// The "Full keyboard" switch from the app's latest status; `nil` counts as on.
     func useFullKeyboard(_ allowed: Bool?)
+    /// Whether the keyboard may vibrate; asked only while it is on screen.
+    func useHaptics(_ allowed: Bool)
+    func playHaptic(_ moment: HapticMoment)
     func showLevels(_ levels: VoiceLevels)
     func insertDictation(_ text: String)
     /// Opens `url` in the app; `completion` says whether that worked.
@@ -39,7 +42,11 @@ final class DictationController {
     private var storage: Result<SharedFiles, StorageFault>
     private var files: SharedFiles? { try? storage.get() }
     private var status: SharedStatus? {
-        didSet { host?.useFullKeyboard(status?.fullKeyboard) }
+        didSet {
+            host?.useFullKeyboard(status?.fullKeyboard)
+            guard let host, host.isFieldConnected else { return }
+            host.useHaptics(Haptics.isAllowed(access: access, switchedOn: status?.keyboardHaptics))
+        }
     }
     private var phase = Phase.idle
     /// The history row of the last dictation that failed to send, for Retry (MB-5).
@@ -297,6 +304,7 @@ final class DictationController {
             if let id = reply.historyId {
                 retryId = id
                 setPhase(.idle)
+                host?.playHaptic(.failure)
             } else {
                 notice(.error(reply.message ?? "Dictation failed"))
             }
@@ -319,6 +327,7 @@ final class DictationController {
         timeout = nil
         let wasRecording: Bool
         if case .recording = phase { wasRecording = true } else { wasRecording = false }
+        feel(from: phase, to: next)
         phase = next
         follow(next)
         if case .recording = next {
@@ -330,6 +339,19 @@ final class DictationController {
             meter = nil
         }
         render()
+    }
+
+    /// A recording taken over from another keyboard did not start here, and one that goes on after
+    /// this keyboard closes did not stop, so neither is felt.
+    private func feel(from last: Phase, to next: Phase) {
+        guard let host, host.isFieldConnected else { return }
+        switch (last, next) {
+        case (_, .notice(.error)): host.playHaptic(.failure)
+        case (.starting, .recording): host.playHaptic(.recordingStarted)
+        case (.recording, .recording): break
+        case (.recording, _): host.playHaptic(.recordingStopped)
+        default: break
+        }
     }
 
     private func follow(_ next: Phase) {

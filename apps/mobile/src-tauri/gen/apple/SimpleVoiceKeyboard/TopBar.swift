@@ -10,6 +10,8 @@ enum MicState {
 }
 
 protocol TopBarDelegate: AnyObject {
+    /// A finger landed on the mic or a suggestion.
+    func keyTouched()
     func micTapped()
     func statusTapped()
     func suggestionTapped(_ word: String)
@@ -52,6 +54,7 @@ final class TopBar: UIView {
         for (index, cell) in cells.enumerated() {
             cell.titleLabel?.font = .systemFont(ofSize: 15, weight: index == 0 ? .semibold : .regular)
             cell.titleLabel?.lineBreakMode = .byTruncatingTail
+            cell.addTarget(self, action: #selector(touched), for: .touchDown)
             cell.addTarget(self, action: #selector(suggestionTap(_:)), for: .touchUpInside)
             suggestions.addSubview(cell)
         }
@@ -60,6 +63,7 @@ final class TopBar: UIView {
         addSubview(suggestions)
 
         mic.layer.cornerRadius = Self.micSize / 2
+        mic.addTarget(self, action: #selector(touched), for: .touchDown)
         mic.addTarget(self, action: #selector(micTap), for: .touchUpInside)
         addSubview(mic)
         apply(palette)
@@ -179,6 +183,8 @@ final class TopBar: UIView {
         mic.alpha = micState == .busy ? 0.5 : 1
         mic.accessibilityLabel = micState == .recording ? "Stop dictating" : "Dictate"
     }
+
+    @objc private func touched() { delegate?.keyTouched() }
 
     @objc private func micTap() {
         UIDevice.current.playInputClick()

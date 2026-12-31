@@ -490,6 +490,7 @@ final class SessionController {
             updatedAt: ms(now),
             fullKeyboard: status?.fullKeyboard
         )
+        shared.keyboardHaptics = status?.keyboardHaptics
         shared.unsentId = unsentId
         shared.copiedAt = copiedAt.map(ms)
         shared.working = deliveringSince != nil

@@ -385,6 +385,7 @@ mod tests {
             theme: Some(Theme::Dark),
             keyboard_style: Some(KeyboardStyle::Full),
             full_keyboard: Some(false),
+            keyboard_haptics: Some(false),
             sound_volume: Some(0.55),
             microphone: Some(Some("MacBook Pro Microphone".to_owned())),
             languages: Some(vec!["en".to_owned(), " HI-latn".to_owned()]),
@@ -415,6 +416,7 @@ mod tests {
         assert_eq!(stored.theme, Theme::Dark);
         assert_eq!(stored.keyboard_style, KeyboardStyle::Full);
         assert!(!stored.full_keyboard);
+        assert!(!stored.keyboard_haptics);
         assert!((stored.sound_volume - 0.55).abs() < f32::EPSILON);
         assert_eq!(stored.microphone.as_deref(), Some("MacBook Pro Microphone"));
         assert_eq!(stored.languages, vec!["en", "hi-Latn"]);

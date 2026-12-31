@@ -34,6 +34,8 @@ public struct SharedStatus: Codable, Equatable {
     public var updatedAt: Double
     /// The "Full keyboard" switch; `nil` in a status written before it existed.
     public var fullKeyboard: Bool?
+    /// The "Haptic feedback" switch (MB-20); `nil` in a status written before it existed.
+    public var keyboardHaptics: Bool?
     /// The history row of the last dictation that was not written down, for Retry (MB-5).
     public var unsentId: Int64?
     /// When a text went to the clipboard because no keyboard took it (D-15), in milliseconds.

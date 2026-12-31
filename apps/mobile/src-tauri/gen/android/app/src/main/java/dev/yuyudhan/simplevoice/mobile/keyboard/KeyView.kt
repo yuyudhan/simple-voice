@@ -216,7 +216,7 @@ internal class KeyView(
         if (!dragging) return
         val steps = (distance / dp(STEP_DP)).toInt()
         if (steps == moved) return
-        host.feedback.tick(this)
+        host.feedback.feel(this, Haptic.CURSOR)
         host.onCursor(steps - moved)
         moved = steps
     }
@@ -258,7 +258,7 @@ internal class KeyView(
 
     private fun onHold() {
         held = true
-        host.feedback.hold(this)
+        host.feedback.feel(this, Haptic.HOLD)
         val alt = (key as? Key.Text)?.alt
         if (alt != null) host.showPreview(this, alt, alternate = true) else host.onCapsLock()
     }

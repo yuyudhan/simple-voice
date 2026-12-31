@@ -83,6 +83,7 @@ pub(crate) fn status(online: bool) -> String {
             // The settings are not read yet; the user's size arrives with the first status.
             keyboard_style: KeyboardStyle::default(),
             full_keyboard: true,
+            keyboard_haptics: true,
             live_model: None,
         }),
     }

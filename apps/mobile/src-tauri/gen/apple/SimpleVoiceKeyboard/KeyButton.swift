@@ -5,6 +5,8 @@
 import UIKit
 
 protocol KeyButtonDelegate: AnyObject {
+    /// A finger landed on a key, or its long press took effect; never a held key's repeats.
+    func keyTouched()
     func keyTapped(_ key: Key)
     /// A long press: the corner character of a text key, or caps lock on shift.
     func keyLongPressed(_ key: Key)
@@ -108,6 +110,7 @@ final class KeyButton: UIControl {
         super.touchesBegan(touches, with: event)
         setPressed(true)
         UIDevice.current.playInputClick()
+        delegate?.keyTouched()
         longPressed = false
         switch key {
         case _ where key.repeats:
@@ -178,6 +181,7 @@ final class KeyButton: UIControl {
         timer = nil
         longPressed = true
         UIDevice.current.playInputClick()
+        delegate?.keyTouched()
         delegate?.keyLongPressed(key)
     }
 

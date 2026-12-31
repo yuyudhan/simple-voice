@@ -16,6 +16,7 @@ final class KeyboardViewController: UIInputViewController {
     private var developerKeys: DeveloperKeysView?
     private var dictation: DictationController?
     private lazy var developer = DeveloperTyping(host: self)
+    private let haptics = Haptics()
     private var heightConstraint: NSLayoutConstraint?
     /// The keys' own height, so they never stretch with a briefly taller keyboard.
     private var contentHeight: NSLayoutConstraint?
@@ -137,6 +138,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         isFieldConnected = false
+        haptics.isOn = false
         keys?.finishTouches()
         barKeys?.finishTouches()
         sizeKey?.finishTouches()
@@ -367,6 +369,8 @@ final class KeyboardViewController: UIInputViewController {
 }
 
 extension KeyboardViewController: KeyButtonDelegate {
+    func keyTouched() { haptics.play(.key) }
+
     func keyTapped(_ key: Key) {
         handleKey(key)
     }
@@ -417,6 +421,10 @@ extension KeyboardViewController: TopBarDelegate {
 }
 
 extension KeyboardViewController: DictationHost {
+    func useHaptics(_ allowed: Bool) { haptics.isOn = allowed }
+
+    func playHaptic(_ moment: HapticMoment) { haptics.play(moment) }
+
     func showStatus(_ face: PillFace) {
         topBar?.setStatus(face)
     }
