@@ -30,6 +30,7 @@ final class LockScreenUITests: XCTestCase {
         for (name, look) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = look
             startRecording()
+            openAppWhileRecording()
             phone.lock()
             XCTAssertTrue(
                 stopOnCard.waitForExistence(timeout: 30),
@@ -47,7 +48,18 @@ final class LockScreenUITests: XCTestCase {
     func test3_aCancelledRecordingTakesItsCardAlong() {
         openSession()
         startRecording()
-        phone.host.buttons["Cancel recording"].firstMatch.tap()
+        openAppWhileRecording()
+        phone.lock()
+        XCTAssertTrue(stopOnCard.waitForExistence(timeout: 30), "no card to take along")
+        phone.unlock()
+        phone.host.textFields["field"].tap()
+        let stop = phone.host.buttons["Stop dictating"].firstMatch
+        // iOS may show its own keyboard first; the globe at the bottom left brings ours.
+        for _ in 0 ..< 5 where !stop.waitForExistence(timeout: 4) {
+            phone.host.coordinate(withNormalizedOffset: CGVector(dx: 0.095, dy: 0.963)).tap()
+        }
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the recording did not go on")
+        phone.host.descendants(matching: .any)["Cancel recording"].firstMatch.tap()
         phone.lock()
         XCTAssertFalse(cardShows(), "the card stayed after Cancel")
     }
@@ -55,6 +67,7 @@ final class LockScreenUITests: XCTestCase {
     func test4_aCardLeftByAKilledAppGoesAtTheNextStart() {
         openSession()
         startRecording()
+        openAppWhileRecording()
         phone.app.terminate()
         phone.app.activate()
         XCTAssertTrue(phone.app.wait(for: .runningForeground, timeout: 30))
@@ -88,6 +101,14 @@ final class LockScreenUITests: XCTestCase {
         XCTAssertTrue(
             phone.host.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 30),
             "not recording")
+    }
+
+    /// iOS refuses a card to an app that is not in front, so a recording made from the keyboard has
+    /// none until Simple Voice is opened; the app asks again every 5 seconds.
+    private func openAppWhileRecording() {
+        phone.app.activate()
+        XCTAssertTrue(phone.app.wait(for: .runningForeground, timeout: 30))
+        Thread.sleep(forTimeInterval: 8)
     }
 
     private func cardShows() -> Bool {
