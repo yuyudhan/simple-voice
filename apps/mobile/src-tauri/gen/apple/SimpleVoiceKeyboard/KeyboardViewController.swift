@@ -42,6 +42,10 @@ final class KeyboardViewController: UIInputViewController {
     /// Reading the proxy (or `needsInputModeSwitchKey`) outside that time crashes on iOS 27: in
     /// `viewWillAppear` it still points at the previous field, which is gone.
     private(set) var isFieldConnected = false
+    /// Between `textWillChange` and `textDidChange` iOS frees the field's old state on a thread of
+    /// its own, so a read of the proxy can crash. `textDidChange` then reads the field.
+    private var isFieldChanging = false
+    private var canReadField: Bool { isFieldConnected && !isFieldChanging }
 
     private static let doubleTap: TimeInterval = 0.3
     private static let wordLookback = 48
@@ -148,8 +152,14 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
     }
 
+    override func textWillChange(_ textInput: UITextInput?) {
+        isFieldChanging = true
+        super.textWillChange(textInput)
+    }
+
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        isFieldChanging = false
         refreshField()
     }
 
@@ -160,7 +170,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The field may have changed: its return key, the globe key, capitals and suggestions.
     private func refreshField() {
-        guard isFieldConnected else { return }
+        guard canReadField else { return }
         let returnAction = ReturnAction(textDocumentProxy.returnKeyType)
         keys?.set(returnAction: returnAction)
         barKeys?.set(returnAction: returnAction)
@@ -306,7 +316,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateContext() {
-        guard isFieldConnected else { return }
+        guard canReadField else { return }
         updateShiftFromCursor()
         updateSuggestions()
     }
@@ -343,7 +353,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Spelling suggestions from the system checker for the word being typed.
     private func updateSuggestions() {
-        guard isFieldConnected else { return }
+        guard canReadField else { return }
         let proxy = textDocumentProxy
         let before = String((proxy.documentContextBeforeInput ?? "").suffix(Self.wordLookback))
         currentWord = String(before.reversed().prefix { $0.isLetter || $0 == "'" }.reversed())
