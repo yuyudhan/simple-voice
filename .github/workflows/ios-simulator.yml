@@ -180,6 +180,7 @@ jobs:
                   run_tests RecorderTests || failed=1
                       run_tests KeyboardUITests/SetupUITests || failed=1
                   run_tests KeyboardUITests/ViewsUITests || failed=1
+                  run_tests KeyboardUITests/SettingsUITests || failed=1
                   run_tests KeyboardUITests/PillUITests || failed=1
                   xcrun simctl privacy "$DEVICE" grant microphone dev.yuyudhan.simplevoice.mobile
                   run_tests KeyboardUITests/MicrophoneUITests || failed=1
