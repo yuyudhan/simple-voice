@@ -37,6 +37,7 @@ pub fn run() {
             features::settings::save_groq_api_key,
             features::settings::remove_groq_api_key,
             features::settings::list_known_apps,
+            features::settings::list_languages,
             features::history::list_history,
             features::history::delete_history,
             features::history::retry_history,

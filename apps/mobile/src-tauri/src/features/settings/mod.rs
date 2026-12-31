@@ -5,6 +5,7 @@
 //! the shared key card works unchanged.
 
 use serde::Serialize;
+use sv_domain::languages::{language_infos, LanguageInfo};
 use sv_domain::{AppError, AppResult, KnownApp, Settings, SettingsPatch};
 use sv_storage::secrets::{Secret, GROQ_API_KEY};
 use tauri::{AppHandle, State};
@@ -90,4 +91,10 @@ async fn blocking(work: impl FnOnce() -> AppResult<()> + Send + 'static) -> AppR
 #[tauri::command]
 pub(crate) async fn list_known_apps(state: State<'_, AppState>) -> AppResult<Vec<KnownApp>> {
     state.db()?.known_apps(KNOWN_APPS_LIMIT).await
+}
+
+/// The dictation languages the picker offers, from the registry settings validation checks.
+#[tauri::command]
+pub(crate) fn list_languages() -> Vec<LanguageInfo> {
+    language_infos()
 }

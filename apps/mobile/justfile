@@ -58,12 +58,13 @@ ios-test APP RESULTS *TESTS:
 xcodegen:
     cd src-tauri/gen/apple && xcodegen generate
 
-# Mobile gates: TypeScript, ESLint, Prettier, clippy for the mobile crates.
+# Mobile gates: TypeScript, ESLint, Prettier, the screens' tests, clippy for the mobile crates.
 [group('quality')]
 check:
     cd ../.. && bunx tsc --noEmit -p apps/mobile/tsconfig.json
     cd ../.. && bunx eslint --max-warnings 0 apps/mobile
     cd ../.. && bunx prettier --check apps/mobile/src apps/mobile/vite.config.ts
+    cd ../.. && bun test apps/mobile/src
     cd ../.. && cargo clippy -p simple-voice-mobile -p sv-ffi -p tauri-plugin-sv-native --all-targets -- -D warnings
 
 # The newest NDK installed under $ANDROID_HOME/ndk.

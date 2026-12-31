@@ -1,21 +1,15 @@
 // FilePath: src/features/settings/transcription/LanguagePicker.tsx
 // Allowed dictation languages plus the fallback a transcription is re-run in when detection
 // lands outside them. The languages come from the backend registry, so adding one there adds it
-// here. At least one language always stays selected, and the fallback is always one of the
-// selected languages that may be a fallback (a romanised variant never is).
+// here; useLanguageChoice holds the rules of a choice.
 import { useMemo, useState } from "react";
 import { Check, Plus, Search, X } from "lucide-react";
-import { useSettings } from "../../../app/SettingsContext";
 import type { LanguageInfo } from "../../../lib/api";
 import { languageOf, useLanguages } from "../../../lib/useLanguages";
 import { Select, Spinner } from "../../../ui";
+import { FALLBACK_HINT, matchesLanguage, useLanguageChoice } from "./useLanguageChoice";
 import "../common.css";
 import "./languages.css";
-
-// Users read "fallback" as the engine Groq falls back to, so the hint says it is a language.
-const FALLBACK_HINT =
-    "Speech in any other language is transcribed as the fallback language. This picks a " +
-    "language, not which engine transcribes.";
 
 /** Name plus, when the script is what tells it apart from a sibling, the script muted. */
 function LanguageLabel({ language }: { language: LanguageInfo }) {
@@ -48,52 +42,28 @@ export function LanguagePicker() {
 }
 
 function LanguageChoices({ registry }: { registry: LanguageInfo[] }) {
-    const { settings, update } = useSettings();
+    const choice = useLanguageChoice(registry);
+    const { selected } = choice;
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
-    const selected = settings.languages;
     const info = (tag: string) => languageOf(registry, tag);
-    const fallbackChoices = selected.filter((tag) => info(tag).fallback);
-
-    const setLanguages = (languages: string[]) => {
-        const choices = languages.filter((tag) => info(tag).fallback);
-        // With no selected language able to be the fallback, the stored one stays as it is.
-        const fallbackLanguage = choices.includes(settings.fallbackLanguage)
-            ? settings.fallbackLanguage
-            : (choices[0] ?? settings.fallbackLanguage);
-        void update({ languages, fallbackLanguage });
-    };
 
     const toggle = (tag: string) => {
-        if (selected.includes(tag)) {
-            if (selected.length > 1) setLanguages(selected.filter((t) => t !== tag));
-        } else {
-            setLanguages([...selected, tag]);
-            setQuery("");
-        }
+        if (!selected.includes(tag)) setQuery("");
+        choice.toggle(tag);
     };
 
     const typed = query.trim();
 
     // An empty query lists every unselected language so a click alone opens the choices.
     const matches = useMemo(() => {
-        const needle = query.trim().toLowerCase();
         const unselected = registry.filter((language) => !selected.includes(language.tag));
-        if (needle === "") return unselected;
-        return unselected
-            .filter(
-                (language) =>
-                    language.name.toLowerCase().includes(needle) ||
-                    language.tag.toLowerCase() === needle ||
-                    (language.script?.toLowerCase().includes(needle) ?? false),
-            )
-            .slice(0, 8);
+        if (query.trim() === "") return unselected;
+        return unselected.filter((language) => matchesLanguage(language, query)).slice(0, 8);
     }, [query, selected, registry]);
 
     const primary = registry.filter((language) => language.primary);
     const extra = selected.filter((tag) => !primary.some((language) => language.tag === tag));
-    const fallbackOptions =
-        fallbackChoices.length > 0 ? fallbackChoices : [settings.fallbackLanguage];
 
     return (
         <div className="sv-langs">
@@ -205,14 +175,12 @@ function LanguageChoices({ registry }: { registry: LanguageInfo[] }) {
             <div className="sv-langs__fallback">
                 <Select
                     label="Fallback language"
-                    value={settings.fallbackLanguage}
-                    options={fallbackOptions.map((tag) => ({
+                    value={choice.fallback}
+                    options={choice.fallbackChoices.map((tag) => ({
                         value: tag,
                         label: info(tag).name,
                     }))}
-                    onChange={(fallbackLanguage) => {
-                        void update({ fallbackLanguage });
-                    }}
+                    onChange={choice.setFallback}
                 />
                 <p className="sv-inline-note">{FALLBACK_HINT}</p>
             </div>

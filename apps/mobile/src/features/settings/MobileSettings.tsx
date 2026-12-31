@@ -1,178 +1,191 @@
 // FilePath: apps/mobile/src/features/settings/MobileSettings.tsx
-import { Monitor, Moon, Sun } from "lucide-react";
-import { useSettings } from "../../../../../src/app/SettingsContext";
-import { GroqKeyField } from "../../../../../src/features/settings/groq/GroqKeyField";
+// Settings in steps: a short first page, and one page per topic opened on top of it. What several
+// pages show (setup, the key, the models and a download under way) lives here, so it goes on
+// while pages open and close.
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import type { Page } from "../../../../../src/app/ShellContext";
 import { useGroqKey } from "../../../../../src/features/settings/groq/useGroqKey";
-import { StylePage } from "../../../../../src/features/style/StylePage";
-import type { KeyboardStyle, Theme } from "../../../../../src/lib/api";
-import {
-    Segmented,
-    Select,
-    SettingRow,
-    SettingsGroup,
-    Toggle,
-    type SegmentedOption,
-    type SelectOption,
-} from "../../../../../src/ui";
 import "../../../../../src/features/settings/models/models.css";
 import { IS_IPHONE } from "../../app/device";
-import { KeyboardSetupGroup } from "../setup/KeyboardSetupGroup";
-import type { KeyboardRequest } from "../setup/setupApi";
-import { GROQ, useActiveVoice, VoicePicker } from "../voice/VoicePicker";
+import type { Topic } from "../../app/useNavigation";
+import { useTextScale } from "../../app/useTextScale";
+import { KeyboardChecklist } from "../setup/KeyboardChecklist";
+import type { KeyboardRequest, KeyboardStep } from "../setup/setupApi";
+import { SetupNotice } from "../setup/SetupNotice";
+import { setupSteps } from "../setup/setupSteps";
+import { useKeyboardSetup } from "../setup/useKeyboardSetup";
+import { useVoiceReady } from "../voice/useVoiceReady";
+import { GROQ, useActiveVoice, usePhoneModels } from "../voice/VoicePicker";
+import { AboutPage } from "./pages/AboutPage";
+import { AppearancePage } from "./pages/AppearancePage";
+import { KeyboardPage } from "./pages/KeyboardPage";
+import { LanguagePage, MoreLanguagesPage } from "./pages/LanguagePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
+import { RecordingPage } from "./pages/RecordingPage";
+import { AppStylesPage, TextPage } from "./pages/TextPage";
+import { VoicePage } from "./pages/VoicePage";
+import { SettingsHome } from "./SettingsHome";
+import { SettingsPage } from "./SettingsPage";
+import { TOPIC_TITLE } from "./topics";
+import "./settings.css";
 
-const THEME_OPTIONS: SegmentedOption<Theme>[] = [
-    { value: "system", label: "System", icon: <Monitor /> },
-    { value: "light", label: "Light", icon: <Sun /> },
-    { value: "dark", label: "Dark", icon: <Moon /> },
-];
+/** The iPhone's accessibility text sizes start at 28 points of body text, 1.65 times the default. */
+const LARGE_TEXT = 1.6;
 
-const KEYBOARD_OPTIONS: SegmentedOption<KeyboardStyle>[] = [
-    { value: "compact", label: "Compact" },
-    { value: "full", label: "Full" },
-];
+const DESCRIPTION: Partial<Record<Topic, string>> = {
+    voice: "Models on this iPhone work without internet or a key, and nothing you say leaves it. Groq also formats the text with AI.",
+};
 
-const READY_OPTIONS: SelectOption<string>[] = [
-    { value: "5", label: "5 minutes" },
-    { value: "15", label: "15 minutes" },
-    { value: "60", label: "1 hour" },
-    { value: "0", label: "Until I turn it off" },
-];
-
-/** The choices, and a length chosen when the list had others. */
-function readyOptions(minutes: number): SelectOption<string>[] {
-    const value = String(minutes);
-    if (READY_OPTIONS.some((option) => option.value === value)) return READY_OPTIONS;
-    return [{ value, label: `${value} minutes` }, ...READY_OPTIONS];
-}
-
-/** Its keyboard still opens in the chosen size; the iPhone one has a button for that. */
-const IS_ANDROID = navigator.userAgent.includes("Android");
-
-/** Keyboard setup, Style (shared with the desktop app), the voice model, keyboard size and appearance. */
-export function MobileSettings({
-    request,
-    onRequest,
-    onOpenGuide,
-}: {
+interface MobileSettingsProps {
+    /** The pages open on top of the first one, the shown one last. */
+    topics: Topic[];
+    onOpen: (topic: Topic) => void;
+    onBack: () => void;
+    onNavigate: (page: Page) => void;
     request: KeyboardRequest | null;
     onRequest: (next: KeyboardRequest | null) => void;
     onOpenGuide: () => void;
-}) {
-    const { settings, update } = useSettings();
+}
+
+/** Moves the reading position to the page that opened, or back to the row that had opened one. */
+function usePageFocus(topics: Topic[]) {
+    const root = useRef<HTMLDivElement>(null);
+    const before = useRef(topics);
+    useEffect(() => {
+        const closed = before.current.length > topics.length ? before.current[topics.length] : null;
+        const opened = before.current.length < topics.length;
+        before.current = topics;
+        if (closed) {
+            root.current
+                ?.querySelector<HTMLElement>(`[data-topic="${closed}"]`)
+                ?.focus({ preventScroll: true });
+        } else if (opened) {
+            root.current?.focus({ preventScroll: true });
+        }
+    }, [topics]);
+    return root;
+}
+
+export function MobileSettings({
+    topics,
+    onOpen,
+    onBack,
+    onNavigate,
+    request,
+    onRequest,
+    onOpenGuide,
+}: MobileSettingsProps) {
     const groq = useGroqKey();
+    const models = usePhoneModels();
     const voice = useActiveVoice(groq);
+    const voiceReady = useVoiceReady(groq.saved === true);
+    const root = usePageFocus(topics);
+    const scale = useTextScale();
+    const openVoice = useCallback(() => {
+        onOpen(IS_IPHONE ? "voice" : "privacy");
+    }, [onOpen]);
+    const showStep = useCallback(
+        (step: KeyboardStep) => {
+            onOpen(step === "groqKey" ? "privacy" : "setup");
+        },
+        [onOpen],
+    );
+    const { setup, busy, run } = useKeyboardSetup(request, onRequest, showStep);
+    // Not on a phone, or not answered yet: there is nothing to say about setup.
+    const steps = setup && voiceReady !== null ? setupSteps(setup, voiceReady) : [];
+    const left = steps.filter((step) => !step.done).length;
+
+    const page: Record<Topic, () => ReactNode> = {
+        language: () => (
+            <LanguagePage
+                onMore={() => {
+                    onOpen("moreLanguages");
+                }}
+            />
+        ),
+        moreLanguages: () => <MoreLanguagesPage />,
+        voice: () => <VoicePage models={models} groq={groq} />,
+        recording: () => <RecordingPage />,
+        text: () => (
+            <TextPage
+                formats={!IS_IPHONE || voice === GROQ}
+                onDictionary={() => {
+                    onNavigate("dictionary");
+                }}
+                onAppStyles={() => {
+                    onOpen("appStyles");
+                }}
+            />
+        ),
+        appStyles: () => <AppStylesPage />,
+        keyboard: () => (
+            <KeyboardPage
+                setupValue={
+                    steps.length === 0 ? undefined : left === 0 ? "Done" : `${String(left)} left`
+                }
+                onSetup={() => {
+                    onOpen("setup");
+                }}
+            />
+        ),
+        setup: () => (
+            <KeyboardChecklist
+                steps={steps}
+                busy={busy}
+                run={run}
+                onOpenVoice={openVoice}
+                onOpenGuide={onOpenGuide}
+            />
+        ),
+        appearance: () => <AppearancePage />,
+        privacy: () => (
+            <PrivacyPage
+                groq={groq}
+                onHistory={() => {
+                    onNavigate("home");
+                }}
+            />
+        ),
+        about: () => <AboutPage onOpenGuide={onOpenGuide} />,
+    };
+
+    const topic = topics.at(-1);
+    const below = topics.at(-2);
+    const style: CSSProperties = { WebkitTextSizeAdjust: `${String(Math.round(scale * 100))}%` };
     return (
-        <>
-            <KeyboardSetupGroup request={request} onRequest={onRequest} onOpenGuide={onOpenGuide} />
-            <div className="svm-settings__group" id="svm-voice">
-                <SettingsGroup title="Voice">
-                    {!IS_IPHONE && (
-                        <>
-                            <SettingRow
-                                title="Groq"
-                                description="The Simple Voice keyboard sends what you say to Groq to transcribe and format it. One key does both."
+        <div
+            ref={root}
+            className={scale > LARGE_TEXT ? "svm-settings is-large-text" : "svm-settings"}
+            tabIndex={-1}
+            style={style}
+        >
+            <div key={topic ?? "home"} className="svm-settings__page">
+                {topic === undefined ? (
+                    <SettingsHome
+                        notice={
+                            <SetupNotice
+                                steps={steps}
+                                busy={busy}
+                                run={run}
+                                onOpenVoice={openVoice}
                             />
-                            <div className="sv-models-section__key">
-                                <GroqKeyField groq={groq} />
-                            </div>
-                        </>
-                    )}
-                    {IS_IPHONE && (
-                        <>
-                            <SettingRow
-                                title="Voice model"
-                                description="Models on this iPhone work without internet or a key, and nothing you say leaves it. Groq also formats the text with AI."
-                            />
-                            <VoicePicker groq={groq} />
-                            {voice === GROQ && (
-                                <SettingRow
-                                    title="Apple Speech when offline"
-                                    description="Without internet, transcribe on this iPhone. Text gets the rules only, no AI formatting."
-                                >
-                                    <Toggle
-                                        label="Apple Speech when offline"
-                                        checked={settings.appleSpeechOffline}
-                                        onChange={(appleSpeechOffline) => {
-                                            void update({ appleSpeechOffline });
-                                        }}
-                                    />
-                                </SettingRow>
-                            )}
-                            <SettingRow
-                                title="Live transcript"
-                                description="Shows your words on the keyboard's bar while you speak, with Apple Speech, Fluid Speech Pico and Parakeet. The text typed at the end comes from the whole recording."
-                            >
-                                <Toggle
-                                    label="Live transcript"
-                                    checked={settings.liveTranscript}
-                                    onChange={(liveTranscript) => {
-                                        void update({ liveTranscript });
-                                    }}
-                                />
-                            </SettingRow>
-                            <SettingRow
-                                title="Stay ready for"
-                                description="This long after your last dictation, the keyboard's mic works without opening Simple Voice, also after the phone was locked. iOS shows its orange dot meanwhile. Nothing is recorded, kept or sent until you tap the mic. A longer time uses more battery."
-                            >
-                                <Select
-                                    value={String(settings.sessionMinutes)}
-                                    options={readyOptions(settings.sessionMinutes)}
-                                    onChange={(value) => {
-                                        void update({ sessionMinutes: Number(value) });
-                                    }}
-                                />
-                            </SettingRow>
-                        </>
-                    )}
-                </SettingsGroup>
+                        }
+                        models={models.models}
+                        voice={voice}
+                        keySaved={groq.saved}
+                        onOpen={onOpen}
+                    />
+                ) : (
+                    <SettingsPage
+                        title={TOPIC_TITLE[topic]}
+                        description={DESCRIPTION[topic]}
+                        parent={below === undefined ? "Settings" : TOPIC_TITLE[below]}
+                        onBack={onBack}
+                    >
+                        {page[topic]()}
+                    </SettingsPage>
+                )}
             </div>
-            <StylePage />
-            <div className="svm-settings__group">
-                <SettingsGroup title="Keyboard">
-                    {IS_ANDROID ? (
-                        <SettingRow
-                            title="Keyboard size"
-                            description="Compact is one short bar: the mic to dictate and a cancel button, so the app you type in keeps most of the screen. Full adds the letter keys."
-                        >
-                            <Segmented
-                                label="Keyboard size"
-                                value={settings.keyboardStyle}
-                                options={KEYBOARD_OPTIONS}
-                                onChange={(keyboardStyle) => {
-                                    void update({ keyboardStyle });
-                                }}
-                            />
-                        </SettingRow>
-                    ) : (
-                        <SettingRow
-                            title="Full keyboard"
-                            description="A button on the voice bar opens the letter keys, for English or for developers, and folds them away. Off keeps only the voice bar."
-                        >
-                            <Toggle
-                                label="Full keyboard"
-                                checked={settings.fullKeyboard}
-                                onChange={(fullKeyboard) => {
-                                    void update({ fullKeyboard });
-                                }}
-                            />
-                        </SettingRow>
-                    )}
-                </SettingsGroup>
-            </div>
-            <div className="svm-settings__group">
-                <SettingsGroup title="Appearance">
-                    <SettingRow title="Theme" description="System follows your phone's appearance.">
-                        <Segmented
-                            label="Theme"
-                            value={settings.theme}
-                            options={THEME_OPTIONS}
-                            onChange={(theme) => {
-                                void update({ theme });
-                            }}
-                        />
-                    </SettingRow>
-                </SettingsGroup>
-            </div>
-        </>
+        </div>
     );
 }
