@@ -15,7 +15,7 @@ final class VoiceModelUITests: XCTestCase {
     func test1_theModelDownloadsAndIsChosen() throws {
         let name = try XCTUnwrap(environment["MODEL"])
         phone.app.launch()
-        phone.openTab("Settings")
+        phone.openSettings("Voice model")
         // The row reads its maker, name and facts as one label; its value says whether it is chosen.
         let row = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS[c] 'accuracy'", name)
         let title = phone.app.descendants(matching: .any).matching(row).element(boundBy: 0)

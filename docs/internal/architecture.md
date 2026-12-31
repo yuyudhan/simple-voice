@@ -1286,6 +1286,11 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   answers through the plugin (`src/speech.rs`; Swift `SvNativePlugin.swift`, `SpeechModels.swift`):
   `speechReach`, `modelStatus`, `downloadModel`, `deleteModel`, `transcribe`. `voice_status` is the
   keyboard's status, which the setup step reads. On Android the list holds Groq alone.
+- **Settings in steps** (MB-21). `app/useNavigation.ts` holds the tab and the open settings pages; each page is
+  one browser history entry, which is what Android's back button closes, and the desktop's page names map to the
+  phone page with the same settings. `features/settings/MobileSettings.tsx` keeps what several pages share (setup
+  status, Groq key, models and a download under way) mounted while pages open and close.
+  `list_languages` answers the language registry, as on the desktop.
 - **Keyboard setup.** `apps/mobile/src/features/setup/`: `setupSteps` lists the steps in order (voice
   model (iPhone) or Groq key (Android), keyboard added, Full Access (iPhone) or current keyboard (Android), microphone) with their
   copy, live state and action; `useKeyboardSetup` reads the phone's status (again after each
@@ -1294,7 +1299,8 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   views use them, one mounted at a time: `SetupGuide`, the first-launch guide (welcome, then
   one step per screen with the desktop onboarding's look and `StepFooter`), shown by the shell
   while `onboardingComplete` is false or after "Open guide" (Finish or a skip saves it as
-  `true`); and `KeyboardSetupGroup`, the checklist the Settings tab opens with.
+  `true`); and `MobileSettings`, whose `SetupNotice` (first page) and `KeyboardChecklist` (Keyboard setup)
+  share its one status.
   Phone-only commands `get_keyboard_setup` → `{enabled, fullAccess, selected, microphone}`,
   `open_keyboard_settings`, `choose_keyboard`, `request_microphone` run through the sv-native
   plugin (`src/setup.rs`; Swift `SvNativePlugin.swift`, Kotlin `android/…/SvNativePlugin.kt`).

@@ -59,6 +59,18 @@ struct Phone {
         tab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    /// Opens pages of the app's Settings, each from the row on the page before. A row reads its name, then what
+    /// is set now.
+    func openSettings(_ topics: String...) {
+        openTab("Settings")
+        var page = "Settings"
+        for topic in topics {
+            let named = NSPredicate(format: "label == %@ OR label BEGINSWITH %@", topic, "\(topic), ")
+            tap(app.buttons.matching(named).firstMatch, until: app.buttons["Back to \(page)"])
+            page = topic
+        }
+    }
+
     /// Scrolls the page until `element` can be tapped.
     func scroll(to element: XCUIElement, in container: XCUIApplication) {
         for _ in 0 ..< 10 where !(element.exists && element.isHittable) { container.swipeUp() }

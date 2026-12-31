@@ -41,7 +41,7 @@ final class SetupUITests: XCTestCase {
             if allow.waitForExistence(timeout: 5) { allow.tap() }
         }
         phone.app.activate()
-        phone.openTab("Settings")
+        phone.openSettings("Keyboard", "Keyboard setup")
         let check = phone.app.textFields["Check Full Access"].firstMatch
         XCTAssertTrue(check.waitForExistence(timeout: 30), "no field:\n\(phone.app.debugDescription)")
         phone.scroll(to: check, in: phone.app)
@@ -72,7 +72,7 @@ final class SetupUITests: XCTestCase {
     /// Every voice model is offered: a build once shipped without those that run on the phone.
     func test5_theModelsAreOfferedAndGroqTakesAKey() {
         phone.app.activate()
-        phone.openTab("Settings")
+        phone.openSettings("Voice model")
         let groq = voiceModel("Groq Whisper")
         XCTAssertTrue(groq.waitForExistence(timeout: 30), phone.app.debugDescription)
         for name in ["Apple Speech", "Fluid Speech Pico", "TinyASR", "Indic (Hinglish)", "Parakeet TDT v3"] {

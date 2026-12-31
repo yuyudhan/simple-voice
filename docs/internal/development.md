@@ -96,13 +96,13 @@ just android-test    # JVM unit tests for the keyboard's Kotlin (after one andro
 just ios             # iPhone simulator (Xcode), hot reload
 just ios-test "<Simple Voice.app>" <results folder> [test ...]   # the simulator tests
 just xcodegen        # regenerate the Xcode project after editing gen/apple/project.yml
-just check           # tsc, eslint, prettier, clippy for the mobile crates
+just check           # tsc, eslint, prettier, screen tests, clippy for the mobile crates
 ```
 
 On Android the keyboard is enabled under Settings → System → Keyboard → On-screen keyboard
 (or `adb shell ime enable dev.yuyudhan.simplevoice.mobile/.keyboard.KeyboardService`). Dictating
 needs a Groq key and the microphone; a fresh install opens on the setup guide for both
-(`adb shell pm clear dev.yuyudhan.simplevoice.mobile` shows it again; Settings → Open guide
+(`adb shell pm clear dev.yuyudhan.simplevoice.mobile` shows it again; Settings → About and help → Setup guide
 reopens it). Without either, the keyboard's status line says so; tapping it opens the app at
 that step (`adb shell pm revoke dev.yuyudhan.simplevoice.mobile android.permission.RECORD_AUDIO`
 reproduces a lapsed grant). The emulator's microphone hears silence unless host audio is enabled
