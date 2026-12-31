@@ -17,7 +17,7 @@ import { KeyboardCheckField } from "./KeyboardCheckField";
 import type { KeyboardRequest, KeyboardStep } from "./setupApi";
 import { setupSteps, type SetupStep, type SetupStepId } from "./setupSteps";
 import { useKeyboardSetup } from "./useKeyboardSetup";
-import { VoicePicker } from "../voice/VoicePicker";
+import { usePhoneModels, VoicePicker } from "../voice/VoicePicker";
 import { useVoiceReady } from "../voice/useVoiceReady";
 
 type Screen = "welcome" | SetupStepId;
@@ -48,6 +48,10 @@ interface StepProps {
     groq: GroqKeyState;
 }
 
+function GuideVoice({ groq }: { groq: GroqKeyState }) {
+    return <VoicePicker models={usePhoneModels()} groq={groq} />;
+}
+
 function StepBody({ step, busy, run, groq }: StepProps) {
     const { icon: Icon, action } = step;
     return (
@@ -64,7 +68,7 @@ function StepBody({ step, busy, run, groq }: StepProps) {
                         {step.done ? (
                             <Badge tone="success">Done</Badge>
                         ) : (
-                            <Badge tone="warning">To do</Badge>
+                            <Badge tone="neutral">To do</Badge>
                         )}
                     </div>
                     {!step.done && action && (
@@ -80,7 +84,7 @@ function StepBody({ step, busy, run, groq }: StepProps) {
                         </Button>
                     )}
                 </div>
-                {step.id === "voice" && <VoicePicker groq={groq} />}
+                {step.id === "voice" && <GuideVoice groq={groq} />}
                 {step.id === "groqKey" && (
                     <div className="sv-onb__panel-foot">
                         <GroqKeyField groq={groq} />
@@ -121,7 +125,7 @@ export function SetupGuide({
     }, []);
     const { setup, busy, run } = useKeyboardSetup(request, onRequest, showStep);
 
-    const steps = setupSteps(setup, voiceReady);
+    const steps = setupSteps(setup, voiceReady === true);
     const screens: Screen[] = ["welcome", ...steps.map((step) => step.id)];
     // A step can drop out of the list while the phone's answer is pending; start over then.
     const index = Math.max(0, screens.indexOf(screen));
@@ -182,14 +186,14 @@ export function SetupGuide({
                                     loading={saving}
                                     onClick={next}
                                 >
-                                    {last ? "Finish" : "Next"}
+                                    {last ? "Finish" : "Continue"}
                                 </Button>
                             }
                             skip={
                                 step.done
                                     ? undefined
                                     : {
-                                          label: "Skip",
+                                          label: "Skip for now",
                                           warning: SKIP_WARNING[step.id],
                                           onSkip: next,
                                       }
@@ -210,7 +214,7 @@ export function SetupGuide({
                         <StepFooter
                             next={
                                 <Button variant="primary" onClick={next}>
-                                    Set up
+                                    Get started
                                 </Button>
                             }
                             skip={{

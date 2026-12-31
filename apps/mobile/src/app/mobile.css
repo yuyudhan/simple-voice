@@ -27,6 +27,7 @@
 }
 
 .svm-tabs__tab {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -42,20 +43,28 @@
 .svm-tabs__tab svg {
     width: 20px;
     height: 20px;
+    stroke-width: 1.75;
 }
 
+/* As in the desktop sidebar: ink, and the level line's signal segment on the bar's hairline. */
 .svm-tabs__tab[aria-current="page"] {
-    color: var(--accent-text);
+    color: var(--text);
+}
+
+.svm-tabs__tab[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: -1.5px;
+    left: calc(50% - 14px);
+    width: 28px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
 }
 
 .svm-tabs__tab:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
-}
-
-/* Groups follow the Style page directly; give each the page-section gap. */
-.svm-settings__group {
-    margin-top: 28px;
 }
 
 /* Phone widths: a row whose control is wide (a select or segmented picker) puts the control on
@@ -160,12 +169,6 @@
     width: 16px;
     height: 16px;
     color: var(--muted);
-}
-
-/* At the top of Settings the setup group needs no gap above it. */
-.svm-shell__content > .svm-settings__group:first-child {
-    margin-top: 0;
-    margin-bottom: 28px;
 }
 
 /* Setup guide: the desktop onboarding column, full phone width, clear of the status bar and the

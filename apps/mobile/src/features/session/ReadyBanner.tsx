@@ -1,6 +1,8 @@
 // FilePath: apps/mobile/src/features/session/ReadyBanner.tsx
+import { CircleAlert } from "lucide-react";
 import { Button } from "../../../../../src/ui";
 import type { ReadySession } from "./useReadySession";
+import "../../../../../src/features/health/health.css";
 import "./ReadyBanner.css";
 
 function clock(until: number): string {
@@ -21,10 +23,15 @@ export function ReadyBanner({
     if (until === null) {
         if (problem === null || !openedByKeyboard) return null;
         return (
-            <section className="svm-ready" role="status">
-                <p className="svm-ready__title">The microphone did not start</p>
-                <p className="svm-ready__text">{problem}</p>
-            </section>
+            <div
+                className="svm-ready-problem sv-health-banner sv-health-banner--danger"
+                role="alert"
+            >
+                <CircleAlert size={16} className="sv-health-banner__icon" aria-hidden="true" />
+                <p className="sv-health-banner__text">
+                    <strong>The microphone did not start.</strong> {problem}
+                </p>
+            </div>
         );
     }
     return (
