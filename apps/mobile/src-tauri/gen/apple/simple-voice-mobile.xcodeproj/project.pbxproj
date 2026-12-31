@@ -45,6 +45,7 @@
 		95FBBCCEBDF6B2D36FBC30C5 /* Speech.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8B48AD0850918755B6A4FC27 /* Speech.framework */; };
 		97FC6823F2F337ED272F1E41 /* KeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FA400BD983A6FC3C4A51CE0 /* KeysView.swift */; };
 		98DBCB2A5BA91146409636FE /* SessionLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531109D8C56C16A3303958F4 /* SessionLiveActivity.swift */; };
+		98FD1ED137F856D37AB476E7 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE9191638FA7E93CCE3741D /* Haptics.swift */; };
 		99A19972232277B036AE10B8 /* KeyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87EEE291604996E094321A9 /* KeyLayout.swift */; };
 		9F986237B0FD9E6E57D74526 /* SessionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5FF45FFB7DF371E5E43433B /* SessionRules.swift */; };
 		A42692D5EF822DEC55FB673D /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B7336241C16227413F53C2C /* KeyboardViewController.swift */; };
@@ -130,6 +131,7 @@
 		5B2470C6962FD757F17DEE70 /* PillFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillFace.swift; sourceTree = "<group>"; };
 		61A7F94255C8284CD18168EB /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		645C9FECC0CDA7960EEC3B9B /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		6AE9191638FA7E93CCE3741D /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		73234935B17BBFA56F50B906 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
 		791A4A333C967A15894F62F1 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		798CE097445E8FAE43F7E884 /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardView.swift; sourceTree = "<group>"; };
@@ -425,6 +427,7 @@
 				79E739E076B2EB8F3E65AD5C /* DeveloperKeysView.swift */,
 				92ACD5622CAC46AA2158EC77 /* DeveloperTyping.swift */,
 				8160265973FE410D70B6855D /* DictationController.swift */,
+				6AE9191638FA7E93CCE3741D /* Haptics.swift */,
 				798CE097445E8FAE43F7E884 /* KeyboardView.swift */,
 				8B7336241C16227413F53C2C /* KeyboardViewController.swift */,
 				CAED94FAC2A6F07152069918 /* KeyButton.swift */,
@@ -436,6 +439,20 @@
 				24D625B059DEF8A4780A18B9 /* TopBar.swift */,
 			);
 			path = SimpleVoiceKeyboard;
+			sourceTree = "<group>";
+		};
+		"TEMP_49A0C8CE-DA33-4973-8305-34F5A705DC56" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_D4E2239E-63E8-4263-A991-A0A8FC15BA8F" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -608,6 +625,7 @@
 				7101694D9B7BAFBC195BA202 /* DeveloperKeysView.swift in Sources */,
 				B09547C41EEDDFF8BA8FE2CA /* DeveloperTyping.swift in Sources */,
 				82016F0477EB01478A561FE7 /* DictationController.swift in Sources */,
+				98FD1ED137F856D37AB476E7 /* Haptics.swift in Sources */,
 				C4671FD9ACE314BA30FC76DD /* KeyButton.swift in Sources */,
 				99A19972232277B036AE10B8 /* KeyLayout.swift in Sources */,
 				B9548351D75205732AA1822D /* KeyboardAccess.swift in Sources */,
@@ -948,7 +966,3 @@
 	};
 	rootObject = C99F9CA4B628422C11C75050 /* Project object */;
 }
-		98FD1ED137F856D37AB476E7 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE9191638FA7E93CCE3741D /* Haptics.swift */; };
-		6AE9191638FA7E93CCE3741D /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
-				6AE9191638FA7E93CCE3741D /* Haptics.swift */,
-				98FD1ED137F856D37AB476E7 /* Haptics.swift in Sources */,
