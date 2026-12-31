@@ -23,7 +23,7 @@ final class TopBar: UIView {
     private let suggestions = UIView()
     private let cells = (0..<3).map { _ in SuggestionCell() }
     private let dividers = (0..<2).map { _ in UIView() }
-    private let mic = UIButton(type: .custom)
+    private let mic = MicButton()
     /// The status, which a notice covers for a moment.
     private var face = PillFace.starting
     private var notice: String?
@@ -50,7 +50,7 @@ final class TopBar: UIView {
         addSubview(status)
 
         for (index, cell) in cells.enumerated() {
-            cell.titleLabel?.font = index == 0 ? .boldSystemFont(ofSize: 15) : .systemFont(ofSize: 15)
+            cell.titleLabel?.font = .systemFont(ofSize: 15, weight: index == 0 ? .semibold : .regular)
             cell.titleLabel?.lineBreakMode = .byTruncatingTail
             cell.addTarget(self, action: #selector(suggestionTap(_:)), for: .touchUpInside)
             suggestions.addSubview(cell)
@@ -174,7 +174,7 @@ final class TopBar: UIView {
         let name = micState == .recording ? "stop.fill" : "mic.fill"
         mic.setImage(UIImage(systemName: name, withConfiguration: Self.symbolConfig), for: .normal)
         let disabled = micState == .disabled
-        mic.backgroundColor = disabled ? palette.functionKey : palette.accent
+        mic.colours = disabled ? (palette.functionKey, palette.key) : (palette.accent, palette.accentPressed)
         mic.tintColor = disabled ? palette.muted : palette.onAccent
         mic.alpha = micState == .busy ? 0.5 : 1
         mic.accessibilityLabel = micState == .recording ? "Stop dictating" : "Dictate"
@@ -196,6 +196,21 @@ final class TopBar: UIView {
     }
 }
 
+/// The mic's disc, a shade further while pressed, like the desktop's buttons.
+private final class MicButton: UIButton {
+    var colours = (idle: UIColor.clear, pressed: UIColor.clear) {
+        didSet { fill() }
+    }
+
+    override var isHighlighted: Bool {
+        didSet { fill() }
+    }
+
+    private func fill() {
+        backgroundColor = isHighlighted ? colours.pressed : colours.idle
+    }
+}
+
 /// A suggestion: plain text on the bar that takes the function-key colour while pressed.
 private final class SuggestionCell: UIButton {
     var pressedColour: UIColor = .clear
@@ -206,7 +221,7 @@ private final class SuggestionCell: UIButton {
 
     init() {
         super.init(frame: .zero)
-        layer.cornerRadius = 6
+        layer.cornerRadius = SignalTokens.radiusControl
         layer.cornerCurve = .continuous
         isHidden = true
     }

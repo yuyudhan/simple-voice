@@ -11,6 +11,10 @@ gradient hero banners and chat-bubble previews are deliberately not part of this
 The tokens live in `src/styles/tokens.css`; shared components in `src/ui/`. Code to this
 document; when the language changes, change it here in the same commit.
 
+The phone app shows the desktop's own pages. What cannot read CSS there (the keyboards, the
+iPhone's recording card and launch screen) takes the same values from files written by
+`bun src/styles/phoneTokens.ts`; run it after changing a token, or `phoneTokens.test.ts` fails.
+
 ## Principles
 
 1. **Instrument, not stationery.** Colourless neutral greys, a crisp sans-serif, hairlines instead
@@ -78,6 +82,9 @@ are SF Symbols.
 - Lists are hairline tables: rows separated by `--border`, no per-row cards.
 - Cards (`Card`) are `--panel` with a hairline border and `--radius-card`; no shadow.
 
+- The phone app has a tab bar (`--surface`, hairline top edge) instead of the sidebar: the open
+  tab is ink with the level line's signal segment above it.
+
 ## Components
 
 - **Buttons.** `primary` = ink fill; `secondary` = hairline on panel; `ghost` = text only;
@@ -94,6 +101,9 @@ are SF Symbols.
   value and a 1 dp `--backdrop` edge, not outlines: letter keys are the brightest step, function
   keys a quieter one. The key preview is the one floating thing, so the one shadow. The accent
   marks the mic, caps lock, a long-press character and a return key that sends or searches.
+- **Phone keyboard** (iPhone, `Palette.swift`). The same roles, with a `--border` hairline around
+  each key and no preview; in dark, function keys are the brighter step. The accent marks the mic,
+  caps lock, a held Ctrl and a return key that sends or searches.
 - **Voice bar pill** (iPhone keyboard, `RecordingPill.swift`). The desktop pill in the bar: same bars,
   light, wave and timing (`EngineCore/RecordingMotion.swift`, one copy), but in the keyboard's
   `Palette`, not graphite, because it sits in a themed keyboard. Its face is a letter key's: `--panel`

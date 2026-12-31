@@ -4,8 +4,8 @@ package dev.yuyudhan.simplevoice.mobile.keyboard
 import android.content.res.Configuration
 
 /**
- * Signal colours from src/styles/tokens.css; keep both in step. The keyboard is a well with keys
- * lifted one step above it, so each role names the token it uses in each theme. Letter keys are
+ * Which Signal token ([SignalTokens]) each part of the keyboard takes in each theme. The keyboard is
+ * a well with keys lifted one step above it. Letter keys are
  * the brightest step (as on a phone keyboard, so the eye finds them first); function keys sit
  * between them and the well.
  */
@@ -51,52 +51,56 @@ internal data class Palette(
             return if (night == Configuration.UI_MODE_NIGHT_YES) DARK else LIGHT
         }
 
-        private val LIGHT = Palette(
-            background = 0xFFEBEBED.toInt(),
-            key = 0xFFFFFFFF.toInt(),
-            keyPressed = 0xFFD2D2D7.toInt(),
-            functionKey = 0xFFD2D2D7.toInt(),
-            functionPressed = 0xFFFFFFFF.toInt(),
-            keyEdge = 0x47151518,
-            divider = 0xFFD2D2D7.toInt(),
-            text = 0xFF151518.toInt(),
-            muted = 0xFF62626B.toInt(),
-            hint = 0xFF9D9DA6.toInt(),
-            accent = 0xFFF0521A.toInt(),
-            accentPressed = 0xFFD9460F.toInt(),
-            accentText = 0xFFB93A0B.toInt(),
-            halo = 0xFFFAB393.toInt(),
-            onAccent = 0xFFFFFFFF.toInt(),
-            popup = 0xFFFFFFFF.toInt(),
-            popupEdge = 0x0F151518,
-            popupShadow = 0x29151518,
-            success = 0xFF1C7F47.toInt(),
-            warning = 0xFF8F6200.toInt(),
-            danger = 0xFFC42639.toInt(),
-        )
+        private val LIGHT = with(SignalTokens.LIGHT) {
+            Palette(
+                background = surfaceHover,
+                key = panel,
+                keyPressed = borderStrong,
+                functionKey = borderStrong,
+                functionPressed = panel,
+                keyEdge = backdrop,
+                divider = borderStrong,
+                text = text,
+                muted = muted,
+                hint = faint,
+                accent = accent,
+                accentPressed = accentHover,
+                accentText = accentText,
+                halo = accent3,
+                onAccent = onAccent,
+                popup = panel,
+                popupEdge = shadowOverlayEdge,
+                popupShadow = shadowOverlay,
+                success = success,
+                warning = warning,
+                danger = danger,
+            )
+        }
 
-        private val DARK = Palette(
-            background = 0xFF18181B.toInt(),
-            key = 0xFF3A3A41.toInt(),
-            keyPressed = 0xFF66666F.toInt(),
-            functionKey = 0xFF29292E.toInt(),
-            functionPressed = 0xFF3A3A41.toInt(),
-            keyEdge = 0x8C000000.toInt(),
-            divider = 0xFF3A3A41.toInt(),
-            text = 0xFFEDEDF0.toInt(),
-            muted = 0xFFA2A2AB.toInt(),
-            hint = 0xFFA2A2AB.toInt(),
-            accent = 0xFFFF6A2E.toInt(),
-            accentPressed = 0xFFFF8352.toInt(),
-            accentText = 0xFFFF8A5C.toInt(),
-            halo = 0xFF9C3A14.toInt(),
-            onAccent = 0xFF1A0B04.toInt(),
-            popup = 0xFF3A3A41.toInt(),
-            popupEdge = 0x0FFFFFFF,
-            popupShadow = 0x8C000000.toInt(),
-            success = 0xFF5FD08F.toInt(),
-            warning = 0xFFF0C05A.toInt(),
-            danger = 0xFFFF6B7A.toInt(),
-        )
+        private val DARK = with(SignalTokens.DARK) {
+            Palette(
+                background = surface,
+                key = borderStrong,
+                keyPressed = faint,
+                functionKey = border,
+                functionPressed = borderStrong,
+                keyEdge = backdrop,
+                divider = borderStrong,
+                text = text,
+                muted = muted,
+                hint = muted,
+                accent = accent,
+                accentPressed = accentHover,
+                accentText = accentText,
+                halo = accent3,
+                onAccent = onAccent,
+                popup = borderStrong,
+                popupEdge = shadowOverlayEdge,
+                popupShadow = shadowOverlay,
+                success = success,
+                warning = warning,
+                danger = danger,
+            )
+        }
     }
 }

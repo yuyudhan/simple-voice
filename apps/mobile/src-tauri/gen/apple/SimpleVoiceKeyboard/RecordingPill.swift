@@ -311,7 +311,6 @@ private final class PillLight: UIView {
     private let halo = CALayer()
     private let dot = CALayer()
 
-    private static let symbolConfig = UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
 
     init() {
         super.init(frame: .zero)
@@ -368,7 +367,8 @@ private final class PillLight: UIView {
         }
 
         layer.borderColor = palette.border.cgColor
-        let image = face.symbol.flatMap { UIImage(systemName: $0, withConfiguration: Self.symbolConfig) }
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 10, weight: face.symbolWeight)
+        let image = face.symbol.flatMap { UIImage(systemName: $0, withConfiguration: symbolConfig) }
         let change = {
             self.symbol.image = image
             self.symbol.tintColor = tint

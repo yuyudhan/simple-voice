@@ -132,7 +132,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func reveal() {
         guard let root, root.alpha == 0 else { return }
-        UIView.animate(withDuration: 0.12) { root.alpha = 1 }
+        UIView.animate(withDuration: SignalTokens.duration) { root.alpha = 1 }
     }
 
     override func viewWillDisappear(_ animated: Bool) {

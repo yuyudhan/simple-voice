@@ -275,11 +275,11 @@ internal class KeyView(
         /** Gaps between caps; with the row height they set the keys' proportions. */
         const val GAP_X_DP = 6
         const val GAP_Y_DP = 10
-        const val RADIUS_DP = 6f
+        const val RADIUS_DP = SignalTokens.RADIUS_CONTROL_DP
         const val ICON_DP = 22
         const val HINT_SP = 10f
         const val HINT_INSET_DP = 4
-        const val RELEASE_MS = 150L
+        const val RELEASE_MS = SignalTokens.DURATION_MS
         const val REPEAT_DELAY_MS = 400L
         const val REPEAT_INTERVAL_MS = 60L
         const val STEP_DP = 12

@@ -49,12 +49,12 @@ final class KeyButton: UIControl {
         self.palette = palette
         super.init(frame: .zero)
         face.isUserInteractionEnabled = false
-        face.layer.cornerRadius = 6
+        face.layer.cornerRadius = SignalTokens.radiusControl
         face.layer.cornerCurve = .continuous
         face.layer.borderWidth = 1
         addSubview(face)
         label.textAlignment = .center
-        if key.isFunction {
+        if key.isFunction || key == .space {
             // Words follow the user's text size as far as the key has room.
             let font = UIFont.systemFont(ofSize: 15)
             label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, maximumPointSize: 20)
@@ -184,19 +184,24 @@ final class KeyButton: UIControl {
     private func setPressed(_ value: Bool) {
         guard pressed != value else { return }
         pressed = value
-        refresh()
+        guard !value, !UIAccessibility.isReduceMotionEnabled else { return refresh() }
+        // Down at once, back up over Signal's moment.
+        UIView.animate(withDuration: SignalTokens.duration, delay: 0, options: .allowUserInteraction) {
+            self.refresh()
+        }
     }
 
     private func refresh() {
-        // Only caps lock fills the key with the accent; one-letter shift just fills the arrow.
-        let locked = isHeld || (key == .shift && shift == .locked)
-        let idle = locked ? palette.accent : key.isFunction ? palette.functionKey : palette.key
-        let down = key.isFunction ? palette.key : palette.functionKey
+        // The accent fills caps lock, a held Ctrl and a return key that sends, searches or goes on;
+        // one-letter shift just fills the arrow.
+        let isLit = isHeld || (key == .shift && shift == .locked) || (key == .returnKey && returnAction != .newline)
+        let idle = isLit ? palette.accent : key.isFunction ? palette.functionKey : palette.key
+        let down = isLit ? palette.accentPressed : key.isFunction ? palette.key : palette.functionKey
         face.backgroundColor = pressed ? down : idle
         face.layer.borderColor = palette.border.cgColor
-        label.textColor = locked && !pressed ? palette.onAccent : palette.text
-        hint.textColor = palette.muted.withAlphaComponent(0.7)
-        icon.tintColor = locked && !pressed ? palette.onAccent : palette.text
+        label.textColor = isLit ? palette.onAccent : key == .space ? palette.muted : palette.text
+        hint.textColor = palette.hint
+        icon.tintColor = isLit ? palette.onAccent : palette.text
 
         let name = iconName()
         if name != symbolName {

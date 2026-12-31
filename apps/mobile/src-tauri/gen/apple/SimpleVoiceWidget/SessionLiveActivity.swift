@@ -97,12 +97,12 @@ private struct CardText: View {
     }
 }
 
-/// Counts up from the start of the recording.
+/// Counts up from the start of the recording, in the readouts' mono figures.
 private struct Clock: View {
     let since: Date
 
     var body: some View {
-        Text(timerInterval: since ... since.addingTimeInterval(3600), countsDown: false).monospacedDigit()
+        Text(timerInterval: since ... since.addingTimeInterval(3600), countsDown: false).monospaced()
     }
 }
 
@@ -122,9 +122,8 @@ private struct StopButton: View {
     }
 }
 
-/// Signal tokens (src/styles/tokens.css). The Dynamic Island is always dark.
+/// Signal tokens (SvShared/SignalTokens.swift). The Dynamic Island is always dark.
 private struct Signal {
-    /// `--panel`
     let panel: Color
     /// Light `--surface-hover`, dark `--border-strong`, like the keyboard's function keys.
     let control: Color
@@ -134,19 +133,19 @@ private struct Signal {
 
     static func of(_ scheme: ColorScheme) -> Signal { scheme == .dark ? dark : light }
 
-    private static let light = Signal(
-        panel: rgb(0xFFFFFF), control: rgb(0xEBEBED), text: rgb(0x151518), muted: rgb(0x62626B), accent: rgb(0xF0521A)
-    )
+    private static let light = Signal(.light, control: \.surfaceHover)
+    private static let dark = Signal(.dark, control: \.borderStrong)
 
-    private static let dark = Signal(
-        panel: rgb(0x1A1A1D), control: rgb(0x3A3A41), text: rgb(0xEDEDF0), muted: rgb(0xA2A2AB), accent: rgb(0xFF6A2E)
-    )
+    private init(_ tokens: SignalTokens, control: KeyPath<SignalTokens, UInt32>) {
+        panel = Self.colour(tokens.panel)
+        self.control = Self.colour(tokens[keyPath: control])
+        text = Self.colour(tokens.text)
+        muted = Self.colour(tokens.muted)
+        accent = Self.colour(tokens.accent)
+    }
 
-    private static func rgb(_ hex: UInt32) -> Color {
-        Color(
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255
-        )
+    private static func colour(_ argb: UInt32) -> Color {
+        func channel(_ shift: UInt32) -> Double { Double((argb >> shift) & 0xFF) / 255 }
+        return Color(red: channel(16), green: channel(8), blue: channel(0), opacity: channel(24))
     }
 }

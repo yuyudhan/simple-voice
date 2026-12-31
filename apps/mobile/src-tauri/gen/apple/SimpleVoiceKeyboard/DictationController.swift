@@ -292,7 +292,7 @@ final class DictationController {
             // The ack tells the app the text landed; without it the app copies it instead (D-15).
             send(.ack, historyId: reply.historyId)
         case .noSpeech:
-            notice(.quiet("Nothing heard"))
+            notice(.quiet("No speech detected"))
         case .failed:
             if let id = reply.historyId {
                 retryId = id

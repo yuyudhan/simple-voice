@@ -91,6 +91,12 @@ enum PillFace: Equatable {
         }
     }
 
+    /// The desktop pill's: a thin tick is lost at this size.
+    var symbolWeight: UIImage.SymbolWeight {
+        if case .done = self { return .heavy }
+        return .semibold
+    }
+
     func tint(_ palette: Palette) -> UIColor {
         switch self {
         case .ready, .done: return palette.success

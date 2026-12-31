@@ -363,7 +363,7 @@ class KeyboardService : InputMethodService() {
                     replaceSelection(request, text, id)
                 }
             }
-            "noSpeech" -> notice("Nothing heard", Tone.WORKING)
+            "noSpeech" -> notice("No speech detected", Tone.WORKING)
             else -> {
                 val id = answer.optLong("id", 0)
                 if (id > 0) {
