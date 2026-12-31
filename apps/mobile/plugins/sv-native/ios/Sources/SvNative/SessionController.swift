@@ -328,6 +328,7 @@ final class SessionController {
 
     /// Turns the recording into text for `requestId`.
     private func finishRecording(for requestId: String) {
+        defer { publish() }
         guard let recording = endRecording() else {
             reply(requestId, .error, message: "Nothing was recording")
             return
@@ -367,9 +368,7 @@ final class SessionController {
         recordingRequest = nil
         recordingSince = nil
         caption.end()
-        let recording = recorder.finish()
-        publish()
-        return recording
+        return recorder.finish()
     }
 
     private func deliver(_ answer: Dictation?, to requestId: String) {
@@ -493,6 +492,7 @@ final class SessionController {
         )
         shared.unsentId = unsentId
         shared.copiedAt = copiedAt.map(ms)
+        shared.working = deliveringSince != nil
         files?.writeStatus(shared)
         card.show(recordingSince: recordingSince, now: now)
     }

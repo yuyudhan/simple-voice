@@ -60,6 +60,12 @@ final class LongDictationUITests: XCTestCase {
         let field = phone.host.textFields["field"]
         XCTAssertTrue(field.waitForExistence(timeout: 20), "the host app did not open")
         field.tap()
+        // iOS may show its own keyboard first; the globe at the bottom left brings ours.
+        for _ in 0 ..< 5 {
+            if stop.waitForExistence(timeout: 3) || phone.mic.exists { return }
+            phone.host.coordinate(withNormalizedOffset: CGVector(dx: 0.095, dy: 0.963)).tap()
+        }
+        XCTFail("our keyboard did not open:\n\(phone.host.debugDescription)")
     }
 
     private func secondsShown() -> Int {

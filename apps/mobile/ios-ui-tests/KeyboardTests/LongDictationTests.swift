@@ -86,6 +86,48 @@ final class LongDictationTests: XCTestCase {
         XCTAssertEqual(field.typed, ["Until the call. "])
     }
 
+    /// iOS closes the app: it sends no word of it, and its last status only grows old.
+    func testAKeyboardLeftOpenSaysThatTheAppIsGone() throws {
+        let app = try open().get()
+        app.writeStatus(status(recordingSince: 20, request: "first"))
+        let field = Field()
+        let keyboard = keyboard(in: field)
+        XCTAssertEqual(field.faces.last, .recording(seconds: 20, words: ""))
+
+        var old = status(recordingSince: 40, request: "first")
+        old.session?.aliveAt -= 20_000
+        app.writeStatus(old)
+        let closed = PillFace.error("Simple Voice closed · tap the mic")
+        let told = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in MainActor.assumeIsolated { field.faces.contains(closed) } }, object: nil)
+        wait(for: [told], timeout: 6)
+        withExtendedLifetime(keyboard) {}
+    }
+
+    func testAKeyboardLeftOpenOffersRetryOnceTheAppIsBack() throws {
+        let app = try open().get()
+        app.writeStatus(status(recordingSince: 20, request: "first"))
+        let field = Field()
+        let keyboard = keyboard(in: field)
+        var back = status()
+        back.unsentId = 5
+        app.writeStatus(back)
+        keyboard.appear()
+        XCTAssertEqual(field.faces.last, .retry("Not sent · tap to retry"))
+    }
+
+    func testARecordingTheAppStoppedWaitsForItsText() throws {
+        let app = try open().get()
+        app.writeStatus(status(recordingSince: 20, request: "first"))
+        let field = Field()
+        let keyboard = keyboard(in: field)
+        var writing = status()
+        writing.working = true
+        app.writeStatus(writing)
+        keyboard.appear()
+        XCTAssertEqual(field.faces.last, .working("Transcribing"))
+    }
+
     func testADictationThatFailedMeanwhileCanBeRetriedFromAnyKeyboard() throws {
         let app = try open().get()
         var left = status()

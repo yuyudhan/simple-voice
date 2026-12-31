@@ -38,6 +38,8 @@ public struct SharedStatus: Codable, Equatable {
     public var unsentId: Int64?
     /// When a text went to the clipboard because no keyboard took it (D-15), in milliseconds.
     public var copiedAt: Double?
+    /// The app is turning a recording into text; the reply follows.
+    public var working: Bool?
 
     public struct Session: Codable, Equatable {
         /// Milliseconds since 1970.

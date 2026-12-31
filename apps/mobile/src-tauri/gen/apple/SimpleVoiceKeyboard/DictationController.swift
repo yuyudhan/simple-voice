@@ -51,6 +51,9 @@ final class DictationController {
     private var timeout: Timer?
     private var clock: Timer?
     private var meter: Timer?
+    /// Looks at the app while it records or writes down: one that iOS closed sends no word of it.
+    private var watch: Timer?
+    private var workingSince = Date.distantPast
     /// Looks again while the keyboard shows that it cannot reach the app.
     private var recheck: Timer?
 
@@ -61,6 +64,7 @@ final class DictationController {
     private static let doneSeconds: TimeInterval = 1.2
     private static let meterInterval: TimeInterval = 0.05
     private static let recheckInterval: TimeInterval = 1
+    private static let watchInterval: TimeInterval = 2
     /// How often the clock and the live words are drawn again.
     private static let clockInterval: TimeInterval = 0.3
     /// A copied text is worth a word for this long.
@@ -88,8 +92,7 @@ final class DictationController {
     /// went on meanwhile, and draw the state.
     func appear() {
         markSeen()
-        replyArrived()
-        takeOverRecording()
+        statusChanged()
         tellOfCopiedText()
         render()
     }
@@ -230,13 +233,23 @@ final class DictationController {
 
     private func statusChanged() {
         status = files?.readStatus()
+        // A reply is written before the status that follows it.
+        replyArrived()
         let live = status?.sessionIsLive() == true
         switch phase {
         case .opening where live:
             setPhase(.idle)
-        case .starting, .recording, .working:
-            // The session ended under us (closed, killed or timed out): nothing will answer.
+        case .starting:
+            if !live { setPhase(.idle) }
+        case .recording, .working:
             if !live {
+                // The user turned the session off, or iOS closed the app: nothing records any more.
+                // The app finds what was said when it opens.
+                let closed = status?.session != nil
+                if closed { notice(.error("Simple Voice closed · tap the mic")) } else { setPhase(.idle) }
+            } else if isOutdated {
+                break
+            } else if isForgotten {
                 setPhase(.idle)
             } else if case .recording = phase, status?.recording == nil {
                 // Stopped from the lock screen, or by a call: its text is on the way.
@@ -247,6 +260,20 @@ final class DictationController {
             render()
         }
     }
+
+    /// The status is from before the app started on what this keyboard shows, so it says nothing about it.
+    private var isOutdated: Bool {
+        guard let status else { return true }
+        let written = status.updatedAt / 1000
+        switch phase {
+        case .recording(let since): return written < since.timeIntervalSince1970
+        case .working: return written < workingSince.timeIntervalSince1970 + Self.startTimeout
+        default: return false
+        }
+    }
+
+    /// The app runs but does nothing for this keyboard: it was closed and opened again meanwhile.
+    private var isForgotten: Bool { status?.recording == nil && status?.working != true }
 
     private func replyArrived() {
         guard host?.isFieldConnected == true, let files, let reply = files.readReply(),
@@ -293,6 +320,7 @@ final class DictationController {
         let wasRecording: Bool
         if case .recording = phase { wasRecording = true } else { wasRecording = false }
         phase = next
+        follow(next)
         if case .recording = next {
             if !wasRecording { startMeters() }
         } else if wasRecording {
@@ -302,6 +330,17 @@ final class DictationController {
             meter = nil
         }
         render()
+    }
+
+    private func follow(_ next: Phase) {
+        watch?.invalidate()
+        watch = nil
+        switch next {
+        case .working: workingSince = Date()
+        case .recording: break
+        default: return
+        }
+        watch = timer(after: Self.watchInterval, repeats: true) { controller in controller.statusChanged() }
     }
 
     private func startMeters() {

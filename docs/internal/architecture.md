@@ -1469,7 +1469,9 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
     - _Long dictations_ (MB-19). `status.json` names the recording under way and its request, so a
       keyboard opened again takes it over; closing the keyboard sends nothing. It also carries
       `unsentId` (the failed dictation Retry sends again) and `copiedAt` (a text that went to the
-      clipboard). `live-words` holds the newest words: `Recorder.onSound` → `LiveCaption` →
+      clipboard), and `working` while the app turns a recording into text. A keyboard left open
+      reads the status every 2 seconds during a dictation: a heartbeat that stops means iOS closed
+      the app, and neither `recording` nor `working` means the app forgot it. `live-words` holds the newest words: `Recorder.onSound` → `LiveCaption` →
       `SpeechEngine/LiveWords`, on the desktop's recognisers. At launch `recover` (`sv_mobile::recover`)
       takes in recordings an earlier run left in the audio folder and follows kept audio when iOS
       moved that folder. `sv_mobile::pieces` cuts what goes to Groq.
