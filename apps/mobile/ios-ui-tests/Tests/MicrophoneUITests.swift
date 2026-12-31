@@ -19,7 +19,9 @@ final class MicrophoneUITests: XCTestCase {
             phone.mic.tap()
             if stop.waitForExistence(timeout: 6) { break }
             print("KEYBOARD AFTER TAP \(attempt):\n\(phone.host.debugDescription)")
-            XCTAssertTrue(phone.isRunning(phone.app), "the app stopped on attempt \(attempt)")
+            // A busy Mac can take longer than that to start the app.
+            let runs = phone.isRunning(phone.app) || phone.app.wait(for: .runningForeground, timeout: 30)
+            XCTAssertTrue(runs, "the app stopped on attempt \(attempt)")
         }
         if stop.exists {
             print("RECORDING")

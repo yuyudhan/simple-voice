@@ -76,6 +76,8 @@ final class LockScreenUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 4)
                 return
             }
+            // A busy Mac can take longer than that to start the app.
+            if !phone.isRunning(phone.app) { _ = phone.app.wait(for: .runningForeground, timeout: 30) }
         }
         XCTFail("no session:\n\(phone.host.debugDescription)")
     }

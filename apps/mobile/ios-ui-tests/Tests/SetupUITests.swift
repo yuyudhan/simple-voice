@@ -58,20 +58,28 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(check.waitForNonExistence(timeout: 30), "not done:\n\(phone.app.debugDescription)")
     }
 
-    func test4_withoutAKeyTheMicSaysSoAndOpensTheApp() {
+    func test4_withoutAVoiceModelTheMicSaysSoAndOpensTheApp() {
         phone.host.terminate()
 
         phone.openKeyboard()
-        phone.expectStatus("Add your Groq key in the Simple Voice app")
+        phone.expectStatus("Choose a voice model in the Simple Voice app")
         phone.mic.tap()
         XCTAssertTrue(phone.app.wait(for: .runningForeground, timeout: 20), "the mic did not open the app")
         phone.openKeyboard()
-        phone.expectStatus("Add your Groq key in the Simple Voice app")
+        phone.expectStatus("Choose a voice model in the Simple Voice app")
     }
 
-    func test5_theKeyScreenSavesAKey() {
+    /// Every voice model is offered: a build once shipped without those that run on the phone.
+    func test5_theModelsAreOfferedAndGroqTakesAKey() {
         phone.app.activate()
         phone.openTab("Settings")
+        let groq = voiceModel("Groq Whisper")
+        XCTAssertTrue(groq.waitForExistence(timeout: 30), phone.app.debugDescription)
+        for name in ["Apple Speech", "Fluid Speech Pico", "TinyASR", "Indic (Hinglish)", "Parakeet TDT v3"] {
+            XCTAssertTrue(voiceModel(name).exists, "no \(name):\n\(phone.app.debugDescription)")
+        }
+        phone.scroll(to: groq, in: phone.app)
+        groq.tap()
         let field = phone.app.secureTextFields["Groq API key"].firstMatch
         phone.scroll(to: field, in: phone.app)
         field.tap()
@@ -93,5 +101,11 @@ final class SetupUITests: XCTestCase {
         phone.mic.tap()
         phone.openKeyboard()
         phone.expectStatus("Allow the microphone for Simple Voice in Settings")
+    }
+
+    /// A model's row reads its maker, name and facts as one label.
+    private func voiceModel(_ name: String) -> XCUIElement {
+        let row = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS[c] 'accuracy'", name)
+        return phone.app.descendants(matching: .any).matching(row).firstMatch
     }
 }
