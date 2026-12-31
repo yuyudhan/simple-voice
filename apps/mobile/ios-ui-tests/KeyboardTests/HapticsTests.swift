@@ -82,7 +82,10 @@ final class HapticsTests: XCTestCase {
         hand.haptics.isOn = true
         let bar = TopBar(palette: palette, delegate: hand)
         let mic = try XCTUnwrap(bar.subviews.compactMap { $0 as? UIButton }.first)
-        mic.sendActions(for: .touchDown)
+        // A test bundle has no application to send a control's actions, so this sends them.
+        for action in mic.actions(forTarget: bar, forControlEvent: .touchDown) ?? [] {
+            bar.perform(Selector(action))
+        }
         XCTAssertEqual(hand.felt.moments, [.key])
     }
 
