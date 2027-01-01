@@ -156,7 +156,7 @@ fn segment_quality(segments: &[Segment]) -> TranscriptQuality {
             .fold((0.0, 0.0), |(sum, total), (value, weight)| {
                 (sum + value, total + weight)
             });
-        (weight > 0.0).then(|| (sum / weight) as f32)
+        (weight > 0.0).then_some((sum / weight) as f32)
     };
     TranscriptQuality {
         avg_logprob: weighted(|segment| segment.avg_logprob),
