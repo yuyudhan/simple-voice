@@ -22,6 +22,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- iOS can lose the settings below when two apps ask for the keyboard while it starts. It then looks
+	     here, and without this key its own code stops the keyboard. The class is private to UIKit. -->
+	<key>NSExtensionContextClass</key>
+	<string>UIInputViewControllerInterfaceClient</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
