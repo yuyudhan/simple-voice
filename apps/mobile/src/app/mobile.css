@@ -132,11 +132,12 @@
 }
 
 /* iOS zooms the whole page into any focused field whose text is under 16 px, which shifts the
-   page sideways (the Dictionary filter). Phone fields use 16 px text. */
+   page sideways (the Dictionary filter). Phone fields use 16 px text, in dialogs too. */
 .svm-shell input,
 .svm-shell textarea,
 .svm-shell select,
-.svm-guide input {
+.svm-guide input,
+.sv-modal input {
     font-size: 16px;
 }
 
