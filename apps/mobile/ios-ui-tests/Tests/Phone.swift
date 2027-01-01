@@ -48,8 +48,12 @@ struct Phone {
     /// Taps until `next` shows: the web view can swallow a tap that lands while it is still laying out.
     func tap(_ element: XCUIElement, until next: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 30), "no \(element):\n\(app.debugDescription)")
+        // A button whose touch never ended stays pressed, and iOS then calls it a switch.
+        let pressed = app.switches[element.label].firstMatch
         for _ in 0 ..< 5 {
-            if element.exists { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            if let target = [element, pressed].first(where: \.exists) {
+                target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
             if next.waitForExistence(timeout: 10) { return }
         }
         XCTFail("\(next) did not show:\n\(app.debugDescription)")

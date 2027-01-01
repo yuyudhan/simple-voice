@@ -67,14 +67,24 @@ final class DictionaryUITests: XCTestCase {
             }
         }
         XCTAssertTrue(file.waitForExistence(timeout: 20), files.debugDescription)
-        file.press(forDuration: 1.5)
+        onScreen(file).press(forDuration: 1.5)
         let share = files.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 10), files.debugDescription)
-        share.tap()
+        // The menu slides in; its rows take a tap once they rest.
+        Thread.sleep(forTimeInterval: 1)
+        onScreen(share).tap()
         let target = files.cells["Simple Voice"].firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 20), files.debugDescription)
         target.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 40), files.debugDescription)
+    }
+
+    /// The middle of `element`, touched through the home screen. An animation in Files never ends while
+    /// its menu is open, and XCTest waits 60 seconds for it around every touch it sends to Files itself.
+    private func onScreen(_ element: XCUIElement) -> XCUICoordinate {
+        let frame = element.frame
+        return phone.springboard.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
     }
 
     private func openDictionary() {
