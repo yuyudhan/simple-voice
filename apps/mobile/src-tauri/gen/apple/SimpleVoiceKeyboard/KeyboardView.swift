@@ -1,6 +1,7 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceKeyboard/KeyboardView.swift
 // The keyboard's content: the top bar alone with the compact bar's cancel and globe keys after its
-// mic (MB-14), or over the key rows, which the Developer keys join on top (MB-17). The button that
+// mic (MB-14), or over the key rows, which the Developer keys join on top (MB-17)
+// and the keys page takes the place of (MB-23). The button that
 // opens and folds the rows stays at the bar's leading edge in both (MB-16). iPads get taller keys
 // and side margins (MB-13). It sits inside the input view iOS gives the controller, pinned to its
 // edges; the controller sizes that view with one height constraint (Apple's documented way).
@@ -15,6 +16,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var keys: KeysView?
     private var sizeKey: BarKeysView?
     private var developerKeys: DeveloperKeysView?
+    private var keysPage: KeysPageView?
     private var barKeys: BarKeysView?
     private(set) var size = KeyboardSize.compact
 
@@ -43,7 +45,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var contentWidth: CGFloat { bounds.width - sideMargin * 2 }
 
     private var developerHeight: CGFloat {
-        guard size == .full(.developer) else { return 0 }
+        // The keys page is as tall as Developer mode, so going there and back moves nothing.
+        guard size == .full(.developer) || size == .full(.keys) else { return 0 }
         return developerRowHeight * CGFloat(DeveloperKeysView.rows(width: contentWidth))
     }
 
@@ -55,17 +58,20 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     func embed(
-        topBar: TopBar, keys: KeysView, barKeys: BarKeysView, sizeKey: BarKeysView, developerKeys: DeveloperKeysView
+        topBar: TopBar, keys: KeysView, barKeys: BarKeysView, sizeKey: BarKeysView, developerKeys: DeveloperKeysView,
+        keysPage: KeysPageView
     ) {
         self.topBar = topBar
         self.keys = keys
         self.barKeys = barKeys
         self.sizeKey = sizeKey
         self.developerKeys = developerKeys
+        self.keysPage = keysPage
         addSubview(sizeKey)
         addSubview(topBar)
         addSubview(developerKeys)
         addSubview(keys)
+        addSubview(keysPage)
         addSubview(barKeys)
         setNeedsLayout()
     }
@@ -75,7 +81,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         self.size = size
         sizeKey?.set(keys: canOpen ? [size.showsKeyRows ? .foldKeyboard : .openKeyboard] : [])
         developerKeys?.isHidden = size != .full(.developer)
-        keys?.isHidden = !size.showsKeyRows
+        keys?.isHidden = !size.showsKeyRows || size == .full(.keys)
+        keysPage?.set(isShown: size == .full(.keys))
         barKeys?.set(keys: KeyLayout.barKeys(size))
         setNeedsLayout()
     }
@@ -101,5 +108,6 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let developer = CGRect(x: sideMargin, y: bar.maxY, width: width, height: developerHeight)
         developerKeys?.frame = developer
         keys?.frame = CGRect(x: sideMargin, y: developer.maxY, width: width, height: rowHeight * 4)
+        keysPage?.frame = CGRect(x: sideMargin, y: bar.maxY, width: width, height: developerHeight + rowHeight * 4)
     }
 }

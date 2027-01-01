@@ -63,8 +63,9 @@ final class HapticsTests: XCTestCase {
     func testEveryKeyOfEveryViewIsFeltOnce() {
         hand.haptics.isOn = true
         let rows = [Layer.letters, .numbers, .symbols].flatMap { KeyLayout.rows($0).joined() }
-        let bars = [KeyboardSize.compact, .full(.english), .full(.developer)].flatMap(KeyLayout.barKeys)
-        for key in rows + bars + KeyLayout.developer + [.openKeyboard, .foldKeyboard] {
+        let bars = [KeyboardSize.compact, .full(.english), .full(.developer), .full(.keys)].flatMap(KeyLayout.barKeys)
+        let page = KeyLayout.page + KeyLayout.pageSymbols + KeyLayout.pageShortcuts
+        for key in rows + bars + KeyLayout.developer + page + [.openKeyboard, .foldKeyboard] {
             let before = hand.felt.moments.count
             press(key)
             XCTAssertEqual(Array(hand.felt.moments.dropFirst(before)), [.key], "\(key)")

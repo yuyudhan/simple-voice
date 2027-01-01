@@ -21,13 +21,18 @@ enum Key: Equatable {
     case openKeyboard, foldKeyboard
     /// Goes to this mode of the full keyboard.
     case mode(TypingMode)
+    /// Opens the page of keys without letters from Developer mode, and goes back to its letters.
+    case openKeys, closeKeys
     case escape
     case tab
     /// Held for the next key, which it turns into a Ctrl shortcut.
     case control
     /// Ctrl with this letter, in one tap.
     case shortcut(String)
-    case arrow(ArrowDirection)
+    case move(CursorMove)
+    case forwardDelete
+    /// Lets a held Ctrl go, which brings the keys page's symbols back.
+    case releaseControl
 
     var isFunction: Bool {
         switch self {
@@ -39,7 +44,8 @@ enum Key: Equatable {
     /// Acts on touch down and again while held.
     var repeats: Bool {
         switch self {
-        case .backspace, .arrow: return true
+        case .backspace, .forwardDelete: return true
+        case .move(let move): return move.isArrow
         default: return false
         }
     }
@@ -72,6 +78,29 @@ enum Layer {
 /// Off, the next letter only, or every letter until tapped again (a double tap).
 enum ShiftState {
     case off, once, locked
+}
+
+extension UITextDocumentProxy {
+    /// Whether the field asks for a capital at the cursor.
+    var wantsCapital: Bool {
+        let before = documentContextBeforeInput ?? ""
+        switch autocapitalizationType ?? .sentences {
+        case .none:
+            return false
+        case .allCharacters:
+            return true
+        case .words:
+            return before.last.map { $0.isWhitespace } ?? true
+        case .sentences:
+            guard let last = before.last else { return true }
+            if last.isNewline { return true }
+            guard last.isWhitespace else { return false }
+            guard let end = before.last(where: { !$0.isWhitespace }) else { return true }
+            return end == "." || end == "!" || end == "?"
+        @unknown default:
+            return false
+        }
+    }
 }
 
 /// What the return key does in this field, and the SF Symbol that says so.
@@ -150,8 +179,19 @@ enum KeyLayout {
 
     /// The Developer keys, split evenly where they take two rows. Return is on the letter rows.
     static let developer: [Key] =
-        [.escape, .tab, .control, .arrow(.left), .arrow(.up), .arrow(.down), .arrow(.right)]
-        + ["C", "V", "X", "Z", "S", "Q", "D"].map(Key.shortcut)
+        [.escape, .tab, .control] + arrows + ["C", "V", "X", "Z", "S", "Q", "D"].map(Key.shortcut) + [.openKeys]
+
+    /// The keys page (MB-23), eight to a row: two rows that stay, then four that show symbols and the
+    /// usual shortcuts, or every Ctrl shortcut while Ctrl is held.
+    static let page: [Key] =
+        [.escape, .tab, .control] + arrows + [.backspace]
+        + [.move(.lineStart), .move(.lineEnd), .move(.pageUp), .move(.pageDown)]
+        + [.forwardDelete, .space, .returnKey, .closeKeys]
+    static let pageSymbols: [Key] =
+        letters("/-_|~`$&*#\\{}[]()<>=;:'\"") + ["C", "V", "X", "Z", "S", "Q", "D", "A"].map(Key.shortcut)
+    static let pageShortcuts: [Key] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_".map { Key.shortcut(String($0)) } + [.releaseControl]
+    private static let arrows = [CursorMove.left, .up, .down, .right].map(Key.move)
 
     /// The keys after the top bar's mic, in `KeyboardSize.barItems` order: the compact bar's
     /// cancel and globe keys (MB-14), or the full keyboard's other mode (MB-16); the mic itself

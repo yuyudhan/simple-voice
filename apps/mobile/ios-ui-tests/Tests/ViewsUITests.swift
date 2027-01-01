@@ -1,6 +1,6 @@
 // FilePath: apps/mobile/ios-ui-tests/Tests/ViewsUITests.swift
 // The keyboard's three views (MB-14, MB-16) and what each Developer key does to an ordinary field
-// and to one that reads keys like a terminal (MB-17). Runs after setup allowed Full Access.
+// and to one that reads keys like a terminal (MB-17, MB-23). Runs after setup allowed Full Access.
 
 import XCTest
 
@@ -146,15 +146,115 @@ final class ViewsUITests: XCTestCase {
             shoot("english-\(name)")
             press("Developer mode", "Control")
             shoot("developer-\(name)")
-            press("Control on")
+            press("Control on", "Keys page")
+            let size = key("Home").frame.size
+            XCTAssertGreaterThanOrEqual(min(size.width, size.height), 44)
+            shoot("keys-\(name)")
+            press("Control")
+            shoot("keys-control-\(name)")
+            press("Symbols", "Letters")
             fold()
         }
         open("Developer", in: host.textFields["field"])
         XCUIDevice.shared.orientation = .landscapeLeft
+        // iOS puts the keyboard away while it turns.
+        XCTAssertTrue(key("Control D").waitForExistence(timeout: 20), host.debugDescription)
         shoot("developer-landscape")
         XCTAssertTrue(key("Control D").isHittable)
+        press("Keys page")
+        shoot("keys-landscape")
+        XCTAssertTrue(key("Control A").isHittable)
+        press("Letters")
         XCUIDevice.shared.orientation = .portrait
         press("English mode")
         fold()
+    }
+
+    private func openKeysPage(in field: XCUIElement) {
+        open("Developer", in: field)
+        press("Keys page")
+        XCTAssertTrue(key("Page up").waitForExistence(timeout: 10), host.debugDescription)
+    }
+
+    private func leaveKeysPage() {
+        press("Letters")
+        XCTAssertTrue(key("q").waitForExistence(timeout: 10))
+        fold()
+    }
+
+    /// What the terminal got. A slow simulator holds a tap long enough for some keys to repeat.
+    private func expectBytes(_ pattern: String) {
+        let done = expectation(for: NSPredicate(format: "label MATCHES %@", pattern), evaluatedWith: terminal)
+        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 10), .completed, host.debugDescription)
+    }
+
+    private func restartOnKeysPage() {
+        host.terminate()
+        phone.openKeyboard()
+        terminal.tap()
+        XCTAssertTrue(key("Page up").waitForExistence(timeout: 10), "the keys page was not remembered")
+    }
+
+    func test7_theKeysPageSendsEveryKeyToATerminal() {
+        openKeysPage(in: terminal)
+        XCTAssertFalse(key("q").exists, "the keys page shows letters")
+        XCTAssertTrue(phone.mic.isHittable)
+        press("Escape", "Tab", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "Delete")
+        press("Home", "End", "Page up", "Page down", "Forward delete", "Space", "Return")
+        expectBytes(
+            "1b 09( 1b 5b 44)+( 1b 5b 41)+( 1b 5b 42)+( 1b 5b 43)+( 7f)+ 1b 5b 48 1b 5b 46 1b 5b 35 7e 1b 5b 36 7e"
+                + "( 1b 5b 33 7e)+ 20 0a")
+
+        restartOnKeysPage()
+        let symbols = Array("/-_|~`$&*#\\{}[]()<>=;:'\"")
+        for symbol in symbols { press(String(symbol)) }
+        expect(terminal, symbols.map { String(format: "%02x", $0.asciiValue ?? 0) }.joined(separator: " "))
+
+        // Ctrl+V pastes, so a terminal does not get it as a character.
+        restartOnKeysPage()
+        press("Control C", "Control X", "Control Z", "Control S", "Control Q", "Control D", "Control A")
+        expect(terminal, "03 18 1a 13 11 04 01")
+        leaveKeysPage()
+    }
+
+    func test8_ctrlTurnsTheSymbolsIntoEveryShortcut() {
+        openKeysPage(in: terminal)
+        press("Control")
+        XCTAssertTrue(key("Control K").waitForExistence(timeout: 10))
+        XCTAssertFalse(key("~").exists, "symbols and shortcuts show together")
+        press("Symbols")
+        XCTAssertTrue(key("~").waitForExistence(timeout: 10))
+        XCTAssertFalse(key("Control K").exists)
+
+        let shortcuts = Array("ABCDEFGHIJKLMNOPQRSTUWXYZ[\\]^_")
+        for shortcut in shortcuts {
+            press("Control", "Control \(shortcut)")
+            XCTAssertTrue(key("~").waitForExistence(timeout: 10), "Ctrl stayed on after \(shortcut)")
+        }
+        expect(terminal, shortcuts.map { String(format: "%02x", ($0.asciiValue ?? 0) & 0x1f) }.joined(separator: " "))
+        leaveKeysPage()
+    }
+
+    func test9_theKeysPageEditsAText() {
+        open("Developer", in: editor)
+        press("a", "b", "Return", "c", "d")
+        press("Keys page")
+        press("Home", "/", "End", "-")
+        expect(editor, "ab\n/cd-")
+        press("End")
+        XCTAssertTrue(key("End of the line").waitForExistence(timeout: 5), host.debugDescription)
+        press("Page up", "Home", "_")
+        expect(editor, "_ab\n/cd-")
+        press("Forward delete")
+        // A slow simulator may hold the key long enough to delete more than one character.
+        let shorter = NSPredicate(format: "value == %@ OR value == %@", "_b\n/cd-", "_\n/cd-")
+        let done = expectation(for: shorter, evaluatedWith: editor)
+        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 10), .completed, host.debugDescription)
+        press("Control A")
+        XCTAssertTrue(key("Ctrl+A works only in terminal apps").waitForExistence(timeout: 5), host.debugDescription)
+        press("Page down", "=")
+        let value = editor.value as? String ?? ""
+        XCTAssertTrue(value.hasSuffix("\n/=cd-"), value)
+        leaveKeysPage()
     }
 }

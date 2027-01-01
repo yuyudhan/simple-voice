@@ -1,6 +1,6 @@
 // FilePath: apps/mobile/plugins/sv-native/ios/Sources/SvShared/KeyboardSize.swift
 // How much room the keyboard takes (MB-12, MB-14, MB-16): one short voice bar, or that bar over the
-// letter keys, for English writing or for developers. One button on the bar opens and folds the
+// key rows, for English writing or for developers. One button on the bar opens and folds the
 // keys; the app's "Full keyboard" switch takes that button away.
 
 import Foundation
@@ -10,7 +10,10 @@ public enum TypingMode: String {
     case english
     /// The letters plus Escape, Tab, Ctrl, the usual shortcuts and the arrows.
     case developer
+    /// No letters: the keys and symbols a terminal wants, one tap each.
+    case keys
 
+    /// Where the bar's mode button goes.
     public var other: TypingMode { self == .english ? .developer : .english }
 }
 
@@ -65,9 +68,14 @@ public enum KeyboardSize: Equatable {
     /// The full keyboard types with its key rows; the compact bar has none.
     public var showsKeyRows: Bool { self != .compact }
 
+    /// Commands and code: no capitals, no spelling, no full stop after two spaces.
+    public var isForCode: Bool { self == .full(.developer) || self == .full(.keys) }
+
     /// The top bar after the status line, start to end.
     public var barItems: [BarItem] {
         switch self {
+        // The other modes have their globe key in the letter rows.
+        case .full(.keys): return [.mic, .nextKeyboard, .mode]
         case .full: return [.mic, .mode]
         case .compact: return [.mic, .cancel, .nextKeyboard]
         }

@@ -14,6 +14,7 @@ final class KeyboardViewController: UIInputViewController {
     private var barKeys: BarKeysView?
     private var sizeKey: BarKeysView?
     private var developerKeys: DeveloperKeysView?
+    private var keysPage: KeysPageView?
     private var dictation: DictationController?
     private lazy var developer = DeveloperTyping(host: self)
     private let haptics = Haptics()
@@ -33,7 +34,10 @@ final class KeyboardViewController: UIInputViewController {
     private var currentWord = ""
     /// Ctrl was tapped and waits for the next key.
     private var controlHeld = false {
-        didSet { developerKeys?.set(controlHeld: controlHeld) }
+        didSet {
+            developerKeys?.set(controlHeld: controlHeld)
+            keysPage?.set(controlHeld: controlHeld)
+        }
     }
     /// The app's "Full keyboard" switch, from its status (MB-12).
     private var fullKeyboard: Bool?
@@ -75,13 +79,17 @@ final class KeyboardViewController: UIInputViewController {
         let barKeys = BarKeysView(palette: palette, delegate: self, inputController: self)
         let sizeKey = BarKeysView(palette: palette, delegate: self, inputController: self)
         let developerKeys = DeveloperKeysView(palette: palette, delegate: self)
-        root.embed(topBar: topBar, keys: keys, barKeys: barKeys, sizeKey: sizeKey, developerKeys: developerKeys)
+        let keysPage = KeysPageView(palette: palette, delegate: self)
+        root.embed(
+            topBar: topBar, keys: keys, barKeys: barKeys, sizeKey: sizeKey, developerKeys: developerKeys,
+            keysPage: keysPage)
         root.apply(palette)
         self.topBar = topBar
         self.keys = keys
         self.barKeys = barKeys
         self.sizeKey = sizeKey
         self.developerKeys = developerKeys
+        self.keysPage = keysPage
         dictation = DictationController(host: self)
 
         // Apple's documented way to size a custom keyboard: one height constraint on the
@@ -147,6 +155,7 @@ final class KeyboardViewController: UIInputViewController {
         barKeys?.finishTouches()
         sizeKey?.finishTouches()
         developerKeys?.finishTouches()
+        keysPage?.finishTouches()
         dictation?.disappear()
         topBar?.rest()
         super.viewWillDisappear(animated)
@@ -173,6 +182,7 @@ final class KeyboardViewController: UIInputViewController {
         guard canReadField else { return }
         let returnAction = ReturnAction(textDocumentProxy.returnKeyType)
         keys?.set(returnAction: returnAction)
+        keysPage?.set(returnAction: returnAction)
         barKeys?.set(returnAction: returnAction)
         keys?.set(showsGlobe: needsInputModeSwitchKey)
         barKeys?.set(showsGlobe: needsInputModeSwitchKey)
@@ -189,6 +199,7 @@ final class KeyboardViewController: UIInputViewController {
         barKeys?.apply(palette)
         sizeKey?.apply(palette)
         developerKeys?.apply(palette)
+        keysPage?.apply(palette)
         updateHeight()
     }
 
@@ -205,7 +216,7 @@ final class KeyboardViewController: UIInputViewController {
         contentHeight?.constant = root.preferredHeight
     }
 
-    private var isDeveloper: Bool { root?.size == .full(.developer) }
+    private var isForCode: Bool { root?.size.isForCode == true }
 
     /// Opens, folds or switches the full keyboard, and remembers it for the next field.
     private func choose(isOpen: Bool, mode: TypingMode) {
@@ -222,6 +233,7 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: Typing
 
     private func handleKey(_ key: Key) {
+        if developer.isWaiting(with: key, { [weak self] in self?.handleKey(key) }) { return }
         let proxy = textDocumentProxy
         let wasSpace = lastWasSpace
         let wasAutoSpace = autoSpace
@@ -274,6 +286,12 @@ final class KeyboardViewController: UIInputViewController {
         case .mode(let mode):
             choose(isOpen: true, mode: mode)
             return
+        case .openKeys:
+            choose(isOpen: true, mode: .keys)
+            return
+        case .closeKeys:
+            choose(isOpen: true, mode: .developer)
+            return
         case .escape:
             developer.escape()
         case .tab:
@@ -283,8 +301,12 @@ final class KeyboardViewController: UIInputViewController {
             textChanged = false
         case .shortcut(let letter):
             developer.control(letter)
-        case .arrow(let direction):
-            developer.move(direction)
+        case .releaseControl:
+            textChanged = false
+        case .move(let move):
+            developer.move(move)
+        case .forwardDelete:
+            developer.deleteForward()
         case .switchLayer(let next, _):
             layer = next
             shift = .off
@@ -302,7 +324,7 @@ final class KeyboardViewController: UIInputViewController {
         let proxy = textDocumentProxy
         let before = Array((proxy.documentContextBeforeInput ?? "").suffix(2))
         let endsWord = before.count == 2 && (before[0].isLetter || before[0].isNumber) && before[1] == " "
-        if afterSpace && !isDeveloper && endsWord {
+        if afterSpace && !isForCode && endsWord {
             proxy.deleteBackward()
             proxy.insertText(". ")
             return
@@ -324,31 +346,9 @@ final class KeyboardViewController: UIInputViewController {
     /// Capitalises the next letter where the field asks for it (sentence starts, names).
     private func updateShiftFromCursor() {
         guard layer == .letters, shift != .locked else { return }
-        shift = wantsCapital() ? .once : .off
-        keys?.set(layer: layer, shift: shift)
-    }
-
-    private func wantsCapital() -> Bool {
         // Commands and code start in lower case.
-        guard !isDeveloper else { return false }
-        let proxy = textDocumentProxy
-        let before = proxy.documentContextBeforeInput ?? ""
-        switch proxy.autocapitalizationType ?? .sentences {
-        case .none:
-            return false
-        case .allCharacters:
-            return true
-        case .words:
-            return before.last.map { $0.isWhitespace } ?? true
-        case .sentences:
-            guard let last = before.last else { return true }
-            if last.isNewline { return true }
-            guard last.isWhitespace else { return false }
-            guard let end = before.last(where: { !$0.isWhitespace }) else { return true }
-            return end == "." || end == "!" || end == "?"
-        @unknown default:
-            return false
-        }
+        shift = !isForCode && textDocumentProxy.wantsCapital ? .once : .off
+        keys?.set(layer: layer, shift: shift)
     }
 
     /// Spelling suggestions from the system checker for the word being typed.

@@ -26,8 +26,8 @@ final class KeyboardSizeTests: XCTestCase {
         KeyboardChoice(isOpen: true, mode: .developer).save(to: defaults)
         let choice = KeyboardChoice(from: defaults)
         XCTAssertEqual(KeyboardSize.of(fullKeyboard: true, choice: choice), .full(.developer))
-        KeyboardChoice(isOpen: false, mode: .developer).save(to: defaults)
-        XCTAssertEqual(KeyboardChoice(from: defaults), KeyboardChoice(isOpen: false, mode: .developer))
+        KeyboardChoice(isOpen: false, mode: .keys).save(to: defaults)
+        XCTAssertEqual(KeyboardChoice(from: defaults), KeyboardChoice(isOpen: false, mode: .keys))
     }
 
     func testTheSwitchOffKeepsTheVoiceBar() {
@@ -36,7 +36,7 @@ final class KeyboardSizeTests: XCTestCase {
     }
 
     func testTheMicIsInEveryView() {
-        for size in [KeyboardSize.compact, .full(.english), .full(.developer)] {
+        for size in [KeyboardSize.compact, .full(.english), .full(.developer), .full(.keys)] {
             XCTAssertEqual(size.barItems.first, .mic)
         }
     }

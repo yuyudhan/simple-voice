@@ -1,5 +1,5 @@
 // FilePath: apps/mobile/src-tauri/gen/apple/SimpleVoiceKeyboard/DeveloperTyping.swift
-// What the Developer keys do in the text field (MB-17). iOS lets a keyboard insert text and move
+// What the Developer keys do in the text field (MB-17, MB-23). iOS lets a keyboard insert text and move
 // the cursor but never press a key, so Ctrl and Escape insert the control character: a terminal app
 // acts on it, any other app would keep it as an invisible character. A writing field gets that one
 // taken back out. A field with autocorrection off may be a terminal, where taking it out would
@@ -22,9 +22,17 @@ final class DeveloperTyping {
 
     /// The field found to be a terminal: its cursor stayed where text would have moved.
     private var terminal: UUID?
-    /// The look at what the last arrow did.
+    /// The field found to be a text: its cursor moved.
+    private var text: UUID?
+    /// The look at what the last key did.
     private var arrival: DispatchWorkItem?
+    /// What a key did is not known yet: a move between lines, a deletion or a control character. Other
+    /// keys wait.
     private var isCrossing = false
+    private var waiting: [(key: Key, action: () -> Void)] = []
+    /// Lines a page key still has to go, and whether it got anywhere.
+    private var linesLeft = 0
+    private var hasMoved = false
 
     /// How long iOS gets to report the text around the cursor after a change.
     private static let settle: TimeInterval = 0.15
@@ -62,44 +70,168 @@ final class DeveloperTyping {
         }
     }
 
-    func move(_ direction: ArrowDirection) {
-        guard let host, !isCrossing else { return }
-        let proxy = host.textDocumentProxy
-        let start = Surroundings(proxy)
-        let maybeTerminal = proxy.autocorrectionType == .no
-        if maybeTerminal && (start.isEmpty || terminal == proxy.documentIdentifier) {
-            proxy.insertText(direction.escapeSequence)
-            if start.isEmpty { host.showNotice("Sent an arrow key · only terminal apps use it") }
-            return
-        }
-        isCrossing = direction == .up || direction == .down
-        proxy.adjustTextPosition(byCharacterOffset: direction.crossing(before: start.before, after: start.after))
-        arrival?.cancel()
-        let look = DispatchWorkItem { [weak self] in
-            self?.arrived(direction, from: start, maybeTerminal: maybeTerminal)
-        }
-        arrival = look
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle, execute: look)
+    /// While the cursor is under way, keeps what `key` does until it has arrived; a page move ends early
+    /// for it. A held key repeats faster than the cursor arrives, so it waits only once.
+    func isWaiting(with key: Key, _ action: @escaping () -> Void) -> Bool {
+        guard isCrossing else { return false }
+        let isHeld = key.repeats && key != .backspace && waiting.last?.key == key
+        guard !isHeld else { return true }
+        linesLeft = min(linesLeft, 1)
+        waiting.append((key, action))
+        return true
     }
 
-    private func arrived(_ direction: ArrowDirection, from start: Surroundings, maybeTerminal: Bool) {
-        isCrossing = false
-        guard let host, host.isFieldConnected else { return }
+    func move(_ move: CursorMove) {
+        guard let host else { return }
         let proxy = host.textDocumentProxy
-        let now = Surroundings(proxy)
-        let backwards = direction == .left || direction == .up
-        guard now == start else {
-            let column = ArrowDirection.column(start.before)
-            let offset = direction.landing(column: column, before: now.before, after: now.after)
-            if offset != 0 { proxy.adjustTextPosition(byCharacterOffset: offset) }
+        let start = Surroundings(proxy)
+        if sendsToTerminal(move.escapeSequence, name: move.name, around: start) { return }
+        guard move.crossing(before: start.before, after: start.after) != 0 else {
+            host.showNotice(move.isBackwards ? "Start of the line" : "End of the line")
             return
         }
-        if maybeTerminal && !(backwards ? start.before : start.after).isEmpty {
-            terminal = proxy.documentIdentifier
-            proxy.insertText(direction.escapeSequence)
-        } else {
-            host.showNotice(backwards ? "Start of the text" : "End of the text")
+        linesLeft = move.lines
+        hasMoved = false
+        // In a field not known yet two quick keys could cancel each other out and look like a terminal.
+        isCrossing = move.lines > 0 || !isText(proxy)
+        step(move, from: start, column: CursorMove.column(start.before))
+    }
+
+    private func step(_ move: CursorMove, from start: Surroundings, column: Int) {
+        shift(by: move.crossing(before: start.before, after: start.after)) { [weak self] now in
+            self?.arrived(move, from: start, at: now, column: column)
         }
+    }
+
+    private func arrived(_ move: CursorMove, from start: Surroundings, at now: Surroundings, column: Int) {
+        guard let host else { return }
+        let proxy = host.textDocumentProxy
+        let hadRoom = !(move.isBackwards ? start.before : start.after).isEmpty
+        if now == start && hadRoom && !isText(proxy) {
+            // A terminal, or a line that reads like the one before: a single character tells.
+            guard move.lines > 0 else {
+                foundTerminal(sequence: move.escapeSequence)
+                settled()
+                return
+            }
+            let probe = move.isBackwards ? -1 : 1
+            shift(by: probe) { [weak self] probed in
+                guard let self else { return }
+                guard probed != start else {
+                    foundTerminal(sequence: move.escapeSequence)
+                    settled()
+                    return
+                }
+                proxy.adjustTextPosition(byCharacterOffset: -probe)
+                text = proxy.documentIdentifier
+                arrived(move, from: start, at: now, column: column)
+            }
+            return
+        }
+        // iOS ignores a move past either end. From the edge of a line it can also look like none,
+        // when the next line reads the same; anywhere else the same text means the cursor stayed.
+        let fromEdge = (move.isBackwards ? start.after : start.before).isEmpty
+        let moved = now != start || (hadRoom && fromEdge)
+        hasMoved = hasMoved || moved
+        if moved { text = proxy.documentIdentifier }
+        linesLeft -= 1
+        if linesLeft > 0 && (moved || fromEdge) {
+            step(move, from: now, column: column)
+            return
+        }
+        if hasMoved {
+            let offset = move.landing(column: column, before: now.before, after: now.after)
+            if offset != 0 {
+                shift(by: offset) { [weak self] _ in self?.settled() }
+                return
+            }
+        } else {
+            host.showNotice(move.isBackwards ? "Start of the text" : "End of the text")
+        }
+        settled()
+    }
+
+    /// Deletes the character after the cursor: over it, then back.
+    func deleteForward() {
+        guard let host else { return }
+        let proxy = host.textDocumentProxy
+        guard (proxy.selectedText ?? "").isEmpty else {
+            proxy.deleteBackward()
+            return
+        }
+        let start = Surroundings(proxy)
+        if sendsToTerminal(ControlCharacter.forwardDelete, name: "Delete", around: start) { return }
+        if isText(proxy) && !start.after.isEmpty {
+            proxy.adjustTextPosition(byCharacterOffset: 1)
+            proxy.deleteBackward()
+            return
+        }
+        // At the end of what iOS shows, or in what may be a terminal: deleting before the cursor is
+        // known to have moved could take the wrong character.
+        isCrossing = true
+        shift(by: 1) { [weak self] now in
+            guard let self else { return }
+            if now.isOneCharacter(after: start) {
+                text = proxy.documentIdentifier
+                proxy.deleteBackward()
+            } else if now == start && !start.after.isEmpty {
+                foundTerminal(sequence: ControlCharacter.forwardDelete)
+            } else if now == start {
+                host.showNotice("End of the text")
+            }
+            settled()
+        }
+    }
+
+    private func isText(_ proxy: any UITextDocumentProxy) -> Bool {
+        proxy.autocorrectionType != .no || text == proxy.documentIdentifier
+    }
+
+    private func shift(by offset: Int, then look: @escaping (Surroundings) -> Void) {
+        host?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        afterSettling(look)
+    }
+
+    /// Looks at the text around the cursor once iOS has had time to report it. A field that went away
+    /// meanwhile takes what was waiting with it.
+    private func afterSettling(_ look: @escaping (Surroundings) -> Void) {
+        guard let field = host?.textDocumentProxy.documentIdentifier else { return }
+        arrival?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            guard let host, host.isFieldConnected, host.textDocumentProxy.documentIdentifier == field else {
+                waiting = []
+                isCrossing = false
+                return
+            }
+            look(Surroundings(host.textDocumentProxy))
+        }
+        arrival = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle, execute: item)
+    }
+
+    private func settled() {
+        isCrossing = false
+        while !isCrossing, !waiting.isEmpty { waiting.removeFirst().action() }
+    }
+
+    /// Whether the field is a terminal, which then gets `sequence` instead of a cursor move.
+    private func sendsToTerminal(_ sequence: String, name: String, around start: Surroundings) -> Bool {
+        guard let host else { return false }
+        let proxy = host.textDocumentProxy
+        let isKnown = terminal == proxy.documentIdentifier
+        // Inserting would replace the selected text.
+        guard (proxy.selectedText ?? "").isEmpty, !isText(proxy), start.isEmpty || isKnown else { return false }
+        proxy.insertText(sequence)
+        if start.isEmpty { host.showNotice("Sent \(name) · only terminal apps use it") }
+        return true
+    }
+
+    /// The cursor stayed with text in its way.
+    private func foundTerminal(sequence: String) {
+        guard let proxy = host?.textDocumentProxy, (proxy.selectedText ?? "").isEmpty else { return }
+        terminal = proxy.documentIdentifier
+        proxy.insertText(sequence)
     }
 
     /// Inserts a control character for a terminal, and takes it out again where it lands in a text.
@@ -111,16 +243,16 @@ final class DeveloperTyping {
             return
         }
         host.textDocumentProxy.insertText(character)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { [weak host] in
-            guard let host, host.isFieldConnected else { return }
-            let proxy = host.textDocumentProxy
-            let landed = proxy.documentContextBeforeInput?.hasSuffix(character) == true
-            if landed && proxy.autocorrectionType != .no {
-                proxy.deleteBackward()
+        isCrossing = true
+        afterSettling { [weak self, weak host] now in
+            guard let self, let host else { return }
+            if now.before.hasSuffix(character) && host.textDocumentProxy.autocorrectionType != .no {
+                host.textDocumentProxy.deleteBackward()
                 host.showNotice(refusal)
             } else {
                 host.showNotice("Sent \(name) · only terminal apps use it")
             }
+            settled()
         }
     }
 
@@ -159,9 +291,31 @@ private struct Surroundings: Equatable {
 
     var isEmpty: Bool { before.isEmpty && after.isEmpty }
 
+    /// Whether the cursor went over exactly the next character: a letter, or a line break, after which
+    /// iOS shows the next line only.
+    func isOneCharacter(after start: Surroundings) -> Bool {
+        guard let next = start.after.first, !next.isNewline else {
+            return self != start && (before.last.map(\.isNewline) ?? true)
+        }
+        return before.last == next && self != start && after.hasPrefix(start.after.dropFirst().prefix(8))
+    }
+
     @MainActor
     init(_ proxy: any UITextDocumentProxy) {
         before = proxy.documentContextBeforeInput ?? ""
         after = proxy.documentContextAfterInput ?? ""
+    }
+}
+
+extension CursorMove {
+    /// The key's name in a notice.
+    fileprivate var name: String {
+        switch self {
+        case .left, .right, .up, .down: return "an arrow key"
+        case .lineStart: return "Home"
+        case .lineEnd: return "End"
+        case .pageUp: return "Page Up"
+        case .pageDown: return "Page Down"
+        }
     }
 }

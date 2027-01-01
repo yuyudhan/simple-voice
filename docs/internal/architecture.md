@@ -1388,29 +1388,32 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   `compact`) reaches the keyboard through `SvCore.status` (`KeyboardStatus.keyboard_style`).
   `KeyboardSize.of(style)` picks `FULL` only for `full`; anything else is `COMPACT`: the top bar
   alone (`KeyLayout.bar`: status, globe, cancel, mic), with no key rows.
-- **Keyboard views, iPhone** (MB-12, MB-14, MB-16). `Settings::full_keyboard` (default on) reaches the
+- **Keyboard views, iPhone** (MB-12, MB-14, MB-16, MB-23). `Settings::full_keyboard` (default on) reaches the
   keyboard as `fullKeyboard` in `status.json`, which the app rewrites on every settings change; a
   status without it, or none the keyboard can read, counts as on. The view itself (`KeyboardChoice`
-  in SvShared: open or folded, English or Developer) is the keyboard's own and stays in its
+  in SvShared: open or folded, English, Developer or keys) is the keyboard's own and stays in its
   `UserDefaults`, which works without Full Access. `KeyboardSize.of(fullKeyboard:choice:)` joins the
   two: `compact` is the top bar alone, `full(mode)` adds the letter rows, and Developer adds
-  `KeyLayout.developer` above them, in one row from 616 pt of width and two below. The key that
-  opens and folds the rows leads the bar in every view; `KeyboardSize.barItems` lists what follows
-  the status.
+  `KeyLayout.developer` above them, in one row from 660 pt of width and two below. The keys mode shows
+  `KeysPageView` instead of both, as tall as Developer: six rows of eight, or three of sixteen where
+  six would be under 44 pt each (a phone on its side). The key that opens and folds the rows leads
+  the bar in every view; `KeyboardSize.barItems` lists what follows the status.
 - **Haptics** (MB-20). `Settings::keyboard_haptics` (default on) reaches both keyboards as `keyboardHaptics`
   in their status. iPhone: `Haptics` holds the UIKit generators only while the switch and Full Access
   allow them; `KeyButton` and `TopBar` ask for a tap as a finger lands, `DictationController` as its phase
   changes. iOS stops all haptics while an app has the microphone, so `Recorder` sets
   `setAllowHapticsAndSystemSoundsDuringRecording`. Android: `KeyFeedback` plays the system's constants.
-- **Developer keys, iPhone** (MB-17). A keyboard extension has only `insertText`, `deleteBackward` and
+- **Developer keys, iPhone** (MB-17, MB-23). A keyboard extension has only `insertText`, `deleteBackward` and
   `adjustTextPosition`: no key presses. `DeveloperTyping` inserts the control character for Ctrl and
   Escape and looks at the text before the cursor 0.15 s later. In a writing field it deletes a
   character that landed there; a field with autocorrection off may be a terminal, where that would
   press Delete, so the bar only says what was sent. With text selected it inserts nothing but a
   paste. Arrows move by characters; iOS shows the keyboard only the cursor's paragraph, so up and
   down first leave the line, then find the column. In a field with autocorrection off, no text or a
-  cursor that will not move means a terminal, which gets `ESC [ A` to `ESC [ D`. A key that did
-  nothing says why on the bar.
+  cursor that will not move means a terminal, which gets `ESC [ A` to `ESC [ D`. Home, End and the page
+  keys (five lines) move the same way, or send `ESC [ H`, `F`, `5~` and `6~`. Del moves over the next
+  character and deletes back, at once only where the cursor is known to move; a terminal gets
+  `ESC [ 3~`. Keys pressed while the last one's effect is not known wait for it. A key that did nothing says why on the bar.
 - **Cancel** (MB-14) stops the recording and deletes its audio: on Android `Recording.cancel` drops the
   take before anything reaches the core, on the iPhone the keyboard sends the app a `cancel`
   request, which discards the recording. Either way nothing is sent or inserted, and the status

@@ -7,6 +7,8 @@ import Foundation
 
 public enum ControlCharacter {
     public static let escape = "\u{1B}"
+    /// What a terminal reads for the key that deletes forwards.
+    public static let forwardDelete = "\u{1B}[3~"
 
     /// The character a terminal gets for Ctrl with `key`: Ctrl+C is 0x03. `nil` when there is none.
     public static func of(_ key: String) -> String? {
@@ -16,16 +18,33 @@ public enum ControlCharacter {
     }
 }
 
-public enum ArrowDirection: Equatable {
-    case left, right, up, down
+/// A key that moves the cursor: the arrows, Home, End and the page keys.
+public enum CursorMove: Equatable {
+    case left, right, up, down, lineStart, lineEnd, pageUp, pageDown
 
-    /// What a terminal reads for the arrow key.
+    /// What a terminal reads for the key.
     public var escapeSequence: String {
         switch self {
         case .up: return "\u{1B}[A"
         case .down: return "\u{1B}[B"
         case .right: return "\u{1B}[C"
         case .left: return "\u{1B}[D"
+        case .lineStart: return "\u{1B}[H"
+        case .lineEnd: return "\u{1B}[F"
+        case .pageUp: return "\u{1B}[5~"
+        case .pageDown: return "\u{1B}[6~"
+        }
+    }
+
+    public var isArrow: Bool { [.left, .right, .up, .down].contains(self) }
+    public var isBackwards: Bool { [.left, .up, .lineStart, .pageUp].contains(self) }
+
+    /// How many lines the key leaves. A page is short: iOS shows a keyboard one line at a time.
+    public var lines: Int {
+        switch self {
+        case .up, .down: return 1
+        case .pageUp, .pageDown: return 5
+        case .left, .right, .lineStart, .lineEnd: return 0
         }
     }
 
@@ -36,17 +55,19 @@ public enum ArrowDirection: Equatable {
         switch self {
         case .left: return -1
         case .right: return 1
-        case .up: return -(Self.column(before) + 1)
-        case .down: return Self.rest(after) + 1
+        case .up, .pageUp: return -(Self.column(before) + 1)
+        case .down, .pageDown: return Self.rest(after) + 1
+        case .lineStart: return -Self.column(before)
+        case .lineEnd: return Self.rest(after)
         }
     }
 
     /// The move from where `crossing` arrived, the line's end or start, to `column`.
     public func landing(column: Int, before: String, after: String) -> Int {
         switch self {
-        case .left, .right: return 0
-        case .up: return min(column - Self.column(before), 0)
-        case .down: return min(column, Self.rest(after))
+        case .left, .right, .lineStart, .lineEnd: return 0
+        case .up, .pageUp: return min(column - Self.column(before), 0)
+        case .down, .pageDown: return min(column, Self.rest(after))
         }
     }
 

@@ -1,5 +1,5 @@
 // FilePath: apps/mobile/plugins/sv-native/ios/Tests/SvSharedTests/DeveloperInputTests.swift
-// The characters and cursor moves behind the Developer keys (MB-17).
+// The characters and cursor moves behind the Developer keys (MB-17) and the keys page (MB-23).
 
 import XCTest
 
@@ -19,7 +19,7 @@ final class DeveloperInputTests: XCTestCase {
 
     /// Moves in a text with `|` as the cursor, seeing only the cursor's paragraph as an iPhone
     /// keyboard does, and returns it with the cursor where it landed.
-    private func move(_ direction: ArrowDirection, _ text: String) throws -> String {
+    private func move(_ move: CursorMove, _ text: String) throws -> String {
         let parts = text.split(separator: "|", omittingEmptySubsequences: false)
         let characters = Array(parts.joined())
         var cursor = try XCTUnwrap(parts.first).count
@@ -28,11 +28,11 @@ final class DeveloperInputTests: XCTestCase {
             return (String(before), String(characters[cursor...].prefix { $0 != "\n" }))
         }
         let start = paragraph()
-        cursor += direction.crossing(before: start.before, after: start.after)
+        cursor += move.crossing(before: start.before, after: start.after)
         cursor = min(max(cursor, 0), characters.count)
         let line = paragraph()
-        cursor += direction.landing(
-            column: ArrowDirection.column(start.before), before: line.before, after: line.after
+        cursor += move.landing(
+            column: CursorMove.column(start.before), before: line.before, after: line.after
         )
         return String(characters[..<cursor]) + "|" + String(characters[cursor...])
     }
@@ -55,5 +55,12 @@ final class DeveloperInputTests: XCTestCase {
         XCTAssertEqual(try move(.down, "abc|de\nhi\nyou"), "abcde\nhi|\nyou")
         XCTAssertEqual(try move(.down, "abc|de\n\nyou"), "abcde\n|\nyou")
         XCTAssertEqual(try move(.down, "abc|de"), "abcde|")
+    }
+
+    func testHomeAndEndStayOnTheLine() throws {
+        XCTAssertEqual(try move(.lineStart, "one\ntwo wo|rds\nend"), "one\n|two words\nend")
+        XCTAssertEqual(try move(.lineEnd, "one\ntwo wo|rds\nend"), "one\ntwo words|\nend")
+        XCTAssertEqual(CursorMove.lineStart.crossing(before: "", after: "abc"), 0)
+        XCTAssertEqual(CursorMove.lineEnd.crossing(before: "abc", after: ""), 0)
     }
 }
