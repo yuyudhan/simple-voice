@@ -9,6 +9,19 @@ struct HostApp: App {
     @State private var text = ""
     @State private var lines = ""
 
+    init() {
+        // UIKit ends the text cursor's floating with an animation as the app goes to the background,
+        // where no animation ever finishes. XCTest would then wait 60 seconds before and after
+        // every step in this app.
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: nil
+        ) { _ in MainActor.assumeIsolated { UIView.setAnimationsEnabled(false) } }
+        center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+        ) { _ in MainActor.assumeIsolated { UIView.setAnimationsEnabled(true) } }
+    }
+
     var body: some Scene {
         WindowGroup {
             VStack {

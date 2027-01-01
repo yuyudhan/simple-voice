@@ -187,11 +187,10 @@ jobs:
                           -resultBundlePath "$RESULTS/${1##*/}.xcresult"
                   }
                   failed=0
-                  if [ "$PART" = keyboard ]; then
-                      run_tests SvSharedTests || failed=1
-                      run_tests KeyboardTests || failed=1
-                      run_tests RecorderTests || failed=1
-                  fi
+                  # On both phones: one that has just started is too slow to answer the first screen test.
+                  run_tests SvSharedTests || failed=1
+                  run_tests KeyboardTests || failed=1
+                  run_tests RecorderTests || failed=1
                   # Adds the keyboard, Full Access and the voice model that the others need.
                   run_tests KeyboardUITests/SetupUITests || failed=1
                   if [ "$PART" = keyboard ]; then
