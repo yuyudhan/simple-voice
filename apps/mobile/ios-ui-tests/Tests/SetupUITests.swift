@@ -92,7 +92,11 @@ final class SetupUITests: XCTestCase {
         phone.mic.tap()
         let refuse = phone.springboard.alerts.buttons.element(boundBy: 0)
         XCTAssertTrue(refuse.waitForExistence(timeout: 30), "no microphone question:\n\(phone.app.debugDescription)")
-        refuse.tap()
+        // A tap while the question still appears is lost, and XCTest then answers "Allow" by itself.
+        for _ in 0 ..< 3 where refuse.exists {
+            refuse.tap()
+            _ = refuse.waitForNonExistence(timeout: 5)
+        }
         phone.openKeyboard()
         phone.expectStatus("Allow the microphone for Simple Voice in Settings")
         phone.mic.tap()

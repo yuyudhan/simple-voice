@@ -105,9 +105,32 @@ struct Phone {
             XCTFail("no \(start) row:\n\(settings.debugDescription)")
             return
         }
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let before = titleBars()
+        func opened() -> Bool { titleBars().map { $0 != before } ?? false }
+        // A slow simulator can lose a tap.
+        for _ in 0 ..< 3 where !opened() && row.exists {
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let deadline = Date(timeIntervalSinceNow: 10)
+            while !opened() && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        }
+        XCTAssertTrue(opened(), "\(start) opened nothing:\n\(settings.debugDescription)")
         Thread.sleep(forTimeInterval: 2)
         print("SETTINGS AFTER \(start):\n\(settings.debugDescription)")
+    }
+
+    /// The title and first button of every bar in Settings. Each page and sheet has its own, so they
+    /// change when a row opens one or closes the sheet it is on.
+    /// Nil when Settings cannot be read at the moment.
+    private func titleBars() -> [String]? {
+        func bars(in element: XCUIElementSnapshot) -> [String] {
+            guard element.elementType == .navigationBar else { return element.children.flatMap(bars) }
+            return ["\(element.identifier) \(firstButton(in: element) ?? "")"]
+        }
+        func firstButton(in element: XCUIElementSnapshot) -> String? {
+            if element.elementType == .button { return element.label }
+            return element.children.lazy.compactMap(firstButton).first
+        }
+        return (try? settings.snapshot()).map(bars)
     }
 
     /// Settings > General > Keyboard > Keyboards, from the first page of Settings.
