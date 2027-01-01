@@ -20,18 +20,23 @@ struct Phone {
         return application.buttons.matching(ours).firstMatch
     }
 
+    /// The globe sits at the bottom left; its label changes with the keyboard shown.
+    func tapGlobe(in application: XCUIApplication) {
+        application.coordinate(withNormalizedOffset: CGVector(dx: 0.095, dy: 0.963)).tap()
+    }
+
     /// Opens the keyboard in the host's text field and switches to Simple Voice.
     func openKeyboard() {
         host.activate()
         let field = host.textFields["field"]
         XCTAssertTrue(field.waitForExistence(timeout: 20), "the host app did not open")
         field.tap()
-        for _ in 0 ..< 5 {
-            if mic.waitForExistence(timeout: 4) { return }
+        // The keyboard takes a slow simulator a while to start, and a second tap would switch away again.
+        for attempt in 0 ..< 5 {
+            if mic.waitForExistence(timeout: attempt == 0 ? 4 : 20) { return }
             let tip = host.buttons["Continue"]
             if tip.exists { tip.tap() }
-            // The globe sits at the bottom left; its label changes with the keyboard shown.
-            host.coordinate(withNormalizedOffset: CGVector(dx: 0.095, dy: 0.963)).tap()
+            tapGlobe(in: host)
         }
         XCTFail("the Simple Voice keyboard did not open:\n\(host.debugDescription)")
     }
@@ -116,8 +121,15 @@ struct Phone {
     func turnOn(_ name: String) {
         let control = settings.switches[name].firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 15), "no \(name) switch:\n\(settings.debugDescription)")
-        guard control.value as? String != "1" else { return }
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        // A tap while the page still slides in is lost.
+        for _ in 0 ..< 3 where control.value as? String != "1" {
+            control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            for alert in [settings.alerts, springboard.alerts] {
+                let allow = alert.buttons["Allow"].firstMatch
+                if allow.waitForExistence(timeout: 5) { allow.tap() }
+            }
+        }
+        XCTAssertEqual(control.value as? String, "1", "\(name) stayed off:\n\(settings.debugDescription)")
     }
 
     /// XCTest has no public lock button; both selectors are XCUIDevice's own.

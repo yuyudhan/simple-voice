@@ -36,10 +36,6 @@ final class SetupUITests: XCTestCase {
         phone.openKeyboardsPage()
         phone.openRow("Simple Voice")
         phone.turnOn("Allow Full Access")
-        for alert in [phone.settings.alerts, phone.springboard.alerts] {
-            let allow = alert.buttons["Allow"].firstMatch
-            if allow.waitForExistence(timeout: 5) { allow.tap() }
-        }
         phone.app.activate()
         phone.openSettings("Keyboard", "Keyboard setup")
         let check = phone.app.textFields["Check Full Access"].firstMatch
@@ -52,7 +48,8 @@ final class SetupUITests: XCTestCase {
             // iOS explains its own keyboard once, over the globe key.
             let tip = phone.app.buttons["Continue"].firstMatch
             if tip.exists { tip.tap() }
-            if next.waitForExistence(timeout: 5) { next.tap() }
+            // By its place: the key goes away at once when the step turns to done.
+            if next.waitForExistence(timeout: 5) { phone.tapGlobe(in: phone.app) }
             if phone.appMic.waitForExistence(timeout: 5) || !check.exists { break }
         }
         XCTAssertTrue(check.waitForNonExistence(timeout: 30), "not done:\n\(phone.app.debugDescription)")

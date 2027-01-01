@@ -167,6 +167,7 @@ jobs:
               working-directory: apps/mobile/ios-ui-tests
               run: |
                   python3 -u groq_stand_in.py >"$RESULTS/groq-stand-in.log" 2>&1 &
+                  groq=$!
                   run_tests() {
                       xcodebuild test-without-building -project KeyboardUITests.xcodeproj \
                           -scheme KeyboardUITests -destination "id=$DEVICE" \
@@ -187,6 +188,9 @@ jobs:
                   run_tests KeyboardUITests/MicrophoneUITests || failed=1
                   run_tests KeyboardUITests/LockScreenUITests || failed=1
                   run_tests KeyboardUITests/ReadyUITests || failed=1
+                  # These need recordings that could not be sent.
+                  kill "$groq" && wait "$groq" || true
+                  python3 -u groq_stand_in.py --refuse >>"$RESULTS/groq-stand-in.log" 2>&1 &
                   run_tests KeyboardUITests/LongDictationUITests || failed=1
                   exit "$failed"
 

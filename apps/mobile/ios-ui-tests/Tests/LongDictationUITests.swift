@@ -1,6 +1,7 @@
 // FilePath: apps/mobile/ios-ui-tests/Tests/LongDictationUITests.swift
 // A recording outlives its keyboard, a lock and even the app (MB-19). Needs what LockScreenUITests
-// needs, and a voice that cannot answer (the setup tests' made-up Groq key), so every text fails.
+// needs, and a voice that cannot answer, so every text fails: the setup tests' made-up
+// Groq key, or `groq_stand_in.py --refuse` for a build that calls the stand-in.
 
 import XCTest
 
