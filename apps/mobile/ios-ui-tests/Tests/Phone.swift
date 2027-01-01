@@ -33,7 +33,11 @@ struct Phone {
         field.tap()
         // The keyboard takes a slow simulator a while to start, and a second tap would switch away again.
         for attempt in 0 ..< 5 {
-            if mic.waitForExistence(timeout: attempt == 0 ? 4 : 20) { return }
+            if mic.waitForExistence(timeout: attempt == 0 ? 4 : 20) {
+                // iOS drops touches in the first moments of a keyboard that has just started.
+                Thread.sleep(forTimeInterval: 1)
+                return
+            }
             let tip = host.buttons["Continue"]
             if tip.exists { tip.tap() }
             tapGlobe(in: host)
