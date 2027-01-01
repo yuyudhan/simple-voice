@@ -115,12 +115,21 @@ jobs:
                   if-no-files-found: error
                   retention-days: 14
 
+    # Two phones, each with its own hour: the tests that lock the phone or record for long are slow.
     test:
-        name: app and keyboard on iOS 27
+        name: ${{ matrix.name }}
         needs: [find, build]
         if: "!cancelled() && (needs.build.result == 'success' || needs.find.outputs.run != '')"
         runs-on: xcode-27
         timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - part: keyboard
+                      name: app and keyboard on iOS 27
+                    - part: recordings
+                      name: lock screen and recordings on iOS 27
         env:
             RESULTS: ${{ github.workspace }}/results
         steps:
@@ -165,6 +174,8 @@ jobs:
 
             - name: Walk through setup, then use the mic
               working-directory: apps/mobile/ios-ui-tests
+              env:
+                  PART: ${{ matrix.part }}
               run: |
                   python3 -u groq_stand_in.py >"$RESULTS/groq-stand-in.log" 2>&1 &
                   groq=$!
@@ -176,22 +187,30 @@ jobs:
                           -resultBundlePath "$RESULTS/${1##*/}.xcresult"
                   }
                   failed=0
-                  run_tests SvSharedTests || failed=1
-                  run_tests KeyboardTests || failed=1
-                  run_tests RecorderTests || failed=1
-                      run_tests KeyboardUITests/SetupUITests || failed=1
-                  run_tests KeyboardUITests/ViewsUITests || failed=1
-                  run_tests KeyboardUITests/SettingsUITests || failed=1
-                  run_tests KeyboardUITests/DictionaryUITests || failed=1
-                  run_tests KeyboardUITests/PillUITests || failed=1
+                  if [ "$PART" = keyboard ]; then
+                      run_tests SvSharedTests || failed=1
+                      run_tests KeyboardTests || failed=1
+                      run_tests RecorderTests || failed=1
+                  fi
+                  # Adds the keyboard, Full Access and the voice model that the others need.
+                  run_tests KeyboardUITests/SetupUITests || failed=1
+                  if [ "$PART" = keyboard ]; then
+                      run_tests KeyboardUITests/ViewsUITests || failed=1
+                      run_tests KeyboardUITests/SettingsUITests || failed=1
+                      run_tests KeyboardUITests/DictionaryUITests || failed=1
+                      run_tests KeyboardUITests/PillUITests || failed=1
+                  fi
                   xcrun simctl privacy "$DEVICE" grant microphone dev.yuyudhan.simplevoice.mobile
-                  run_tests KeyboardUITests/MicrophoneUITests || failed=1
-                  run_tests KeyboardUITests/LockScreenUITests || failed=1
-                  run_tests KeyboardUITests/ReadyUITests || failed=1
-                  # These need recordings that could not be sent.
-                  kill "$groq" && wait "$groq" || true
-                  python3 -u groq_stand_in.py --refuse >>"$RESULTS/groq-stand-in.log" 2>&1 &
-                  run_tests KeyboardUITests/LongDictationUITests || failed=1
+                  if [ "$PART" = keyboard ]; then
+                      run_tests KeyboardUITests/MicrophoneUITests || failed=1
+                  else
+                      run_tests KeyboardUITests/LockScreenUITests || failed=1
+                      run_tests KeyboardUITests/ReadyUITests || failed=1
+                      # These need recordings that could not be sent.
+                      kill "$groq" && wait "$groq" || true
+                      python3 -u groq_stand_in.py --refuse >>"$RESULTS/groq-stand-in.log" 2>&1 &
+                      run_tests KeyboardUITests/LongDictationUITests || failed=1
+                  fi
                   exit "$failed"
 
             # A crash of any of the three processes fails the run, whatever the tests saw.
@@ -217,6 +236,6 @@ jobs:
               if: always()
               uses: actions/upload-artifact@v4
               with:
-                  name: simulator-results
+                  name: simulator-results-${{ matrix.part }}
                   path: ${{ env.RESULTS }}
                   retention-days: 14
