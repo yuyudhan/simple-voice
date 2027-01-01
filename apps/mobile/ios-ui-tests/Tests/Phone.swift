@@ -71,10 +71,16 @@ struct Phone {
         }
     }
 
-    /// Scrolls the page until `element` can be tapped.
+    /// Scrolls the page until `element` can be tapped. XCUITest also calls an element hittable while the app's
+    /// tab bar covers it; the tap then opens a tab.
     func scroll(to element: XCUIElement, in container: XCUIApplication) {
-        for _ in 0 ..< 10 where !(element.exists && element.isHittable) { container.swipeUp() }
-        XCTAssertTrue(element.exists && element.isHittable, "not on the page:\n\(container.debugDescription)")
+        let tabs = container.otherElements["Sections, navigation"]
+        func canBeTapped() -> Bool {
+            guard element.exists && element.isHittable else { return false }
+            return !tabs.exists || element.frame.midY < tabs.frame.minY
+        }
+        for _ in 0 ..< 10 where !canBeTapped() { container.swipeUp() }
+        XCTAssertTrue(canBeTapped(), "not on the page:\n\(container.debugDescription)")
     }
 
     /// Opens a row of the Settings page shown, scrolling down to it. Only rows count: a page's title
