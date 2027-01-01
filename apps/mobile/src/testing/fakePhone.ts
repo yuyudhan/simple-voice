@@ -168,6 +168,10 @@ export interface FakePhoneOptions {
     needsVoice?: boolean;
     /** Android: the step the keyboard opened the app for. */
     keyboardRequest?: KeyboardStep;
+    /** What a word list another app handed over holds. */
+    openedFile?: { id: number; words: number; rules: number };
+    /** Adding it fails. */
+    importFails?: boolean;
 }
 
 export interface FakePhone {
@@ -186,6 +190,7 @@ function isPatch(args: unknown): args is { patch: SettingsPatch } {
 
 export function fakePhone(options: FakePhoneOptions = {}): FakePhone {
     let request = options.keyboardRequest ?? null;
+    let opened = options.openedFile ?? null;
     const phone: FakePhone = {
         settings: { ...SETTINGS, ...options.settings },
         patches: [],
@@ -215,6 +220,15 @@ export function fakePhone(options: FakePhoneOptions = {}): FakePhone {
                     request = null;
                     return taken;
                 }
+                case "opened_vocabulary":
+                    return opened;
+                case "import_opened_vocabulary":
+                    if (options.importFails) throw new Error("the database is locked");
+                    opened = null;
+                    return { added: 2, skipped: 1 };
+                case "dismiss_opened_vocabulary":
+                    opened = null;
+                    return null;
                 case "get_ready_session":
                     return {
                         until: null,

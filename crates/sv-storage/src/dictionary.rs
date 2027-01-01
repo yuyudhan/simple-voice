@@ -4,7 +4,9 @@
 //! `dictionary_rejected` so it is never learned again.
 
 use sqlx::{Executor, Sqlite};
-use sv_domain::{AppError, AppResult, DictionaryEntry, DictionarySource, ImportSummary};
+use sv_domain::{
+    AppError, AppResult, DictionaryEntry, DictionarySource, ImportSummary, VocabularyCount,
+};
 
 use crate::db::Db;
 
@@ -140,7 +142,7 @@ impl Db {
     /// Imports a vocabulary file: blank lines and `#` comments are skipped, `a -> b` lines become
     /// rules, anything else is a plain word. Phrases already present are counted as skipped.
     pub async fn import_vocabulary(&self, text: &str) -> AppResult<ImportSummary> {
-        let entries: Vec<(String, Option<String>)> = text.lines().filter_map(parse_line).collect();
+        let entries: Vec<(String, Option<String>)> = parse_vocabulary(text).collect();
         let inner = self.read().await;
         let now = chrono::Utc::now().timestamp_millis();
         let source = DictionarySource::Manual.as_str();
@@ -262,6 +264,13 @@ fn clean(phrase: &str, replacement: Option<&str>) -> AppResult<(String, Option<S
     Ok((phrase.to_owned(), replacement))
 }
 
+/// Every entry of a vocabulary file. Windows editors put an invisible mark before the first line.
+fn parse_vocabulary(text: &str) -> impl Iterator<Item = (String, Option<String>)> + '_ {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(parse_line)
+}
+
 /// One vocabulary line as `(phrase, replacement)`, or `None` for blank lines, comments and lines
 /// that are not a valid entry.
 fn parse_line(line: &str) -> Option<(String, Option<String>)> {
@@ -274,6 +283,16 @@ fn parse_line(line: &str) -> Option<(String, Option<String>)> {
         None => (line, None),
     };
     clean(phrase, replacement).ok()
+}
+
+/// Counts what [`Db::import_vocabulary`] would read from `text`, before duplicates.
+pub fn count_vocabulary(text: &str) -> VocabularyCount {
+    let (rules, words): (Vec<_>, Vec<_>) =
+        parse_vocabulary(text).partition(|(_, replacement)| replacement.is_some());
+    VocabularyCount {
+        words: words.len(),
+        rules: rules.len(),
+    }
 }
 
 fn vocabulary_text(entries: &[DictionaryEntry], exported_on: chrono::NaiveDate) -> String {
@@ -441,6 +460,20 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_mark_before_the_first_line_makes_no_double() {
+        let (_dir, db) = open().await;
+        db.import_vocabulary("Sienzo\n").await.unwrap();
+        let summary = db.import_vocabulary("\u{feff}Sienzo\n").await.unwrap();
+        assert_eq!(
+            summary,
+            ImportSummary {
+                added: 0,
+                skipped: 1
+            }
+        );
+    }
+
     fn phrases(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
@@ -488,6 +521,16 @@ mod tests {
             pairs(other.dictionary().await.unwrap()),
             pairs(db.dictionary().await.unwrap())
         );
+
+        let again = other.import_vocabulary(&text).await.unwrap();
+        assert_eq!(
+            again,
+            ImportSummary {
+                added: 0,
+                skipped: 5
+            }
+        );
+        assert_eq!(other.dictionary().await.unwrap().len(), 5);
     }
 
     #[tokio::test]

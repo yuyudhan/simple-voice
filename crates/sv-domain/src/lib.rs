@@ -30,7 +30,7 @@ pub use apps::{categorize, AppCategory, KnownApp};
 pub use dictation::{
     DictationPartial, DictationPhase, DictationState, ModelProgress, ModelProgressStatus,
 };
-pub use dictionary::{DictionaryEntry, DictionarySource, ImportSummary};
+pub use dictionary::{DictionaryEntry, DictionarySource, ImportSummary, VocabularyCount};
 pub use engine::{EngineState, EngineStatus};
 pub use error::{AppError, AppResult};
 pub use health::{

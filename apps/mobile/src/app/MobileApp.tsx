@@ -6,6 +6,7 @@ import { ShellContext } from "../../../../src/app/ShellContext";
 import { DictionaryPage } from "../../../../src/features/dictionary/DictionaryPage";
 import { HistoryPage } from "../../../../src/features/history/HistoryPage";
 import { InsightsPage } from "../../../../src/features/insights/InsightsPage";
+import { OpenedVocabulary } from "../features/dictionary/OpenedVocabulary";
 import { ReadyBanner } from "../features/session/ReadyBanner";
 import { useReadySession } from "../features/session/useReadySession";
 import { MobileSettings } from "../features/settings/MobileSettings";
@@ -28,6 +29,9 @@ export function MobileApp() {
     useMobileTheme(settings.theme);
     const { tab, topics, scroller, showTab, open, back, navigate } = useNavigation();
     const shell = useMemo(() => ({ navigate }), [navigate]);
+    const showDictionary = useCallback(() => {
+        showTab("dictionary");
+    }, [showTab]);
     // A page that is already open stays: the request opens its own page on top of it.
     const openSettings = useCallback(() => {
         if (tab !== "settings") showTab("settings");
@@ -54,7 +58,12 @@ export function MobileApp() {
     const { session, turnOff } = useReadySession();
 
     if (guide || !settings.onboardingComplete) {
-        return <SetupGuide request={request} onRequest={setRequest} onClose={closeGuide} />;
+        return (
+            <>
+                <SetupGuide request={request} onRequest={setRequest} onClose={closeGuide} />
+                <OpenedVocabulary onImported={showDictionary} />
+            </>
+        );
     }
 
     return (
@@ -97,6 +106,7 @@ export function MobileApp() {
                         </button>
                     ))}
                 </nav>
+                <OpenedVocabulary onImported={showDictionary} />
             </div>
         </ShellContext.Provider>
     );

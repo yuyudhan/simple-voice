@@ -73,6 +73,13 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: dev.yuyudhan.simplevoice.mobile
             CFBundleURLSchemes: [simplevoice]
+        # The Dictionary takes a word list sent by AirDrop or opened in Files. iOS hands over a copy.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Word list
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text]
+        LSSupportsOpeningDocumentsInPlace: false
         NSMicrophoneUsageDescription: Simple Voice records what you say in its keyboard and turns it into text.
         NSSpeechRecognitionUsageDescription: Without internet, Simple Voice transcribes on this iPhone with Apple Speech.
         NSSupportsLiveActivities: true

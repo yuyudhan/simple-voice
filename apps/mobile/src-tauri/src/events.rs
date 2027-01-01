@@ -5,6 +5,10 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+pub(crate) const DICTIONARY_CHANGED: &str = "dictionary-changed";
+/// Phone only: a vocabulary file another app handed over waits for the user's yes.
+#[cfg(target_os = "ios")]
+pub(crate) const VOCABULARY_OPENED: &str = "vocabulary-opened";
 pub(crate) const HISTORY_CHANGED: &str = "history-changed";
 pub(crate) const MODEL_PROGRESS: &str = "model-progress";
 pub(crate) const MODELS_CHANGED: &str = "models-changed";

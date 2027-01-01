@@ -21,7 +21,7 @@ ui="KeyboardUITests"
 if [ $# -eq 0 ]; then
     # Setup comes first: the others need the keyboard it adds.
     set -- SvSharedTests KeyboardTests RecorderTests "$ui/SetupUITests" "$ui/ViewsUITests" \
-        "$ui/SettingsUITests" "$ui/PillUITests" "$ui/LockScreenUITests" "$ui/ReadyUITests" \
+        "$ui/SettingsUITests" "$ui/DictionaryUITests" "$ui/PillUITests" "$ui/LockScreenUITests" "$ui/ReadyUITests" \
         "$ui/LongDictationUITests"
 fi
 

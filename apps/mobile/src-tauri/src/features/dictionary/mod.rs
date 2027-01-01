@@ -1,10 +1,14 @@
 // FilePath: apps/mobile/src-tauri/src/features/dictionary/mod.rs
 //! Personal dictionary: words that bias recognition and `phrase -> replacement` rules.
 
-use sv_domain::{AppError, AppResult, DictionaryEntry, ImportSummary, VocabularyPackInfo};
-use tauri::State;
+use sv_domain::{AppResult, DictionaryEntry, ImportSummary, VocabularyPackInfo};
+use tauri::{AppHandle, State};
+use tauri_plugin_fs::FilePath;
 
 use crate::state::AppState;
+
+mod files;
+pub(crate) mod opened;
 
 #[tauri::command]
 pub(crate) async fn list_dictionary(state: State<'_, AppState>) -> AppResult<Vec<DictionaryEntry>> {
@@ -41,12 +45,11 @@ pub(crate) async fn delete_dictionary_entry(state: State<'_, AppState>, id: i64)
 /// Imports a vocabulary file: bare words, `heard -> written` rules, `#` comments.
 #[tauri::command]
 pub(crate) async fn import_vocabulary(
+    app: AppHandle,
     state: State<'_, AppState>,
-    path: String,
+    path: FilePath,
 ) -> AppResult<ImportSummary> {
-    let text = tokio::fs::read_to_string(&path)
-        .await
-        .map_err(|error| AppError::io(format!("{path}: {error}")))?;
+    let text = files::read(app, path).await?;
     state.db()?.import_vocabulary(&text).await
 }
 
@@ -58,10 +61,12 @@ pub(crate) fn list_vocabulary_packs() -> Vec<VocabularyPackInfo> {
 
 /// Writes the whole dictionary as a vocabulary file `import_vocabulary` reads back.
 #[tauri::command]
-pub(crate) async fn export_vocabulary(state: State<'_, AppState>, path: String) -> AppResult<()> {
+pub(crate) async fn export_vocabulary(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: FilePath,
+) -> AppResult<()> {
     let today = chrono::Local::now().date_naive();
     let text = state.db()?.export_vocabulary(today).await?;
-    tokio::fs::write(&path, text)
-        .await
-        .map_err(|error| AppError::io(format!("{path}: {error}")))
+    files::write(app, path, text).await
 }

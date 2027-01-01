@@ -1273,10 +1273,15 @@ the desktop crate or its build; its commands live in `apps/mobile/justfile`.
   app to add), `list_history`, `delete_history`, `retry_history`
   (copies the result: status `not_pasted`), `copy_text` (clipboard plugin), `list_dictionary`,
   `add_dictionary_entry`, `update_dictionary_entry`, `delete_dictionary_entry`,
-  `import_vocabulary`, `export_vocabulary`, `list_vocabulary_packs`, `get_insights`,
+  `import_vocabulary`, `export_vocabulary` (`path` is the picker's `file://` or `content://` address,
+  opened through the fs plugin), `list_vocabulary_packs`, `get_insights`,
   `get_model_insights`, `list_models`, `download_model`, `delete_model` (below). Events:
   `settings-changed`, `history-changed`, `model-progress`, `models-changed`. The keyboard writes history outside Tauri, so the shell reloads the open
   tab whenever the app comes back to the foreground.
+- **Opened word lists** (MB-22, iPhone). `RunEvent::Opened` with `file://` addresses queues their texts (1 MB each at most) in
+  `OpenedFiles` (`features/dictionary/opened.rs`) and emits `vocabulary-opened`. `OpenedVocabulary.tsx` asks for it at
+  launch and on the event: `opened_vocabulary` -> `{ id, words, rules } | null`, then `import_opened_vocabulary { id }`
+  -> `ImportSummary` (emits `dictionary-changed`; the file waits on when it fails) or `dismiss_opened_vocabulary { id }`.
 - **Voice models** (MB-4, iPhone). `Settings::phone_model` (`""` until chosen, `groq-whisper`, or
   one of `models::PHONE_VOICE_MODELS`) picks what transcribes; `sv_mobile::voice` turns it, the
   saved Groq key and what the phone says is ready into the voice a dictation runs, or the reason

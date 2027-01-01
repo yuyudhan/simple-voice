@@ -50,3 +50,11 @@ pub struct ImportSummary {
     /// already present.
     pub skipped: u32,
 }
+
+/// What a vocabulary file holds, before anything of it is imported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyCount {
+    pub words: usize,
+    pub rules: usize,
+}

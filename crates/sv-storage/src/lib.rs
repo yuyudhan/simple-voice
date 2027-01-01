@@ -19,4 +19,5 @@ mod settings;
 mod snippets;
 
 pub use db::Db;
+pub use dictionary::count_vocabulary;
 pub use meetings::NewSegment;

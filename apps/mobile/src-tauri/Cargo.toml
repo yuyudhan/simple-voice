@@ -27,6 +27,7 @@ sv-storage.workspace = true
 sv-text.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
+tauri-plugin-fs.workspace = true
 tauri-plugin-clipboard-manager.workspace = true
 tauri-plugin-sv-native.workspace = true
 serde.workspace = true

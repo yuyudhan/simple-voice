@@ -9,7 +9,7 @@ mod features;
 mod state;
 
 use sv_storage::Db;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, RunEvent};
 
 use crate::state::AppState;
 
@@ -23,9 +23,12 @@ pub fn run() {
     init_tracing();
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_sv_native::init())
+        // Before setup: iOS can hand a file over while the app starts.
+        .manage(features::dictionary::opened::OpenedFiles::default())
         .setup(|app| {
             setup(app.handle());
             Ok(())
@@ -48,6 +51,9 @@ pub fn run() {
             features::dictionary::delete_dictionary_entry,
             features::dictionary::import_vocabulary,
             features::dictionary::export_vocabulary,
+            features::dictionary::opened::opened_vocabulary,
+            features::dictionary::opened::import_opened_vocabulary,
+            features::dictionary::opened::dismiss_opened_vocabulary,
             features::dictionary::list_vocabulary_packs,
             features::insights::get_insights,
             features::insights::get_model_insights,
@@ -64,9 +70,17 @@ pub fn run() {
             features::setup::take_keyboard_request,
             features::setup::return_to_keyboard,
         ])
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        tracing::error!(%error, "the app stopped with an error");
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(on_event),
+        Err(error) => tracing::error!(%error, "the app could not start"),
+    }
+}
+
+fn on_event(_app: &AppHandle, _event: RunEvent) {
+    #[cfg(target_os = "ios")]
+    if let RunEvent::Opened { urls } = _event {
+        features::dictionary::opened::receive(_app, urls);
     }
 }
 

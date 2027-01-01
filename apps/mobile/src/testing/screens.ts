@@ -83,9 +83,10 @@ export async function openApp(options: FakePhoneOptions = {}): Promise<Screens> 
     await settle();
 
     const find = (name: string) =>
-        [...host.querySelectorAll<HTMLElement>("button, select, input")].find((element) =>
-            matches(element, name),
-        ) ?? null;
+        [
+            // Dialogs stand beside the app, not in it.
+            ...document.body.querySelectorAll<HTMLElement>("button, select, input"),
+        ].find((element) => matches(element, name)) ?? null;
     const need = (name: string) => {
         const element = find(name);
         if (!element) throw new Error(`no "${name}" on the page: ${host.textContent}`);
