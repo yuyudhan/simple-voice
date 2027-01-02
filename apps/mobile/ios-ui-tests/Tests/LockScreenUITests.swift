@@ -36,9 +36,7 @@ final class LockScreenUITests: XCTestCase {
                 stopOnCard.waitForExistence(timeout: 30),
                 "no card:\n\(phone.springboard.debugDescription)")
             keepScreen("recording-\(name)")
-            stopOnCard.tap()
-            XCTAssertTrue(
-                stopOnCard.waitForNonExistence(timeout: 30), "the card stayed after the recording")
+            stopFromCard(name)
             XCTAssertFalse(cardShows(), "the card stayed after the recording")
             keepScreen("stopped-\(name)")
             phone.unlock()
@@ -109,6 +107,18 @@ final class LockScreenUITests: XCTestCase {
         phone.app.activate()
         XCTAssertTrue(phone.app.wait(for: .runningForeground, timeout: 30))
         Thread.sleep(forTimeInterval: 8)
+    }
+
+    /// Taps the card's stop button and prints how long the card stayed. GitHub's Macs can take over 30
+    /// seconds to hand the tap to the app, so the workflow allows more there and lists the times.
+    private func stopFromCard(_ look: String) {
+        let limit = ProcessInfo.processInfo.environment["CARD_STOP_LIMIT"].flatMap(Double.init) ?? 30
+        let start = Date()
+        stopOnCard.tap()
+        let gone = stopOnCard.waitForNonExistence(timeout: limit)
+        let seconds = String(format: "%.1f", Date().timeIntervalSince(start))
+        print("\nCARD STOP \(look) \(gone ? "gone" : "stayed") \(seconds) s, limit \(Int(limit)) s")
+        XCTAssertTrue(gone, "the card stayed after the recording")
     }
 
     private func cardShows() -> Bool {

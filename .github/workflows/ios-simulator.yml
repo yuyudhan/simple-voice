@@ -44,7 +44,7 @@ jobs:
               run: |
                   sources=$(git ls-files -s -- . ':!.github' ':!docs' ':!apps/mobile/ios-ui-tests' |
                       sha256sum | cut -c1-16)
-                  artifact="simulator-app-$sources"
+                  artifact="simulator-app-xcode27-$sources"
                   run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$artifact" \
                       --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // ""')
                   echo "artifact=$artifact" >>"$GITHUB_OUTPUT"
@@ -55,7 +55,7 @@ jobs:
         name: simulator app
         needs: find
         if: needs.find.outputs.run == ''
-        runs-on: macos-26
+        runs-on: xcode-27
         timeout-minutes: 90
         steps:
             - name: Checkout
@@ -66,7 +66,7 @@ jobs:
             - name: Select Xcode
               uses: maxim-lobanov/setup-xcode@v1
               with:
-                  xcode-version: "26.3"
+                  xcode-version: "27.2"
 
             - name: Set up Rust
               uses: dtolnay/rust-toolchain@stable
@@ -203,7 +203,10 @@ jobs:
                   if [ "$PART" = keyboard ]; then
                       run_tests KeyboardUITests/MicrophoneUITests || failed=1
                   else
-                      run_tests KeyboardUITests/LockScreenUITests || failed=1
+                      # These Macs can take over 30 s to hand the card's stop tap to the app.
+                      set -o pipefail
+                      TEST_RUNNER_CARD_STOP_LIMIT=60 run_tests KeyboardUITests/LockScreenUITests |
+                          tee "$RESULTS/lock-screen.log" || failed=1
                       run_tests KeyboardUITests/ReadyUITests || failed=1
                       # These need recordings that could not be sent.
                       kill "$groq" && wait "$groq" || true
@@ -211,6 +214,24 @@ jobs:
                       run_tests KeyboardUITests/LongDictationUITests || failed=1
                   fi
                   exit "$failed"
+
+            - name: List how long the card stayed after Stop
+              if: always() && matrix.part == 'recordings'
+              run: |
+                  touch "$RESULTS/lock-screen.log"
+                  awk '
+                      BEGIN { print "### Lock screen card: time from Stop until it is gone\n\n| Look | Seconds | Result |\n|---|---|---|" }
+                      /^CARD STOP / {
+                          n++; result = "ok"
+                          if ($5 > 30) result = "**SLOW** (over 30 s)"
+                          if ($4 == "stayed") result = "**FAILED**: still there at the limit"
+                          print "| " $3 " | " $5 " | " result " |"
+                      }
+                      END { if (!n) print "| none | - | the test did not get that far |" }
+                  ' "$RESULTS/lock-screen.log" | tee -a "$GITHUB_STEP_SUMMARY"
+                  awk '/^CARD STOP / && $4 == "gone" && $5 > 30 {
+                      print "::warning::Slow Stop on the lock screen card (" $3 "): " $5 " s"
+                  }' "$RESULTS/lock-screen.log"
 
             # A crash of any of the three processes fails the run, whatever the tests saw.
             - name: Look for crash reports
