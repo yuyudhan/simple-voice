@@ -45,8 +45,10 @@ jobs:
 
             - name: Set up Rust
               uses: dtolnay/rust-toolchain@stable
+              # Xcode 27 hides the Swift plugins' entry points; llvm-tools makes them visible again.
               with:
                   targets: aarch64-apple-ios
+                  components: llvm-tools
 
             - name: Cache cargo
               uses: Swatinem/rust-cache@v2
