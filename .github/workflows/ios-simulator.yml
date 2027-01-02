@@ -75,6 +75,9 @@ jobs:
 
             - name: Cache cargo
               uses: Swatinem/rust-cache@v2
+              # Build output names the Xcode it was made with; another Xcode cannot link it.
+              with:
+                  key: xcode-27.2
 
             - name: Set up bun
               uses: oven-sh/setup-bun@v2
